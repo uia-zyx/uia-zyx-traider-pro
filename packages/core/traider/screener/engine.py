@@ -1,0 +1,1288 @@
+"""Historical screener engine.
+
+Pipeline per cutoff (spec §5):
+
+1. **point-in-time universe.** Membership is derived only from data whose
+   ``available_at`` is at or before the cutoff. Because ISS serves no archival
+   constituent list, the run sets ``survivorship_bias=True`` explicitly instead
+   of quietly pretending the current catalog is historical;
+2. **tradability filter.** minimum observations, maximum gap ratio, staleness,
+   trading status, lot size and available capital — thin/illiquid names are
+   excluded *with a reason*, never silently dropped;
+3. **causal factors** (:mod:`traider.screener.factors`);
+4. **pre-declared strategies** evaluated at every horizon
+   ``5, 15, 30, 60, 120, 180, 360`` minutes with next-bar execution, costs,
+   liquidity caps and conservative stop/take ordering
+   (:mod:`traider.screener.strategies`);
+5. **chronological walk-forward split** (train / validation / test). Weights are
+   selected on train+validation only; the test split is reported, never used to
+   choose anything;
+6. **per-strategy metrics** (net expectancy, median trade return, share of
+   positive windows, max drawdown, turnover, trade count, uncertainty) and the
+   composite score from :mod:`traider.screener.scoring`.
+
+The job handler is :func:`run_screener` (kind ``screener_run``) and it persists
+its payload to ``screener_runs``.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any
+
+import polars as pl
+
+from ..config import get_settings
+from ..datastore import BarStore
+from ..db import Database, get_databases
+from ..errors import FieldError, TraiderError, ValidationError
+from ..ids import new_id
+from ..jobs import JobContext
+from ..timeutil import MSK, from_iso, to_iso, utc_now
+from .factors import FactorParams, assert_factors_causal, compute_factors
+from .scoring import (
+    FITTABLE_SPLITS,
+    SPLIT_TEST,
+    SPLIT_TRAIN,
+    SPLIT_VALIDATION,
+    ScoringParams,
+    candidate_weights,
+    score_rows,
+    select_weights,
+    weights_report,
+)
+from .strategies import (
+    STRATEGY_NAMES,
+    StrategyParams,
+    Trade,
+    simulate_strategy,
+    strategy_params_for_preset,
+)
+
+#: Horizons the screener evaluates, in minutes.
+SCREENER_HORIZONS: tuple[int, ...] = (5, 15, 30, 60, 120, 180, 360)
+
+#: Presets accepted by the API.
+SCREENER_PRESETS: tuple[str, ...] = ("balanced", "volatile", "liquid")
+
+#: Fraction of the window reserved for test, then for validation.
+TEST_FRACTION = 0.2
+VALIDATION_FRACTION = 0.2
+
+#: Default lookback window of a screener run.
+DEFAULT_LOOKBACK_DAYS = 30
+
+#: Minimum bars an instrument must have at a cutoff to be considered at all.
+DEFAULT_MIN_OBSERVATIONS = 120
+
+#: The one disclaimer every run must carry: ISS publishes only the *current*
+#: catalog, so historical index/board membership cannot be reconstructed.
+SURVIVORSHIP_REASON = (
+    "ISS не предоставляет архивный состав индексов и режимов торгов, поэтому "
+    "вселенная строится из текущего справочника; историческая принадлежность "
+    "инструментов рынку не подтверждена."
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenerRequest:
+    """Validated ``screener_run`` request."""
+
+    interval_min: int = 5
+    horizon_min: int = 30
+    positions: int = 5
+    candidates: int = 20
+    preset: str = "balanced"
+    lookback_days: int = DEFAULT_LOOKBACK_DAYS
+    min_observations: int = DEFAULT_MIN_OBSERVATIONS
+    max_gap_ratio: float = 0.35
+    max_staleness_minutes: int = 60
+    capital: float = 100_000.0
+    instrument_ids: list[str] | None = None
+    horizons: tuple[int, ...] = SCREENER_HORIZONS
+    as_of: str | None = None
+
+    @classmethod
+    def parse(cls, raw: dict[str, Any] | None) -> ScreenerRequest:
+        from ..market.resample import validate_interval
+
+        request = dict(raw or {})
+        interval_min = validate_interval(int(request.get("interval_min", 5) or 5))
+        horizons = _parse_horizons(request.get("horizons"))
+        horizon_min = int(request.get("horizon_min", 30) or 30)
+        if horizon_min not in horizons:
+            horizons = tuple(sorted({*horizons, horizon_min}))
+
+        positions = int(request.get("positions", 5) or 5)
+        default_candidates = positions * 4
+        candidates = int(
+            request.get("candidates", request.get("k_candidates", default_candidates))
+            or default_candidates
+        )
+        if positions < 1 or positions > 50:
+            raise ValidationError(
+                "positions must be between 1 and 50",
+                code="invalid_positions",
+                field_errors=[_fe("positions", "допустимо от 1 до 50")],
+            )
+        if candidates < positions:
+            raise ValidationError(
+                "candidates must be >= positions",
+                code="invalid_candidates",
+                field_errors=[_fe("candidates", "K не может быть меньше N")],
+            )
+        if candidates > 200:
+            raise ValidationError(
+                "candidates must be <= 200",
+                code="invalid_candidates",
+                field_errors=[_fe("candidates", "не более 200 кандидатов")],
+            )
+
+        preset = str(request.get("preset", "balanced") or "balanced").strip().lower()
+        if preset not in SCREENER_PRESETS:
+            raise ValidationError(
+                f"unknown preset {preset!r}",
+                code="invalid_preset",
+                field_errors=[_fe("preset", f"допустимо: {list(SCREENER_PRESETS)}")],
+            )
+
+        lookback = int(request.get("lookback_days", DEFAULT_LOOKBACK_DAYS) or DEFAULT_LOOKBACK_DAYS)
+        if lookback < 3:
+            raise ValidationError(
+                "lookback_days must be at least 3",
+                code="invalid_lookback",
+                field_errors=[_fe("lookback_days", "минимум 3 дня для walk-forward")],
+            )
+        if lookback > 730:
+            raise ValidationError(
+                "lookback_days must not exceed 730",
+                code="invalid_lookback",
+                field_errors=[_fe("lookback_days", "не более 730 дней")],
+            )
+
+        raw_ids = request.get("instrument_ids")
+        instrument_ids: list[str] | None = None
+        if raw_ids:
+            if not isinstance(raw_ids, (list, tuple)) or not all(isinstance(item, str) for item in raw_ids):
+                raise ValidationError(
+                    "instrument_ids must be a list of ids",
+                    code="invalid_instruments",
+                    field_errors=[_fe("instrument_ids", "ожидался список идентификаторов")],
+                )
+            instrument_ids = [item.strip() for item in raw_ids if item.strip()] or None
+
+        return cls(
+            interval_min=interval_min,
+            horizon_min=horizon_min,
+            positions=positions,
+            candidates=candidates,
+            preset=preset,
+            lookback_days=lookback,
+            min_observations=int(
+                request.get("min_observations", DEFAULT_MIN_OBSERVATIONS) or DEFAULT_MIN_OBSERVATIONS
+            ),
+            max_gap_ratio=float(request.get("max_gap_ratio", 0.35) or 0.35),
+            max_staleness_minutes=int(request.get("max_staleness_minutes", 60) or 60),
+            capital=float(request.get("capital", 100_000.0) or 100_000.0),
+            instrument_ids=instrument_ids,
+            horizons=horizons,
+            as_of=request.get("as_of"),
+        )
+
+    @property
+    def as_of_iso(self) -> str:
+        if self.as_of:
+            try:
+                return to_iso(from_iso(self.as_of))  # type: ignore[return-value]
+            except ValueError as exc:
+                raise ValidationError(
+                    "as_of must be an ISO-8601 UTC timestamp",
+                    code="invalid_as_of",
+                    field_errors=[_fe("as_of", "ожидался UTC ISO-8601")],
+                ) from exc
+        return to_iso(utc_now())  # type: ignore[return-value]
+
+
+@dataclass(slots=True)
+class InstrumentData:
+    """Bars plus catalog metadata for one instrument (cutoff-filtered)."""
+
+    instrument_id: str
+    secid: str
+    short_name: str
+    trading_status: str
+    lot_size: int
+    bars: pl.DataFrame
+
+
+@dataclass(slots=True)
+class ExclusionRecord:
+    instrument_id: str
+    secid: str
+    reason: str
+    detail: dict[str, Any] = field(default_factory=dict)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "instrument_id": self.instrument_id,
+            "secid": self.secid,
+            "reason": self.reason,
+            "detail": self.detail,
+        }
+
+
+def run_screener(ctx: JobContext) -> dict[str, Any]:
+    """Historical screener job handler (kind ``screener_run``)."""
+    raw_request = dict(ctx.request or {})
+    parsed = ScreenerRequest.parse(raw_request)
+    as_of_iso = parsed.as_of_iso
+    # The router pre-allocates the run id and inserts a ``queued`` row so the UI
+    # can poll ``GET /api/screeners/runs/{run_id}`` immediately after 202.
+    run_id = str(raw_request.get("run_id") or new_id("scr"))
+    models_db = get_databases().models
+    created_at = to_iso(utc_now())
+
+    models_db.execute(
+        "INSERT INTO screener_runs(run_id, job_id, status, as_of, preset, horizon_min,"
+        " interval_min, positions, params, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)"
+        " ON CONFLICT(run_id) DO UPDATE SET job_id=excluded.job_id, status=excluded.status,"
+        " as_of=excluded.as_of, params=excluded.params",
+        (
+            run_id,
+            ctx.job_id,
+            "running",
+            as_of_iso,
+            parsed.preset,
+            parsed.horizon_min,
+            parsed.interval_min,
+            parsed.positions,
+            json.dumps(_request_payload(parsed), ensure_ascii=False, default=str),
+            created_at,
+        ),
+    )
+
+    try:
+        payload = execute_screener(ctx, parsed, run_id=run_id)
+    except Exception as exc:
+        models_db.execute(
+            "UPDATE screener_runs SET status=?, error=?, finished_at=? WHERE run_id=?",
+            ("failed", f"{type(exc).__name__}: {exc}", to_iso(utc_now()), run_id),
+        )
+        raise
+
+    if payload["status"] == "empty":
+        models_db.execute(
+            "UPDATE screener_runs SET status=?, finished_at=?, results=?, excluded=?, summary=?"
+            " WHERE run_id=?",
+            (
+                "empty",
+                to_iso(utc_now()),
+                json.dumps(payload.get("results", []), ensure_ascii=False, default=str),
+                json.dumps(payload.get("excluded", []), ensure_ascii=False, default=str),
+                json.dumps(payload.get("summary", {}), ensure_ascii=False, default=str),
+                run_id,
+            ),
+        )
+        return payload
+
+    models_db.execute(
+        "UPDATE screener_runs SET status=?, finished_at=?, results=?, excluded=?, summary=?"
+        " WHERE run_id=?",
+        (
+            "complete",
+            to_iso(utc_now()),
+            json.dumps(payload["results"], ensure_ascii=False, default=str),
+            json.dumps(payload["excluded"], ensure_ascii=False, default=str),
+            json.dumps(payload["summary"], ensure_ascii=False, default=str),
+            run_id,
+        ),
+    )
+    return payload
+
+
+def queued_run_row(
+    *,
+    run_id: str,
+    job_id: str,
+    request: ScreenerRequest,
+    models_db: Database | None = None,
+) -> None:
+    """Insert the ``queued`` row for a just-submitted run (router-side)."""
+    db = models_db or get_databases().models
+    db.execute(
+        "INSERT INTO screener_runs(run_id, job_id, status, as_of, preset, horizon_min,"
+        " interval_min, positions, params, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)"
+        " ON CONFLICT(run_id) DO NOTHING",
+        (
+            run_id,
+            job_id,
+            "queued",
+            request.as_of_iso,
+            request.preset,
+            request.horizon_min,
+            request.interval_min,
+            request.positions,
+            json.dumps(_request_payload(request), ensure_ascii=False, default=str),
+            to_iso(utc_now()),
+        ),
+    )
+
+
+def execute_screener(
+    ctx: JobContext | None, request: ScreenerRequest, *, run_id: str = ""
+) -> dict[str, Any]:
+    """Run the screener without touching the job system (used by tests)."""
+    as_of = from_iso(request.as_of_iso)
+    settings = get_settings()
+    store = BarStore(settings.parquet_root)
+    market_db = get_databases().market
+
+    history_end = as_of
+    history_start = as_of - timedelta(days=request.lookback_days)
+
+    instruments = _load_instruments(market_db, request.instrument_ids)
+    if not instruments:
+        return _empty_payload(
+            request=request,
+            run_id=run_id,
+            message="Справочник инструментов пуст: сначала обновите рынок",
+            warning="Справочник MOEX пуст; скринер ничего не оценивал",
+        )
+
+    if ctx is not None:
+        ctx.progress(0.05, stage="Загрузка", message=f"Инструментов: {len(instruments)}")
+
+    datasets: list[InstrumentData] = []
+    excluded: list[ExclusionRecord] = []
+    for index, instrument in enumerate(instruments):
+        if ctx is not None:
+            ctx.check_cancelled()
+            if index % 10 == 0:
+                ctx.progress(
+                    0.05 + 0.25 * (index / max(1, len(instruments))),
+                    stage="Загрузка",
+                    message=f"{instrument['secid']}",
+                )
+        frame = store.read_bars(
+            instrument["instrument_id"],
+            request.interval_min,
+            start_day=history_start.date(),
+            end_day=history_end.date(),
+            cutoff=request.as_of_iso,
+        )
+        if frame.height == 0:
+            excluded.append(
+                ExclusionRecord(
+                    instrument_id=instrument["instrument_id"],
+                    secid=instrument["secid"],
+                    reason="Нет истории за выбранный период: сначала подготовьте данные",
+                    detail={"interval_min": request.interval_min},
+                )
+            )
+            continue
+        datasets.append(
+            InstrumentData(
+                instrument_id=instrument["instrument_id"],
+                secid=instrument["secid"],
+                short_name=instrument["short_name"],
+                trading_status=instrument["trading_status"],
+                lot_size=instrument["lot_size"],
+                bars=frame,
+            )
+        )
+
+    if not datasets:
+        return _empty_payload(
+            request=request,
+            run_id=run_id,
+            message="Нет загруженной истории: сначала выполните «Подготовить историю»",
+            warning="Для выбранного интервала нет баров",
+            excluded=excluded,
+        )
+
+    tradable, filtered_out = _apply_tradability(
+        datasets, request=request, as_of=as_of
+    )
+    excluded.extend(filtered_out)
+
+    if ctx is not None:
+        ctx.progress(0.35, stage="Факторы", message=f"Торгуемых инструментов: {len(tradable)}")
+
+    if not tradable:
+        return _empty_payload(
+            request=request,
+            run_id=run_id,
+            message="Ни один инструмент не прошёл фильтр торгуемости",
+            warning="Фильтр торгуемости исключил все инструменты",
+            excluded=excluded,
+        )
+
+    splits = _chronological_splits(tradable[0].bars, request=request)
+    trade_params = strategy_params_for_preset(request.preset, capital=request.capital)
+    factor_params = FactorParams()
+
+    # One causality probe for the whole run: the factor definitions are shared by
+    # every instrument, so verifying them once is enough and keeps the job fast.
+    causality_ok = _verify_factors_causal(tradable[0].bars, factor_params)
+    if not causality_ok:
+        raise TraiderError(
+            "Причинность факторов не подтверждена: расчёт остановлен",
+            code="causality_violation",
+            status_code=500,
+            details={"reason": "factor values changed when future bars were removed"},
+        )
+
+    per_instrument: list[dict[str, Any]] = []
+    for index, data in enumerate(tradable):
+        if ctx is not None:
+            ctx.check_cancelled()
+            if index % 5 == 0:
+                ctx.progress(
+                    0.35 + 0.45 * (index / max(1, len(tradable))),
+                    stage="Оценка",
+                    message=f"{data.secid}",
+                )
+        record = _evaluate_instrument(
+            data,
+            request=request,
+            splits=splits,
+            factor_params=factor_params,
+            trade_params=trade_params,
+            lot_size=data.lot_size,
+        )
+        if record is not None:
+            per_instrument.append(record)
+
+    if not per_instrument:
+        payload = _empty_payload(
+            request=request,
+            run_id=run_id,
+            message="Стратегии не дали ни одной сделки на выбранных данных",
+            warning="Все правила остались без сигналов: истории слишком мало",
+            excluded=excluded,
+        )
+        payload["summary"]["universe_size"] = len(tradable)
+        return payload
+
+    if ctx is not None:
+        ctx.progress(0.85, stage="Скоринг", message="Ранжирование по walk-forward")
+
+    scoring_params = ScoringParams(min_trades=_min_trades_for(request))
+    validation_rows = [row["validation"] for row in per_instrument if row["validation"]]
+    train_rows = [row["train"] for row in per_instrument if row["train"]]
+    weights, weights_meta = select_weights(
+        candidate_weights(),
+        train_rows=train_rows,
+        validation_rows=validation_rows,
+        positions=request.positions,
+        params=scoring_params,
+    )
+
+    ranking_rows = [
+        {
+            "instrument_id": row["instrument_id"],
+            "secid": row["secid"],
+            "short_name": row["short_name"],
+            **row["validation"],
+        }
+        for row in per_instrument
+        if row["validation"]
+    ]
+    scored = score_rows(ranking_rows, weights, scoring_params)
+    score_by_id = {item["instrument_id"]: item for item in scored}
+
+    results: list[dict[str, Any]] = []
+    for row in per_instrument:
+        score = score_by_id.get(row["instrument_id"], {})
+        results.append(
+            {
+                "instrument_id": row["instrument_id"],
+                "secid": row["secid"],
+                "short_name": row["short_name"],
+                "score": score.get("score", 0.0),
+                "rank": score.get("rank"),
+                "score_components": score.get("score_components", {}),
+                "selection_reason": score.get(
+                    "selection_reason", "Недостаточно данных для ранжирования."
+                ),
+                "horizon_min": row["horizon_min"],
+                "strategy": row["strategy"],
+                "net_expectancy": row["validation"].get("net_expectancy", 0.0),
+                "median_trade_return": row["validation"].get("median_trade_return", 0.0),
+                "share_positive_windows": row["validation"].get("share_positive_windows", 0.0),
+                "max_drawdown": row["validation"].get("max_drawdown", 0.0),
+                "turnover": row["validation"].get("turnover", 0.0),
+                "trade_count": row["validation"].get("trade_count", 0),
+                "uncertainty": row["validation"].get("uncertainty", 0.0),
+                "liquidity": row["validation"].get("liquidity", 0.0),
+                "horizons": row["horizons"],
+                "train": row["train"],
+                "validation": row["validation"],
+                "test": row["test"],
+                "freshness": row["freshness"],
+            }
+        )
+
+    results.sort(key=lambda item: (-float(item["score"]), str(item["instrument_id"])))
+    for position, item in enumerate(results, start=1):
+        item["rank"] = position
+
+    selected = results[: request.positions]
+    summary = {
+        "universe_size": len(tradable),
+        "evaluated": len(per_instrument),
+        "excluded_count": len(excluded),
+        "positions": len(selected),
+        "candidates": request.candidates,
+        "horizons": list(request.horizons),
+        "splits": {
+            "train": {"start": splits["train_start"], "end": splits["train_end"]},
+            "validation": {"start": splits["validation_start"], "end": splits["validation_end"]},
+            "test": {"start": splits["test_start"], "end": splits["test_end"]},
+        },
+        "scoring": weights_report(weights),
+        "weights_selection": weights_meta,
+        "costs": {
+            "commission_bps": trade_params.commission_bps,
+            "slippage_bps": trade_params.slippage_bps,
+            "round_trip_bps": trade_params.round_trip_cost_bps,
+            "max_participation": trade_params.max_participation,
+        },
+        "execution": "Следующий бар после сигнала (open), стоп раньше тейка в одном баре",
+        "survivorship_bias": True,
+        "survivorship_bias_reason": SURVIVORSHIP_REASON,
+        "test_split_used_for_fit": False,
+        "message": (
+            f"Отобрано {len(selected)} из {len(tradable)} торгуемых инструментов; "
+            f"исключено {len(excluded)}"
+        ),
+    }
+
+    if ctx is not None:
+        ctx.progress(0.95, stage="Скоринг", message="Готово")
+
+    return {
+        "run_id": run_id,
+        "status": "complete",
+        "as_of": request.as_of_iso,
+        "preset": request.preset,
+        "interval_min": request.interval_min,
+        "horizon_min": request.horizon_min,
+        "positions": request.positions,
+        "results": results,
+        "selected": selected,
+        "excluded": [item.as_dict() for item in excluded],
+        "summary": summary,
+        "survivorship_bias": True,
+        "survivorship_bias_reason": SURVIVORSHIP_REASON,
+        "universe_policy": "point-in-time по available_at; состав из текущего справочника",
+        "warnings": _run_warnings(tradable=tradable, excluded=excluded, splits=splits),
+        "created_at": to_iso(utc_now()),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Loading and filtering
+# ---------------------------------------------------------------------------
+
+
+def _load_instruments(market_db: Database, instrument_ids: list[str] | None) -> list[dict[str, Any]]:
+    if instrument_ids:
+        placeholders = ",".join("?" for _ in instrument_ids)
+        rows = market_db.query_all(
+            "SELECT instrument_id, secid, short_name, trading_status, lot_size FROM instruments"
+            # noqa: S608 - the only interpolation is a list of placeholders
+            f" WHERE instrument_id IN ({placeholders}) ORDER BY instrument_id",
+            instrument_ids,
+        )
+    else:
+        rows = market_db.query_all(
+            "SELECT instrument_id, secid, short_name, trading_status, lot_size FROM instruments"
+            " ORDER BY instrument_id"
+        )
+    return [
+        {
+            "instrument_id": str(row["instrument_id"]),
+            "secid": str(row["secid"]),
+            "short_name": str(row["short_name"] or ""),
+            "trading_status": str(row["trading_status"] or "unknown"),
+            "lot_size": int(row["lot_size"] or 1),
+        }
+        for row in rows
+    ]
+
+
+def _apply_tradability(
+    datasets: Sequence[InstrumentData],
+    *,
+    request: ScreenerRequest,
+    as_of: datetime,
+) -> tuple[list[InstrumentData], list[ExclusionRecord]]:
+    """Split into tradable instruments and explicit exclusion reasons."""
+    from ..market.sync import TRADABLE_STATUSES
+
+    tradable: list[InstrumentData] = []
+    excluded: list[ExclusionRecord] = []
+    tradable_statuses = {status.lower() for status in TRADABLE_STATUSES}
+
+    for data in datasets:
+        frame = data.bars
+        observations = frame.height
+        entry = {
+            "instrument_id": data.instrument_id,
+            "secid": data.secid,
+        }
+
+        if data.trading_status.lower() not in tradable_statuses:
+            excluded.append(
+                ExclusionRecord(
+                    **entry,
+                    reason="Торговый статус не допускает сделку",
+                    detail={"trading_status": data.trading_status},
+                )
+            )
+            continue
+
+        if observations < request.min_observations:
+            excluded.append(
+                ExclusionRecord(
+                    **entry,
+                    reason="Слишком мало наблюдений",
+                    detail={"observations": observations, "min_observations": request.min_observations},
+                )
+            )
+            continue
+
+        gap_ratio = _gap_ratio(frame)
+        if gap_ratio > request.max_gap_ratio:
+            excluded.append(
+                ExclusionRecord(
+                    **entry,
+                    reason="Слишком много пропусков в истории",
+                    detail={"gap_ratio": round(gap_ratio, 4), "max_gap_ratio": request.max_gap_ratio},
+                )
+            )
+            continue
+
+        staleness = _staleness_minutes(frame, as_of=as_of)
+        if staleness is not None and staleness > request.max_staleness_minutes:
+            excluded.append(
+                ExclusionRecord(
+                    **entry,
+                    reason="Данные устарели относительно момента решения",
+                    detail={
+                        "staleness_minutes": staleness,
+                        "max_staleness_minutes": request.max_staleness_minutes,
+                    },
+                )
+            )
+            continue
+
+        lot_cost = _last_price(frame) * max(1, data.lot_size)
+        if lot_cost > request.capital:
+            excluded.append(
+                ExclusionRecord(
+                    **entry,
+                    reason="Стоимость лота выше доступного капитала",
+                    detail={"lot_cost": round(lot_cost, 4), "capital": request.capital},
+                )
+            )
+            continue
+
+        turnover = _mean_turnover(frame)
+        if turnover <= 0:
+            excluded.append(
+                ExclusionRecord(
+                    **entry,
+                    reason="Нет оборота: инструмент неликвиден",
+                    detail={"mean_turnover": turnover},
+                )
+            )
+            continue
+
+        tradable.append(data)
+    return tradable, excluded
+
+
+def _gap_ratio(frame: pl.DataFrame) -> float:
+    """Share of missing bar slots **inside** trading sessions.
+
+    Overnight, weekend and lunch breaks are not missing data — they are when the
+    exchange is closed. Counting them made every instrument look 40%+ incomplete
+    and the screener excluded the entire universe. Only consecutive bars that
+    belong to the same session (same trading day, same session window) can be
+    separated by a real hole, so gaps are measured there.
+    """
+    if frame.height < 3:
+        return 1.0
+    stamps = frame.get_column("ts").to_list()
+    steps: list[float] = []
+    for previous, current in zip(stamps[:-1], stamps[1:], strict=True):
+        try:
+            delta = (current - previous).total_seconds() / 60.0
+        except (AttributeError, TypeError):
+            continue
+        if delta > 0:
+            steps.append(delta)
+    if not steps:
+        return 1.0
+    base = _median_float(steps)
+    if base <= 0:
+        return 1.0
+    expected_slots = 0
+    missing_slots = 0
+    for previous, current, step in zip(stamps[:-1], stamps[1:], steps, strict=True):
+        if not _same_session(previous, current):
+            continue
+        slots = max(1, int(round(step / base)))
+        expected_slots += slots
+        missing_slots += slots - 1
+    return max(0.0, min(1.0, missing_slots / expected_slots)) if expected_slots else 0.0
+
+
+def _same_session(previous: datetime, current: datetime) -> bool:
+    """True when two bars sit in the same trading session on the same day.
+
+    Uses the exchange-local session grid, so a 10:00→19:00 jump across the main
+    break or a Friday→Monday jump is correctly treated as "closed", not "gap".
+    """
+    from ..market.resample import session_of
+    from ..timeutil import MSK as _MSK
+
+    try:
+        left = previous.astimezone(_MSK)
+        right = current.astimezone(_MSK)
+    except (AttributeError, ValueError):
+        return False
+    if left.date() != right.date():
+        return False
+    return session_of(left) == session_of(right) != "off-session"
+
+
+def _staleness_minutes(frame: pl.DataFrame, *, as_of: datetime) -> int | None:
+    if frame.height == 0:
+        return None
+    last_available = frame.get_column("available_at").max()
+    if last_available is None:
+        return None
+    try:
+        delta = (as_of - last_available).total_seconds() / 60.0
+    except TypeError:
+        return None
+    return int(max(0.0, delta))
+
+
+def _last_price(frame: pl.DataFrame) -> float:
+    if frame.height == 0:
+        return 0.0
+    value = frame.get_column("close").drop_nulls().tail(1)
+    if value.len() == 0:
+        return 0.0
+    return _safe_float(value[0])
+
+
+def _mean_turnover(frame: pl.DataFrame) -> float:
+    if frame.height == 0:
+        return 0.0
+    value = frame.get_column("value").drop_nulls().mean()
+    return _safe_float(value)
+
+
+# ---------------------------------------------------------------------------
+# Splits and evaluation
+# ---------------------------------------------------------------------------
+
+
+def _chronological_splits(frame: pl.DataFrame, *, request: ScreenerRequest) -> dict[str, str]:
+    """Chronological train/validation/test boundaries from the newest bar."""
+    timestamps = frame.get_column("ts").sort()
+    first = timestamps[0]
+    last = timestamps[-1]
+    span = (last - first).total_seconds()
+    if span <= 0:
+        iso = to_iso(last) or ""
+        return {
+            "train_start": iso,
+            "train_end": iso,
+            "validation_start": iso,
+            "validation_end": iso,
+            "test_start": iso,
+            "test_end": iso,
+        }
+
+    test_start = last - timedelta(seconds=span * TEST_FRACTION)
+    validation_start = test_start - timedelta(seconds=span * VALIDATION_FRACTION)
+    return {
+        "train_start": to_iso(first) or "",
+        "train_end": to_iso(validation_start) or "",
+        "validation_start": to_iso(validation_start) or "",
+        "validation_end": to_iso(test_start) or "",
+        "test_start": to_iso(test_start) or "",
+        "test_end": to_iso(last) or "",
+    }
+
+
+def _split_rows(
+    trades: Sequence[Trade], splits: dict[str, str]
+) -> dict[str, list[Trade]]:
+    bounds: dict[str, tuple[datetime | None, datetime | None]] = {
+        SPLIT_TRAIN: (_parse_bound(splits["train_start"]), _parse_bound(splits["train_end"])),
+        SPLIT_VALIDATION: (
+            _parse_bound(splits["validation_start"]),
+            _parse_bound(splits["validation_end"]),
+        ),
+        SPLIT_TEST: (_parse_bound(splits["test_start"]), _parse_bound(splits["test_end"])),
+    }
+    grouped: dict[str, list[Trade]] = {name: [] for name in bounds}
+    for trade in trades:
+        signal_at = _parse_bound(trade.signal_ts)
+        if signal_at is None:
+            continue
+        for name, (lower, upper) in bounds.items():
+            if lower is not None and signal_at < lower:
+                continue
+            if upper is not None and signal_at > upper:
+                continue
+            grouped[name].append(trade)
+            break
+    return grouped
+
+
+def _evaluate_instrument(
+    data: InstrumentData,
+    *,
+    request: ScreenerRequest,
+    splits: dict[str, str],
+    factor_params: FactorParams,
+    trade_params: StrategyParams,
+    lot_size: int,
+) -> dict[str, Any] | None:
+    """Evaluate all strategies/horizons; return the best-scoring rule record."""
+    frame = data.bars
+    if frame.height < trade_params.min_ready_bars + 2:
+        return None
+
+    factor_frame = compute_factors(frame, factor_params)
+
+    params = StrategyParams(
+        commission_bps=trade_params.commission_bps,
+        slippage_bps=trade_params.slippage_bps,
+        max_participation=trade_params.max_participation,
+        stop_atr_mult=trade_params.stop_atr_mult,
+        take_atr_mult=trade_params.take_atr_mult,
+        lot_size=lot_size,
+        capital=trade_params.capital,
+        capital_fraction=trade_params.capital_fraction,
+        allow_short=trade_params.allow_short,
+        breakout_buffer_bps=trade_params.breakout_buffer_bps,
+        momentum_min_roc=trade_params.momentum_min_roc,
+        zscore_threshold=trade_params.zscore_threshold,
+        vwap_dev_threshold=trade_params.vwap_dev_threshold,
+        atr_pct_max=trade_params.atr_pct_max,
+        min_ready_bars=trade_params.min_ready_bars,
+    )
+
+    horizon_metrics: dict[str, Any] = {}
+    best: dict[str, Any] | None = None
+    best_key: tuple[float, float] | None = None
+
+    for strategy in STRATEGY_NAMES:
+        for horizon in request.horizons:
+            trades = simulate_strategy(
+                factor_frame,
+                strategy,  # type: ignore[arg-type]
+                horizon,
+                params,
+                interval_min=request.interval_min,
+                instrument_id=data.instrument_id,
+                factor_params=factor_params,
+            )
+            if not trades:
+                continue
+            buckets = _split_rows(trades, splits)
+            validation_trades = buckets[SPLIT_VALIDATION]
+            validation_metrics = _metrics(validation_trades)
+            horizon_metrics[f"{strategy}:{horizon}"] = {
+                "trade_count": validation_metrics["trade_count"],
+                "net_expectancy": validation_metrics["net_expectancy"],
+            }
+            if validation_metrics["trade_count"] == 0:
+                continue
+            key = (validation_metrics["net_expectancy"], -abs(validation_metrics["max_drawdown"]))
+            if best_key is None or key > best_key:
+                best_key = key
+                best = {
+                    "strategy": strategy,
+                    "horizon_min": horizon,
+                    "trades": trades,
+                    "buckets": buckets,
+                    "validation": validation_metrics,
+                }
+
+    if best is None:
+        return None
+
+    buckets = best["buckets"]
+    train_metrics = _metrics(buckets[SPLIT_TRAIN])
+    validation_metrics = best["validation"]
+    test_metrics = _metrics(buckets[SPLIT_TEST])
+    all_metrics = _metrics(best["trades"])
+
+    return {
+        "instrument_id": data.instrument_id,
+        "secid": data.secid,
+        "short_name": data.short_name,
+        "strategy": best["strategy"],
+        "horizon_min": best["horizon_min"],
+        "horizons": horizon_metrics,
+        "train": train_metrics,
+        "validation": validation_metrics,
+        "test": test_metrics,
+        "overall": all_metrics,
+        "freshness": {
+            "bars": frame.height,
+            "last_ts": _last_timestamp(frame),
+            "last_available_at": _last_available(frame),
+            "interval_min": request.interval_min,
+        },
+    }
+
+
+def _metrics(trades: Sequence[Trade]) -> dict[str, Any]:
+    """Per-split metrics: expectancy, median return, stability, drawdown, turnover."""
+    count = len(trades)
+    if count == 0:
+        return {
+            "trade_count": 0,
+            "net_expectancy": 0.0,
+            "median_trade_return": 0.0,
+            "share_positive_windows": 0.0,
+            "max_drawdown": 0.0,
+            "turnover": 0.0,
+            "uncertainty": 0.0,
+            "liquidity": 0.0,
+            "win_rate": 0.0,
+            "gross_expectancy": 0.0,
+            "total_cost_bps": 0.0,
+            "mean_bars_held": 0.0,
+            "windows": [],
+        }
+
+    returns = [trade.net_return for trade in trades]
+    ordered = sorted(returns)
+    mean = sum(returns) / count
+    median = ordered[count // 2] if count % 2 else 0.5 * (ordered[count // 2 - 1] + ordered[count // 2])
+    variance = sum((value - mean) ** 2 for value in returns) / count
+    stdev = math.sqrt(variance)
+    # Standard error of the mean: the honest "неопределённость" of expectancy.
+    uncertainty = stdev / math.sqrt(count) if count > 1 else 0.0
+
+    windows = _window_returns(trades)
+    positive = sum(1 for value in windows if value > 0)
+    equity_curve: list[float] = []
+    equity = 1.0
+    for value in returns:
+        equity *= 1.0 + value
+        equity_curve.append(equity)
+    drawdown = _max_drawdown(equity_curve)
+
+    notional_total = sum(trade.notional for trade in trades)
+    return {
+        "trade_count": count,
+        "net_expectancy": mean,
+        "median_trade_return": median,
+        "share_positive_windows": (positive / len(windows)) if windows else 0.0,
+        "max_drawdown": drawdown,
+        "turnover": notional_total,
+        "uncertainty": uncertainty,
+        "liquidity": notional_total / count,
+        "win_rate": sum(1 for value in returns if value > 0) / count,
+        "gross_expectancy": sum(trade.gross_return for trade in trades) / count,
+        "total_cost_bps": sum(
+            (trade.gross_return - trade.net_return) * 10_000.0 for trade in trades
+        )
+        / count,
+        "mean_bars_held": sum(trade.bars_held for trade in trades) / count,
+        "windows": windows,
+    }
+
+
+def _window_returns(trades: Sequence[Trade]) -> list[float]:
+    """Group trades by signal date; one value per trading window."""
+    grouped: dict[str, list[float]] = {}
+    for trade in trades:
+        grouped.setdefault(trade.signal_ts[:10], []).append(trade.net_return)
+    return [sum(values) / len(values) for _, values in sorted(grouped.items())]
+
+
+def _max_drawdown(equity_curve: Sequence[float]) -> float:
+    if not equity_curve:
+        return 0.0
+    peak = equity_curve[0]
+    worst = 0.0
+    for value in equity_curve:
+        peak = max(peak, value)
+        if peak > 0:
+            worst = max(worst, 1.0 - value / peak)
+    return worst
+
+
+def _run_warnings(
+    *,
+    tradable: Sequence[InstrumentData],
+    excluded: Sequence[ExclusionRecord],
+    splits: dict[str, str],
+) -> list[str]:
+    warnings = [
+        "Исторический состав рынка недоступен: результаты содержат survivorship bias",
+        "Метрики test-периода показаны после фиксации правил и не участвуют в отборе",
+    ]
+    if len(tradable) < 5:
+        warnings.append("Слишком мало торгуемых инструментов: ранжирование нестабильно")
+    train_span = _parse_bound(splits["train_start"]), _parse_bound(splits["train_end"])
+    if train_span[0] and train_span[1] and (train_span[1] - train_span[0]).days < 3:
+        warnings.append("Короткое train-окно: веса могут быть подобраны на шуме")
+    if excluded:
+        warnings.append(f"Исключено инструментов: {len(excluded)} (см. поле excluded)")
+    return warnings
+
+
+def _min_trades_for(request: ScreenerRequest) -> int:
+    """Preset-level minimum trade count for a *valid* score (spec: preset param)."""
+    if request.preset == "volatile":
+        return 3
+    if request.preset == "liquid":
+        return 8
+    return 5
+
+
+def _parse_horizons(raw: Any) -> tuple[int, ...]:
+    if not raw:
+        return SCREENER_HORIZONS
+    if not isinstance(raw, (list, tuple)):
+        raise ValidationError(
+            "horizons must be a list of minutes",
+            code="invalid_horizons",
+            field_errors=[_fe("horizons", "ожидался список горизонтов в минутах")],
+        )
+    values: list[int] = []
+    for item in raw:
+        try:
+            minutes = int(item)
+        except (TypeError, ValueError):
+            continue
+        if minutes > 0:
+            values.append(minutes)
+    if not values:
+        return SCREENER_HORIZONS
+    allowed = set(SCREENER_HORIZONS)
+    unsupported = [value for value in values if value not in allowed]
+    if unsupported:
+        raise ValidationError(
+            f"unsupported horizons: {unsupported}",
+            code="invalid_horizons",
+            field_errors=[_fe("horizons", f"допустимо: {list(SCREENER_HORIZONS)}", "unsupported")],
+        )
+    return tuple(sorted(set(values)))
+
+
+def _empty_payload(
+    *,
+    request: ScreenerRequest,
+    run_id: str,
+    message: str,
+    warning: str,
+    excluded: Sequence[ExclusionRecord] = (),
+) -> dict[str, Any]:
+    """A run that produced no selection, with the *same* summary contract.
+
+    Every path out of :func:`execute_screener` must carry the survivorship
+    disclaimer and the "test split not used for fitting" statement, otherwise a
+    consumer that checks those flags would see them disappear exactly on the runs
+    where the screener refused to decide.
+    """
+    return {
+        "run_id": run_id,
+        "status": "empty",
+        "as_of": request.as_of_iso,
+        "preset": request.preset,
+        "interval_min": request.interval_min,
+        "horizon_min": request.horizon_min,
+        "positions": request.positions,
+        "results": [],
+        "selected": [],
+        "excluded": [item.as_dict() for item in excluded],
+        "summary": {
+            "message": message,
+            "universe_size": 0,
+            "evaluated": 0,
+            "excluded_count": len(excluded),
+            "positions": 0,
+            "candidates": request.candidates,
+            "survivorship_bias": True,
+            "survivorship_bias_reason": SURVIVORSHIP_REASON,
+            "test_split_used_for_fit": False,
+        },
+        "survivorship_bias": True,
+        "survivorship_bias_reason": SURVIVORSHIP_REASON,
+        "universe_policy": "point-in-time по available_at; состав из текущего справочника",
+        "warnings": [warning],
+        "created_at": to_iso(utc_now()),
+    }
+
+
+def _request_payload(request: ScreenerRequest) -> dict[str, Any]:
+    return {
+        "interval_min": request.interval_min,
+        "horizon_min": request.horizon_min,
+        "positions": request.positions,
+        "candidates": request.candidates,
+        "preset": request.preset,
+        "lookback_days": request.lookback_days,
+        "min_observations": request.min_observations,
+        "max_gap_ratio": request.max_gap_ratio,
+        "max_staleness_minutes": request.max_staleness_minutes,
+        "capital": request.capital,
+        "instrument_ids": request.instrument_ids,
+        "horizons": list(request.horizons),
+        "as_of": request.as_of,
+        "fittable_splits": list(FITTABLE_SPLITS),
+        "test_split_used_for_fit": False,
+    }
+
+
+def _parse_bound(value: Any) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return from_iso(str(value))
+    except ValueError:
+        return None
+
+
+def _last_timestamp(frame: pl.DataFrame) -> str | None:
+    if frame.height == 0:
+        return None
+    return to_iso(frame.get_column("ts").max())  # type: ignore[arg-type]
+
+
+def _last_available(frame: pl.DataFrame) -> str | None:
+    if frame.height == 0:
+        return None
+    return to_iso(frame.get_column("available_at").max())  # type: ignore[arg-type]
+
+
+def _median_float(values: Sequence[float]) -> float:
+    ordered = sorted(values)
+    count = len(ordered)
+    if count == 0:
+        return 0.0
+    middle = count // 2
+    return ordered[middle] if count % 2 else 0.5 * (ordered[middle - 1] + ordered[middle])
+
+
+def _safe_float(value: Any) -> float:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    return parsed if math.isfinite(parsed) else 0.0
+
+
+def load_run(models_db: Database | None = None, run_id: str = "") -> dict[str, Any] | None:
+    """Read one persisted screener run (used by the router)."""
+    db = models_db or get_databases().models
+    row = db.query_one("SELECT * FROM screener_runs WHERE run_id=?", (run_id,))
+    return _serialize_run(row) if row is not None else None
+
+
+def list_runs(
+    models_db: Database | None = None, *, limit: int = 50, offset: int = 0
+) -> tuple[list[dict[str, Any]], int]:
+    db = models_db or get_databases().models
+    total = int(db.scalar("SELECT COUNT(*) FROM screener_runs") or 0)
+    rows = db.query_all(
+        "SELECT * FROM screener_runs ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?",
+        (limit, offset),
+    )
+    return [_serialize_run(row) for row in rows], total
+
+
+def _serialize_run(row: Any) -> dict[str, Any]:
+    data = dict(row)
+    for field_name, fallback in (
+        ("params", {}),
+        ("results", []),
+        ("excluded", []),
+        ("summary", {}),
+    ):
+        raw = data.get(field_name)
+        try:
+            data[field_name] = json.loads(raw) if raw else fallback
+        except (json.JSONDecodeError, TypeError):
+            data[field_name] = fallback
+
+    results = [item for item in data["results"] if isinstance(item, dict)]
+    data["results"] = results
+    selected_limit = int(data.get("positions") or 0)
+    data["selected"] = results[:selected_limit] if selected_limit > 0 else results
+
+    # A run is *always* survivorship-biased: the ISS catalog is current-only, so
+    # the historical index membership cannot be reconstructed. This is a
+    # property of the data source, not of the individual run, hence the constant.
+    summary = data["summary"] if isinstance(data["summary"], dict) else {}
+    data["survivorship_bias"] = True
+    data["survivorship_bias_reason"] = summary.get("survivorship_bias_reason") or (
+        "ISS не предоставляет архивный состав индексов и режимов торгов: вселенная "
+        "строится из текущего справочника (survivorship bias)"
+    )
+    params = data["params"] if isinstance(data["params"], dict) else {}
+    data["test_split_used_for_fit"] = bool(
+        summary.get("test_split_used_for_fit", params.get("test_split_used_for_fit", False))
+    )
+    return data
+
+
+def session_label(moment: datetime) -> str:
+    """Moscow session label, used in run summaries."""
+    from ..market.resample import session_of
+
+    return session_of(moment.astimezone(MSK))
+
+
+def _verify_factors_causal(frame: pl.DataFrame, factor_params: FactorParams) -> bool:
+    """True when truncating future bars leaves past factor values unchanged."""
+    candidate = frame.head(min(frame.height, 400))
+    if candidate.height < 4:
+        return True
+    try:
+        assert_factors_causal(candidate, factor_params, probes=2)
+    except AssertionError:
+        return False
+    return True
+
+
+def _fe(field: str, message: str, code: str = "invalid") -> FieldError:
+    """Build one ``FieldError`` (keeps validation blocks readable)."""
+    return FieldError(field=field, message=message, code=code)
+
+
+__all__ = [
+    "DEFAULT_LOOKBACK_DAYS",
+    "DEFAULT_MIN_OBSERVATIONS",
+    "SCREENER_HORIZONS",
+    "SCREENER_PRESETS",
+    "ExclusionRecord",
+    "InstrumentData",
+    "ScreenerRequest",
+    "execute_screener",
+    "list_runs",
+    "load_run",
+    "queued_run_row",
+    "run_screener",
+    "session_label",
+]

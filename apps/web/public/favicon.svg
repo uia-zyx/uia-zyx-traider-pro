@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Traider Pro">
+  <rect width="32" height="32" rx="7" fill="#0B0F17"/>
+  <rect x="7" y="9" width="3" height="14" rx="1" fill="#60A5FA"/>
+  <rect x="5.5" y="12.5" width="6" height="7" rx="1" fill="#60A5FA"/>
+  <rect x="14.5" y="5" width="3" height="16" rx="1" fill="#4ADE80"/>
+  <rect x="13" y="9" width="6" height="8" rx="1" fill="#4ADE80"/>
+  <rect x="22" y="13" width="3" height="13" rx="1" fill="#F87171"/>
+  <rect x="20.5" y="17" width="6" height="6" rx="1" fill="#F87171"/>
+</svg>

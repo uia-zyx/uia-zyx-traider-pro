@@ -1,0 +1,605 @@
+"""Tests for the market data pipeline and the historical screener.
+
+Deliberately **offline**: nothing here touches MOEX ISS. Every test builds its
+own bars, so the suite is deterministic and runnable in CI without network.
+
+The properties covered are the ones that would silently corrupt research if
+broken:
+
+1. session-aware resampling (never mixes sessions, drops partial bucket tails);
+2. ``available_at`` is never earlier than the bar's close;
+3. the screener cannot look ahead — a signal on bar ``t`` is executed at the
+   open of ``t+1`` and the signal bar's own high/low is never read;
+4. scoring weights are fitted on train+validation only, never on test;
+5. the tradability filter explains every exclusion instead of dropping rows;
+6. the auto-refresh scheduler is inert on an empty database.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import polars as pl
+import pytest
+
+from traider.datastore import BarStore
+from traider.market.auto_refresh import pending_bar_sync, should_refresh_market
+from traider.market.resample import (
+    DEFAULT_SOURCE_DELAY,
+    parse_iss_timestamp,
+    resample,
+)
+from traider.screener.engine import (
+    ExclusionRecord,
+    InstrumentData,
+    ScreenerRequest,
+    _apply_tradability,
+)
+from traider.screener.factors import (
+    FactorParams,
+    assert_factors_causal,
+    compute_factors,
+)
+from traider.screener.scoring import (
+    ScoringWeights,
+    candidate_weights,
+    score_rows,
+    select_weights,
+)
+from traider.screener.strategies import (
+    NO_SIGNAL,
+    StrategyParams,
+    compute_signal,
+    simulate_strategy,
+)
+
+# ---------------------------------------------------------------------------
+# Fixtures and helpers
+# ---------------------------------------------------------------------------
+
+#: A Monday inside the MOEX main session; 10:00 Europe/Moscow == 07:00 UTC.
+SESSION_START = datetime(2024, 5, 6, 7, 0, tzinfo=UTC)
+
+
+def make_session_bars(
+    start: datetime,
+    count: int,
+    *,
+    interval_min: int = 1,
+    base_price: float = 100.0,
+    drift: float = 0.0,
+    volume: float = 10_000.0,
+    source_delay: timedelta = DEFAULT_SOURCE_DELAY,
+) -> list[dict[str, Any]]:
+    """Deterministic 1-minute bars starting at ``start``.
+
+    ``ts`` is the bar's open, ``available_at`` its close plus the source delay —
+    exactly what :func:`traider.market.sync.normalise_rows` produces.
+    """
+    rows: list[dict[str, Any]] = []
+    price = base_price
+    for index in range(count):
+        opened = start + timedelta(minutes=index * interval_min)
+        closed = opened + timedelta(minutes=interval_min)
+        close = price + drift
+        rows.append(
+            {
+                "ts": opened,
+                "available_at": closed + source_delay,
+                "open": price,
+                "high": max(price, close) + 0.10,
+                "low": min(price, close) - 0.10,
+                "close": close,
+                "volume": volume,
+                "value": volume * close,
+                "interval_min": interval_min,
+                "instrument_id": "test-instrument",
+                "revision": 1,
+            }
+        )
+        price = close
+    return rows
+
+
+def frame_of(rows: list[dict[str, Any]]) -> pl.DataFrame:
+    """Bars -> a typed frame, matching what ``BarStore.read_bars`` returns."""
+    if not rows:
+        return pl.DataFrame(
+            schema={
+                "ts": pl.Datetime(time_unit="ms", time_zone="UTC"),
+                "available_at": pl.Datetime(time_unit="ms", time_zone="UTC"),
+                "open": pl.Float64,
+                "high": pl.Float64,
+                "low": pl.Float64,
+                "close": pl.Float64,
+                "volume": pl.Float64,
+                "value": pl.Float64,
+                "interval_min": pl.Int32,
+                "instrument_id": pl.Utf8,
+                "revision": pl.Int32,
+            }
+        )
+    return pl.DataFrame(rows).with_columns(
+        pl.col("ts").dt.replace_time_zone("UTC"),
+        pl.col("available_at").dt.replace_time_zone("UTC"),
+    )
+
+
+@pytest.fixture()
+def store(tmp_path: Path) -> BarStore:
+    return BarStore(root=tmp_path / "parquet")
+
+
+# ---------------------------------------------------------------------------
+# 1-2. Resampling
+# ---------------------------------------------------------------------------
+
+
+def test_resample_aggregates_ohlcv() -> None:
+    """Five 1-minute bars collapse into one 5-minute bar with correct OHLCV."""
+    rows = make_session_bars(SESSION_START, 5, base_price=100.0)
+    # Force a distinguishable shape: opens 100..104, closes 101..105,
+    # highs 102..106, lows 99..103.
+    for index, row in enumerate(rows):
+        row["open"] = 100.0 + index
+        row["high"] = 100.0 + index + 2.0
+        row["low"] = 100.0 + index - 1.0
+        row["close"] = 100.0 + index + 1.0
+        row["volume"] = 10.0
+        row["value"] = 1000.0
+    result = resample(frame_of(rows), 5, source_interval=1)
+
+    assert result.height == 1
+    bar = result.row(0, named=True)
+    assert bar["open"] == pytest.approx(100.0)  # first open
+    assert bar["close"] == pytest.approx(105.0)  # last close
+    assert bar["high"] == pytest.approx(106.0)  # max high
+    assert bar["low"] == pytest.approx(99.0)  # min low
+    assert bar["volume"] == pytest.approx(50.0)  # summed
+    assert bar["value"] == pytest.approx(5000.0)
+    assert bar["partial"] is False
+
+
+def test_resample_never_mixes_sessions() -> None:
+    """A bucket must not span the session break: bars are grouped per session.
+
+    MOEX sessions are 06:50-09:49, 10:00-18:39 and 19:00-23:49 MSK. Bars are
+    placed just before the main session's close and just after the evening
+    session's open, so a naive 15-minute bucket would merge two sessions.
+    """
+    # 18:00 MSK == 15:00 UTC (end of the main session).
+    main_tail = datetime(2024, 5, 6, 15, 0, tzinfo=UTC)
+    # 19:00 MSK == 16:00 UTC (start of the evening session).
+    evening_head = datetime(2024, 5, 6, 16, 0, tzinfo=UTC)
+    rows = make_session_bars(main_tail, 15) + make_session_bars(evening_head, 15)
+    result = resample(frame_of(rows), 15, source_interval=1)
+
+    # Two sessions => two buckets. Ignoring the break would yield a single one.
+    assert result.height == 2, result.select("ts", "open", "close").to_dicts()
+    first, second = result.sort("ts").iter_rows(named=True)
+    assert first["ts"] == main_tail
+    assert second["ts"] == evening_head
+    # Each bucket holds only its own session's bars: open/close both come from
+    # that session's first/last bar, so the two must be one hour apart.
+    assert second["ts"] - first["ts"] == timedelta(hours=1)
+    assert first["close"] == pytest.approx(rows[14]["close"])
+    assert second["open"] == pytest.approx(rows[15]["open"])
+
+
+def test_resample_excludes_partial_buckets_by_default() -> None:
+    """A short tail bucket is dropped unless partial bars are requested."""
+    rows = make_session_bars(SESSION_START, 7)  # one full 5-min bucket + 2 bars
+    default = resample(frame_of(rows), 5, source_interval=1)
+    with_partial = resample(frame_of(rows), 5, source_interval=1, include_partial=True)
+
+    assert default.height == 1
+    assert default["partial"].to_list() == [False]
+    assert with_partial.height == 2
+    assert with_partial["partial"].to_list() == [False, True]
+
+
+def test_resample_available_at_is_not_before_close() -> None:
+    """``available_at`` must be at or after the aggregated bar's close."""
+    rows = make_session_bars(SESSION_START, 100)
+    result = resample(frame_of(rows), 15, source_interval=1)
+
+    assert result.height > 0
+    for bar in result.iter_rows(named=True):
+        closed = bar["ts"] + timedelta(minutes=15)
+        assert bar["available_at"] >= closed, "bar became available before it closed"
+        assert bar["available_at"] <= closed + DEFAULT_SOURCE_DELAY + timedelta(seconds=1)
+
+
+def test_iss_timestamp_is_moscow_wall_clock() -> None:
+    """An ISS candle ``begin`` is MSK wall clock, not UTC."""
+    moment = parse_iss_timestamp("2024-05-06 10:00:00")
+    assert moment == SESSION_START
+    assert moment.tzinfo is not None
+
+
+# ---------------------------------------------------------------------------
+# 3. No look-ahead in the screener
+# ---------------------------------------------------------------------------
+
+
+def _breakout_frame(*, price_jump: float, bars: int = 200) -> pl.DataFrame:
+    """Flat series followed by one breakout bar used as the signal bar."""
+    rows = make_session_bars(SESSION_START, bars, base_price=100.0)
+    for index, row in enumerate(rows[:-2]):
+        row["open"] = row["close"] = 100.0
+        row["high"] = 100.2
+        row["low"] = 99.8
+        row["volume"] = 50_000.0
+        row["value"] = 5_000_000.0
+    # The signal bar: a clean upside breakout.
+    signal_row = rows[-2]
+    signal_row["open"] = 100.0
+    signal_row["close"] = 100.0 + price_jump
+    signal_row["high"] = 100.0 + price_jump + 5.0
+    signal_row["low"] = 99.9
+    signal_row["volume"] = 50_000.0
+    # The execution bar: its open is what the trade must use.
+    exec_row = rows[-1]
+    exec_row["open"] = 100.0 + price_jump
+    exec_row["close"] = 100.0 + price_jump
+    exec_row["high"] = 100.0 + price_jump + 1.0
+    exec_row["low"] = 100.0 + price_jump - 1.0
+    exec_row["volume"] = 50_000.0
+    exec_row["value"] = 5_000_000.0
+    return frame_of(rows)
+
+
+def test_signal_does_not_read_the_signal_bar_extremes() -> None:
+    """Changing the signal bar's high/low must not change the generated signal."""
+    low_wick = _breakout_frame(price_jump=1.0)
+    high_wick = low_wick.with_columns(
+        pl.when(pl.int_range(0, pl.len()) == low_wick.height - 2)
+        .then(pl.col("high") + 500.0)  # absurd wick on the signal bar only
+        .otherwise(pl.col("high"))
+        .alias("high")
+    )
+    params = StrategyParams(commission_bps=0, slippage_bps=0)
+    left = compute_signal(low_wick, "breakout", params)["signal"].to_list()
+    right = compute_signal(high_wick, "breakout", params)["signal"].to_list()
+
+    assert left == right, "the signal depended on the signal bar's own high"
+
+
+def test_entry_uses_next_bar_open() -> None:
+    """Execution price is the bar after the signal, never the signal bar's close."""
+    frame = _breakout_frame(price_jump=1.0)
+    params = StrategyParams(
+        commission_bps=0,
+        slippage_bps=0,
+        stop_atr_mult=50.0,  # never hit, so the exit is horizon/end-of-data
+        take_atr_mult=50.0,
+        min_ready_bars=20,
+        lot_size=1,
+        capital=1_000_000.0,
+    )
+    trades = simulate_strategy(
+        frame, "breakout", 60, params, interval_min=1, instrument_id="test-instrument"
+    )
+    assert trades, "the synthetic breakout must produce at least one trade"
+
+    bars = frame.to_dicts()
+    for trade in trades:
+        entry_moment = _parse(trade.entry_ts)
+        signal_moment = _parse(trade.signal_ts)
+        assert entry_moment > signal_moment, "entry happened on or before the signal bar"
+        entry_row = next(row for row in bars if row["ts"] == entry_moment)
+        assert trade.entry_price == pytest.approx(entry_row["open"], rel=1e-9)
+        assert trade.entry_price > 0
+
+
+def test_truncating_future_bars_keeps_past_trades_identical() -> None:
+    """A trade must not change when only later bars are removed (causality)."""
+    frame = _breakout_frame(price_jump=1.0, bars=240)
+    params = StrategyParams(commission_bps=0, slippage_bps=0, min_ready_bars=20)
+    full = simulate_strategy(frame, "breakout", 15, params, interval_min=1, instrument_id="x")
+    assert full
+
+    # Keep only bars up to the exit of the first trade: that trade must survive.
+    cut_moment = _parse(full[0].exit_ts)
+    truncated = frame.filter(pl.col("ts") <= cut_moment)
+    partial = simulate_strategy(
+        truncated, "breakout", 15, params, interval_min=1, instrument_id="x"
+    )
+    assert partial, "the first trade disappeared when future bars were removed"
+    assert partial[0].entry_ts == full[0].entry_ts
+    assert partial[0].entry_price == pytest.approx(full[0].entry_price)
+    assert partial[0].exit_ts == full[0].exit_ts
+
+
+def test_factors_are_prefix_causal() -> None:
+    """The factor guard accepts a causal frame (a sanity check on the probe itself)."""
+    frame = frame_of(make_session_bars(SESSION_START, 240, drift=0.01))
+    assert_factors_causal(compute_factors(frame, FactorParams()), probes=3)
+
+
+def test_no_signal_means_no_trade() -> None:
+    """A flat series generates no breakout signal and therefore no trades."""
+    rows = make_session_bars(SESSION_START, 200)
+    for row in rows:
+        row["open"] = row["close"] = 100.0
+        row["high"] = 100.1
+        row["low"] = 99.9
+    frame = frame_of(rows)
+    signals = compute_signal(frame, "breakout")["signal"].to_list()
+    assert all(value == NO_SIGNAL for value in signals)
+    assert simulate_strategy(frame, "breakout", 30, interval_min=1, instrument_id="x") == []
+
+
+# ---------------------------------------------------------------------------
+# 4. Scoring is fitted on train+validation only
+# ---------------------------------------------------------------------------
+
+
+def _scoring_row(instrument_id: str, expectancy: float, drawdown: float) -> dict[str, Any]:
+    return {
+        "instrument_id": instrument_id,
+        "secid": instrument_id.upper(),
+        "net_expectancy": expectancy,
+        "median_trade_return": expectancy,
+        "share_positive_windows": 0.6,
+        "win_rate": 0.55,
+        "turnover": 1_000_000.0,
+        "liquidity": 1_000_000.0,
+        "max_drawdown": drawdown,
+        "trade_count": 40,
+        "uncertainty": 0.01,
+    }
+
+
+def test_select_weights_reports_test_split_unused() -> None:
+    """The fitted report must state that the test split was not consulted."""
+    train = [_scoring_row(f"i{index}", 0.01 * (index + 1), 0.05) for index in range(5)]
+    validation = [_scoring_row(f"v{index}", 0.02 * (index + 1), 0.04) for index in range(5)]
+
+    weights, report = select_weights(
+        candidate_weights(), train_rows=train, validation_rows=validation, positions=3
+    )
+
+    assert isinstance(weights, ScoringWeights)
+    assert report["test_used"] is False
+    assert set(report["fitted_on"]) == {"train", "validation"}
+    assert report["validation_rows"] == len(validation)
+    assert sum(weights.as_dict().values()) == pytest.approx(1.0)
+
+
+def test_scoring_ranks_better_instruments_higher() -> None:
+    """Higher expectancy and lower drawdown must rank first."""
+    rows = [
+        _scoring_row("good", 0.05, 0.02),
+        _scoring_row("mid", 0.01, 0.10),
+        _scoring_row("bad", -0.02, 0.30),
+    ]
+    scored = score_rows(rows)
+    order = [item["instrument_id"] for item in scored]
+
+    assert order == ["good", "mid", "bad"]
+    assert scored[0]["rank"] == 1
+    assert scored[0]["score"] >= scored[-1]["score"]
+    assert all(item["selection_reason"] for item in scored)
+
+
+def test_scoring_is_deterministic_for_identical_rows() -> None:
+    """Equal inputs must produce a stable, tie-broken order."""
+    rows = [_scoring_row("b", 0.01, 0.05), _scoring_row("a", 0.01, 0.05)]
+    first = [item["instrument_id"] for item in score_rows(rows)]
+    second = [item["instrument_id"] for item in score_rows(list(reversed(rows)))]
+
+    assert first == second == ["a", "b"]
+
+
+# ---------------------------------------------------------------------------
+# 5. Tradability filter explains itself
+# ---------------------------------------------------------------------------
+
+
+def test_tradability_excludes_illiquid_instrument_with_reason() -> None:
+    """A zero-turnover instrument is excluded with an explicit Russian reason."""
+    liquid = frame_of(make_session_bars(SESSION_START, 200, volume=10_000.0))
+    illiquid = liquid.with_columns(pl.lit(0.0).alias("value"))
+
+    datasets = [
+        InstrumentData("liquid", "LIQ", "Ликвидный", "T", 1, liquid),
+        InstrumentData("illiquid", "ILLIQ", "Неликвид", "T", 1, illiquid),
+    ]
+    request = ScreenerRequest(min_observations=120)
+    tradable, excluded = _apply_tradability(
+        datasets, request=request, as_of=SESSION_START + timedelta(hours=4)
+    )
+
+    assert [item.instrument_id for item in tradable] == ["liquid"]
+    assert len(excluded) == 1
+    record = excluded[0]
+    assert isinstance(record, ExclusionRecord)
+    assert record.instrument_id == "illiquid"
+    assert "неликвиден" in record.reason.lower()
+    assert record.as_dict()["detail"]["mean_turnover"] == 0.0
+
+
+def test_tradability_excludes_short_history_and_bad_status() -> None:
+    """Too few bars and a non-tradable status are both reported, not dropped."""
+    short = frame_of(make_session_bars(SESSION_START, 10, volume=10_000.0))
+    good = frame_of(make_session_bars(SESSION_START, 200, volume=10_000.0))
+
+    datasets = [
+        InstrumentData("short", "SHORT", "Короткая история", "T", 1, short),
+        InstrumentData("halted", "HALT", "Приостановлен", "N", 1, good),
+        InstrumentData("ok", "OK", "Нормальный", "T", 1, good),
+    ]
+    request = ScreenerRequest(min_observations=120)
+    tradable, excluded = _apply_tradability(
+        datasets, request=request, as_of=SESSION_START + timedelta(hours=4)
+    )
+
+    assert [item.instrument_id for item in tradable] == ["ok"]
+    reasons = {item.instrument_id: item.reason for item in excluded}
+    assert "наблюдений" in reasons["short"]
+    assert "статус" in reasons["halted"].lower()
+    assert len(tradable) + len(excluded) == len(datasets)
+
+
+# ---------------------------------------------------------------------------
+# 6. Auto-refresh is inert on an empty database
+# ---------------------------------------------------------------------------
+
+
+def test_auto_refresh_is_inert_on_empty_database(databases: Any) -> None:
+    """With no catalog and no bars the scheduler asks for discovery, not sync."""
+    now = SESSION_START + timedelta(hours=2)
+
+    assert should_refresh_market(market_db=databases.market, now=now) is True
+    assert pending_bar_sync(market_db=databases.market, now=now) is None
+
+
+def test_pending_bar_sync_skips_weekend(databases: Any) -> None:
+    """On a Saturday the newest uncovered session is a weekday, never the weekend."""
+    _seed_instrument(databases.market, "SBER-TQBR")
+    saturday = datetime(2024, 5, 11, 12, 0, tzinfo=UTC)
+    request = pending_bar_sync(market_db=databases.market, now=saturday)
+
+    assert request is not None, "a weekday session is still uncovered"
+    session_day = datetime.fromisoformat(str(request["end_day"])).date()
+    assert session_day.weekday() < 5, f"sync target landed on a weekend: {session_day}"
+    assert request["interval_min"] >= 1
+    assert request["instrument_ids"] == ["SBER-TQBR"]
+    assert request["source_interval_min"] == 1
+
+
+def test_pending_bar_sync_is_silent_while_the_session_runs(databases: Any) -> None:
+    """During a live session no sync is requested: the day is not final yet."""
+    _seed_instrument(databases.market, "SBER-TQBR")
+    mid_session = datetime(2024, 5, 6, 12, 0, tzinfo=UTC)  # 15:00 MSK, main session
+
+    assert pending_bar_sync(market_db=databases.market, now=mid_session) is None
+
+
+def test_pending_bar_sync_is_silent_once_coverage_is_settled(databases: Any) -> None:
+    """A day already stored as ``complete`` must not be downloaded again."""
+    _seed_instrument(databases.market, "SBER-TQBR")
+    saturday = datetime(2024, 5, 11, 12, 0, tzinfo=UTC)
+    first = pending_bar_sync(market_db=databases.market, now=saturday)
+    assert first is not None
+
+    target_day = str(first["end_day"])
+    databases.market.execute(
+        "INSERT INTO bar_coverage(instrument_id, interval_min, day, bar_count, status, updated_at)"
+        " VALUES(?,?,?,?,?,?)",
+        ("SBER-TQBR", 5, target_day, 100, "complete", "2024-05-11T00:00:00Z"),
+    )
+
+    later = pending_bar_sync(market_db=databases.market, now=saturday)
+    assert later is None or str(later["end_day"]) < target_day
+
+
+def test_should_refresh_market_respects_catalog_age(databases: Any) -> None:
+    """A freshly updated catalog does not trigger another discovery run."""
+    now = datetime(2024, 5, 6, 12, 0, tzinfo=UTC)
+    _seed_instrument(databases.market, "SBER-TQBR")
+    databases.market.execute(
+        "INSERT INTO discovery_state(key, value, updated_at) VALUES(?,?,?)",
+        ("catalog", "{}", now.isoformat().replace("+00:00", "Z")),
+    )
+
+    assert should_refresh_market(market_db=databases.market, now=now) is False
+    stale = now + timedelta(hours=7)
+    assert should_refresh_market(market_db=databases.market, now=stale) is True
+
+
+# ---------------------------------------------------------------------------
+# BarStore integration
+# ---------------------------------------------------------------------------
+
+
+def test_bar_store_roundtrip_seconds_the_cutoff(store: BarStore) -> None:
+    """Written bars are readable and a cutoff hides bars available later."""
+    rows = make_session_bars(SESSION_START, 30)
+    store.write_bars("test-instrument", 1, rows, revision=1)
+
+    everything = store.read_bars("test-instrument", 1)
+    assert everything.height == 30
+
+    # Cut between bar 10 and 11: only bars whose available_at <= cutoff remain.
+    cutoff_moment = rows[9]["available_at"]
+    visible = store.read_bars(
+        "test-instrument", 1, cutoff=cutoff_moment.isoformat().replace("+00:00", "Z")
+    )
+    assert visible.height == 10
+    assert visible.get_column("available_at").max() <= cutoff_moment
+
+
+def test_ephemeral_dir_is_isolated(store: BarStore, tmp_path: Path) -> None:
+    """The store writes under the injected root, not the global parquet root."""
+    store.write_bars("iso", 1, make_session_bars(SESSION_START, 5))
+    assert (tmp_path / "parquet" / "bars").exists()
+    assert store.read_bars("iso", 1).height == 5
+
+
+# ---------------------------------------------------------------------------
+# Utils
+# ---------------------------------------------------------------------------
+
+
+def _parse(value: str) -> datetime:
+    moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _seed_instrument(db: Any, instrument_id: str, *, status: str = "T") -> None:
+    """Insert one tradable catalog row (the minimum auto-refresh needs)."""
+    db.execute(
+        "INSERT INTO instruments(instrument_id, secid, board, short_name, trading_status,"
+        " discovered_at, updated_at) VALUES(?,?,?,?,?,?,?)",
+        (
+            instrument_id,
+            instrument_id.split("-")[0],
+            "TQBR",
+            instrument_id,
+            status,
+            "2024-05-06T07:00:00Z",
+            "2024-05-06T07:00:00Z",
+        ),
+    )
+
+
+def _msk_hour(moment: datetime) -> int:
+    """Moscow wall-clock hour, used only to classify a bar's session."""
+    return int((moment + timedelta(hours=3)).hour)
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Fail loudly if a test ever reaches for the network."""
+
+    def _blocked(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("tests must not perform network I/O")
+
+    monkeypatch.setattr("httpx.Client.get", _blocked)
+    yield
+
+
+def test_factors_do_not_reference_the_future() -> None:
+    """``range_high_prev`` must be shifted: it cannot include the current bar."""
+    frame = frame_of(make_session_bars(SESSION_START, 60, drift=0.5))
+    enriched = compute_factors(frame, FactorParams())
+    rows = enriched.to_dicts()
+
+    # A window high that included the current bar would equal that bar's high.
+    for index, row in enumerate(rows):
+        if index == 0 or not _is_finite(row.get("range_high_prev")):
+            continue
+        highs_so_far = max(item["high"] for item in rows[:index])
+        assert row["range_high_prev"] == pytest.approx(highs_so_far, rel=1e-9), (
+            "range_high_prev included the current bar"
+        )
+
+
+def _is_finite(value: Any) -> bool:
+    return isinstance(value, (int, float)) and math.isfinite(float(value))

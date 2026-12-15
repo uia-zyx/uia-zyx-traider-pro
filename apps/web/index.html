@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Traider Pro</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      // Apply the persisted theme before first paint to avoid a wrong-theme flash.
+      ;(function () {
+        try {
+          var stored = localStorage.getItem('traider.theme.mode') || 'system'
+          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+          var resolved = stored === 'system' ? (prefersDark ? 'dark' : 'light') : stored
+          document.documentElement.dataset.theme = resolved
+          document.documentElement.style.colorScheme = resolved
+          var density = localStorage.getItem('traider.density') || 'comfortable'
+          document.documentElement.dataset.density = density
+        } catch (error) {
+          document.documentElement.dataset.theme = 'light'
+        }
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

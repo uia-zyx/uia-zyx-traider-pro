@@ -1,0 +1,102 @@
+name: traider-pro
+
+services:
+  api:
+    image: traider-python-deps:local
+    pull_policy: never
+    init: true
+    working_dir: /src
+    command: [uvicorn, traider.api:app, --host, 0.0.0.0, --port, '8000']
+    environment:
+      CACHE_DIR: /var/lib/traider/cache
+      OMS_DB: /var/lib/traider/oms.sqlite3
+      JOBS_DB: /var/lib/traider/jobs.sqlite3
+      MODELS_DB: /var/lib/traider/models.sqlite3
+      MARKET_DB: /var/lib/traider/market.sqlite3
+      TRAIDER_DATA_DIR: /var/lib/traider
+      API_RELOAD: 'false'
+      # Corporate/host-specific extra CA bundle is optional; the Russian root CA
+      # needed by MOEX is already installed in the dependency image.
+      SSL_CERT_FILE: ${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}
+    volumes:
+      - .:/src:ro
+      - traider-data:/var/lib/traider
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [traider]
+
+  web:
+    image: traider-node-deps:local
+    pull_policy: never
+    init: true
+    working_dir: /src/apps/web
+    command: [npm, run, dev, --, --host, 0.0.0.0]
+    environment:
+      VITE_API_TARGET: http://api:8000
+      npm_config_offline: 'true'
+    ports: ['127.0.0.1:5173:5173']
+    depends_on:
+      api: {condition: service_healthy}
+    volumes:
+      - ./apps/web/src:/src/apps/web/src:ro
+      - ./apps/web/public:/src/apps/web/public:ro
+      - ./apps/web/index.html:/src/apps/web/index.html:ro
+      - ./apps/web/vite.config.ts:/src/apps/web/vite.config.ts:ro
+      - ./apps/web/tsconfig.json:/src/apps/web/tsconfig.json:ro
+      - ./apps/web/tsconfig.app.json:/src/apps/web/tsconfig.app.json:ro
+      - ./apps/web/tsconfig.node.json:/src/apps/web/tsconfig.node.json:ro
+      - ./apps/web/package.json:/src/apps/web/package.json:ro
+      - ./apps/web/package-lock.json:/src/apps/web/package-lock.json:ro
+    networks: [traider]
+
+  web-build:
+    profiles: [tools]
+    image: traider-node-deps:local
+    pull_policy: never
+    working_dir: /src/apps/web
+    command: [npm, run, build]
+    network_mode: none
+    environment:
+      VITE_OUT_DIR: /output
+      npm_config_offline: 'true'
+    volumes:
+      - ./apps/web/src:/src/apps/web/src:ro
+      - ./apps/web/public:/src/apps/web/public:ro
+      - ./apps/web/index.html:/src/apps/web/index.html:ro
+      - ./apps/web/vite.config.ts:/src/apps/web/vite.config.ts:ro
+      - ./apps/web/tsconfig.json:/src/apps/web/tsconfig.json:ro
+      - ./apps/web/tsconfig.app.json:/src/apps/web/tsconfig.app.json:ro
+      - ./apps/web/tsconfig.node.json:/src/apps/web/tsconfig.node.json:ro
+      - ./apps/web/package.json:/src/apps/web/package.json:ro
+      - ./apps/web/package-lock.json:/src/apps/web/package-lock.json:ro
+      - ./dist:/output
+
+  # Release profile: SPA + API on one port, no Vite. Never run next to `api`.
+  release:
+    profiles: [release]
+    image: traider-pro:local
+    pull_policy: never
+    init: true
+    working_dir: /src
+    command: [uvicorn, traider.api:app, --host, 0.0.0.0, --port, '8000']
+    environment:
+      TRAIDER_DATA_DIR: /var/lib/traider
+      TRAIDER_ENV: production
+    ports: ['127.0.0.1:8000:8000']
+    volumes:
+      - traider-data:/var/lib/traider
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [traider]
+
+volumes:
+  traider-data:
+
+networks:
+  traider:

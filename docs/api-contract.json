@@ -1,0 +1,9727 @@
+{
+ "paths": {
+  "/api/accounts": {
+   "get": {
+    "summary": "Список счетов",
+    "params": [
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
+      }
+     },
+     {
+      "name": "mode",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Mode"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/AccountListDto"
+    }
+   },
+   "post": {
+    "summary": "Создать виртуальный счёт (реальный режим закрыт)",
+    "params": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/AccountCreateRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/AccountDto"
+    }
+   }
+  },
+  "/api/accounts/orders": {
+   "post": {
+    "summary": "Отправить заявку (Idempotency-Key обязателен)",
+    "params": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/OrderCreateRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/OrderDto"
+    }
+   }
+  },
+  "/api/accounts/orders/preview": {
+   "post": {
+    "summary": "Проверить заявку (риск, лотность, экспозиция)",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/OrderPreviewRequest"
+    },
+    "response": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Response Preview Order Legacy Api Accounts Orders Preview Post"
+    }
+   }
+  },
+  "/api/accounts/{account_id}": {
+   "get": {
+    "summary": "Счёт по идентификатору",
+    "params": [
+     {
+      "name": "account_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Account Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/AccountDto"
+    }
+   }
+  },
+  "/api/accounts/{account_id}/ledger": {
+   "get": {
+    "summary": "Проводки счёта (журнал только на добавление)",
+    "params": [
+     {
+      "name": "account_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Account Id"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/LedgerListDto"
+    }
+   }
+  },
+  "/api/accounts/{account_id}/ledger/verify": {
+   "get": {
+    "summary": "Проверить цепочку ledger",
+    "params": [
+     {
+      "name": "account_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Account Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/LedgerVerifyDto"
+    }
+   }
+  },
+  "/api/accounts/{account_id}/orders": {
+   "get": {
+    "summary": "Заявки счёта",
+    "params": [
+     {
+      "name": "account_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Account Id"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/OrderListDto"
+    }
+   }
+  },
+  "/api/accounts/{account_id}/positions": {
+   "get": {
+    "summary": "Позиции счёта по цене приобретения",
+    "params": [
+     {
+      "name": "account_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Account Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/PositionListDto"
+    }
+   }
+  },
+  "/api/accounts/{account_id}/reconcile": {
+   "get": {
+    "summary": "Сверка счёта (только отчёт, без автоисправлений)",
+    "params": [
+     {
+      "name": "account_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Account Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ReconcileReportDto"
+    }
+   }
+  },
+  "/api/algorithms": {
+   "get": {
+    "summary": "Algorithm catalog",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "items": {
+      "$ref": "#/components/schemas/AlgorithmEntry"
+     },
+     "type": "array",
+     "title": "Response Algorithms Api Algorithms Get"
+    }
+   }
+  },
+  "/api/arena/sessions": {
+   "get": {
+    "summary": "Сессии арены",
+    "params": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Фильтр по статусу",
+       "title": "Status"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Курсор следующей страницы",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ArenaSessionListDto"
+    }
+   },
+   "post": {
+    "summary": "Открыть сессию арены",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/ArenaCreateRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/ArenaSessionDto"
+    }
+   }
+  },
+  "/api/arena/sessions/{session_id}": {
+   "get": {
+    "summary": "Одна сессия арены",
+    "params": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ArenaSessionDto"
+    }
+   }
+  },
+  "/api/arena/sessions/{session_id}/results": {
+   "get": {
+    "summary": "Результаты сессии арены",
+    "params": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ArenaResultsDto"
+    }
+   }
+  },
+  "/api/capabilities": {
+   "get": {
+    "summary": "Feature flags",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/CapabilitiesResponse"
+    }
+   }
+  },
+  "/api/datasets": {
+   "post": {
+    "summary": "Импорт CSV (не реализован)",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/CsvImportRequest"
+    },
+    "response": null
+   }
+  },
+  "/api/datasets/{manifest_id}/bars": {
+   "get": {
+    "summary": "Бары датасета с фильтром причинности",
+    "params": [
+     {
+      "name": "manifest_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Manifest Id"
+      }
+     },
+     {
+      "name": "instrument_id",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "description": "Идентификатор инструмента",
+       "title": "Instrument Id"
+      }
+     },
+     {
+      "name": "interval_min",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "maximum": 360,
+         "minimum": 1
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Interval Min"
+      }
+     },
+     {
+      "name": "start",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Начало диапазона (ISO дата или timestamp)",
+       "title": "Start"
+      }
+     },
+     {
+      "name": "end",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Конец диапазона (ISO дата или timestamp)",
+       "title": "End"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 5000,
+       "minimum": 1,
+       "default": 1000,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Курсор следующей страницы",
+       "title": "Cursor"
+      }
+     },
+     {
+      "name": "cutoff",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Момент решения: available_at <= cutoff",
+       "title": "Cutoff"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/DatasetBarsDto"
+    }
+   }
+  },
+  "/api/datasets/{manifest_id}/coverage": {
+   "get": {
+    "summary": "Покрытие и пропуски датасета",
+    "params": [
+     {
+      "name": "manifest_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Manifest Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/DatasetCoverageDto"
+    }
+   }
+  },
+  "/api/datasets/{manifest_id}/feature-graphs/run": {
+   "post": {
+    "summary": "Материализовать граф признаков на наборе данных",
+    "params": [
+     {
+      "name": "manifest_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Manifest Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/GraphRunRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/GraphRunDto"
+    }
+   }
+  },
+  "/api/datasets/{manifest_id}/features": {
+   "post": {
+    "summary": "Материализовать набор признаков на наборе данных",
+    "params": [
+     {
+      "name": "manifest_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Manifest Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/FeatureComputeRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/FeatureComputeDto"
+    }
+   }
+  },
+  "/api/datasets/{manifest_id}/instruments": {
+   "get": {
+    "summary": "Инструменты датасета",
+    "params": [
+     {
+      "name": "manifest_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Manifest Id"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 1000,
+       "minimum": 1,
+       "description": "Размер страницы",
+       "default": 100,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Курсор следующей страницы",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/DatasetInstrumentsDto"
+    }
+   }
+  },
+  "/api/datasets/{manifest_id}/manifest": {
+   "get": {
+    "summary": "Манифест набора данных",
+    "params": [
+     {
+      "name": "manifest_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Manifest Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ManifestDto"
+    }
+   }
+  },
+  "/api/datasets/{manifest_id}/quality": {
+   "get": {
+    "summary": "Измеренное качество набора данных",
+    "params": [
+     {
+      "name": "manifest_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Manifest Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/QualityDto"
+    }
+   }
+  },
+  "/api/feature-graphs/validate": {
+   "post": {
+    "summary": "Проверить граф признаков без вычислений",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/GraphValidateRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/GraphValidationDto"
+    }
+   }
+  },
+  "/api/horizons/validate": {
+   "post": {
+    "summary": "Проверить горизонт и параметры purge/embargo",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/HorizonValidateRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/HorizonValidateResponse"
+    }
+   }
+  },
+  "/api/instruments/rules": {
+   "post": {
+    "summary": "Задать правила инструмента (лотность, шаг цены)",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/InstrumentRuleRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/InstrumentRuleDto"
+    }
+   }
+  },
+  "/api/models": {
+   "get": {
+    "summary": "Реестр моделей",
+    "params": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Фильтр по статусу",
+       "title": "Status"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "description": "Размер страницы",
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Курсор следующей страницы",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ModelListDto"
+    }
+   }
+  },
+  "/api/models/paper-champion": {
+   "get": {
+    "summary": "Модель, торгующая на бумаге",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ChampionDto"
+    }
+   }
+  },
+  "/api/models/{model_id}": {
+   "get": {
+    "summary": "Карточка модели",
+    "params": [
+     {
+      "name": "model_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Model Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ModelDto"
+    }
+   }
+  },
+  "/api/models/{model_id}/approvals": {
+   "post": {
+    "summary": "Одобрить модель (только paper; live запрещён)",
+    "params": [
+     {
+      "name": "model_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Model Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/ApprovalRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/ApprovalDto"
+    }
+   }
+  },
+  "/api/models/{model_id}/paper-champion": {
+   "post": {
+    "summary": "Назначить модель бумажным чемпионом",
+    "params": [
+     {
+      "name": "model_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Model Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ChampionDto"
+    }
+   }
+  },
+  "/api/models/{model_id}/suspend": {
+   "post": {
+    "summary": "Приостановить модель (нужна причина)",
+    "params": [
+     {
+      "name": "model_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Model Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/SuspendRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/SuspendDto"
+    }
+   }
+  },
+  "/api/models/{model_id}/validate": {
+   "post": {
+    "summary": "Проверить модель перед продвижением",
+    "params": [
+     {
+      "name": "model_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Model Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ValidationResultDto"
+    }
+   }
+  },
+  "/api/orders/{order_id}/cancel": {
+   "post": {
+    "summary": "Отменить заявку",
+    "params": [
+     {
+      "name": "order_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Order Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/CancelRequest"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Payload"
+    },
+    "response": {
+     "$ref": "#/components/schemas/OrderDto"
+    }
+   }
+  },
+  "/api/paper/orders/{order_id}/fills": {
+   "post": {
+    "summary": "Смоделировать исполнение (экспертный режим)",
+    "params": [
+     {
+      "name": "order_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Order Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/FillRequestDto"
+    },
+    "response": {
+     "$ref": "#/components/schemas/FillDto"
+    }
+   }
+  },
+  "/api/plugins": {
+   "get": {
+    "summary": "Registered handlers",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Response Plugins Api Plugins Get"
+    }
+   }
+  },
+  "/api/providers/moex-iss/datasets": {
+   "post": {
+    "summary": "Скачать историю MOEX в набор данных",
+    "params": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/MoexDatasetRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/MoexDatasetResponse"
+    }
+   }
+  },
+  "/api/renderers": {
+   "get": {
+    "summary": "Доступные рендереры",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/RendererListDto"
+    }
+   }
+  },
+  "/api/renderers/equity/query": {
+   "post": {
+    "summary": "Кривая капитала эксперимента",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/EquityQueryRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/EquityQueryResponse"
+    }
+   }
+  },
+  "/api/renderers/{renderer_id}/schema": {
+   "get": {
+    "summary": "Схема запроса рендерера",
+    "params": [
+     {
+      "name": "renderer_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Renderer Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/RendererSchemaDto"
+    }
+   }
+  },
+  "/api/risk/events": {
+   "get": {
+    "summary": "Журнал риск-событий",
+    "params": [
+     {
+      "name": "account_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Account Id"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Risk Events Api Risk Events Get"
+    }
+   }
+  },
+  "/api/risk/kill-switch": {
+   "post": {
+    "summary": "Остановить торговлю по счёту",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/KillSwitchRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/KillSwitchDto"
+    }
+   }
+  },
+  "/api/runs/{run_id}/causality-report": {
+   "get": {
+    "summary": "Отчёт о причинности запуска",
+    "params": [
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/CausalityReportDto"
+    }
+   }
+  },
+  "/api/screeners/presets": {
+   "get": {
+    "summary": "Пресеты скринера",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object",
+     "title": "Response Presets Api Screeners Presets Get"
+    }
+   }
+  },
+  "/api/screeners/runs": {
+   "get": {
+    "summary": "История запусков скринера",
+    "params": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "description": "Размер страницы",
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Курсор следующей страницы",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/traider__routers__screener__ScreenerRunListDto"
+    }
+   },
+   "post": {
+    "summary": "Запустить исторический скринер",
+    "params": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/ScreenerRunRequest"
+    },
+    "response": null
+   }
+  },
+  "/api/screeners/runs/{run_id}": {
+   "get": {
+    "summary": "Детали запуска скринера",
+    "params": [
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ScreenerRunDto"
+    }
+   }
+  },
+  "/api/simulations": {
+   "get": {
+    "summary": "Возможности симуляции",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Response Simulation Scope Api Simulations Get"
+    }
+   },
+   "post": {
+    "summary": "Симуляция одного инструмента",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/SimulationRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/SimulationResponse"
+    }
+   }
+  },
+  "/api/universes": {
+   "get": {
+    "summary": "Сохранённые наборы инструментов",
+    "params": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "description": "Размер страницы",
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Курсор следующей страницы",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/UniverseListDto"
+    }
+   }
+  },
+  "/api/universes/build": {
+   "post": {
+    "summary": "Сохранить набор инструментов из результата скринера",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/UniverseBuildRequest"
+    },
+    "response": null
+   }
+  },
+  "/api/universes/{universe_id}": {
+   "get": {
+    "summary": "Состав сохранённого набора",
+    "params": [
+     {
+      "name": "universe_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Universe Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/UniverseDto"
+    }
+   }
+  },
+  "/api/v1/accounts": {
+   "get": {
+    "summary": "Список счетов (v1)",
+    "params": [
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
+      }
+     },
+     {
+      "name": "mode",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Mode"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/AccountListDto"
+    }
+   },
+   "post": {
+    "summary": "Создать счёт (paper или registry; live запрещён)",
+    "params": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/AccountCreateRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/AccountDto"
+    }
+   }
+  },
+  "/api/v1/accounts/summary": {
+   "get": {
+    "summary": "Сводка по счетам (раздельно, без смешивания валют)",
+    "params": [
+     {
+      "name": "account_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Повторяемый параметр",
+       "title": "Account Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/AccountSummaryListDto"
+    }
+   }
+  },
+  "/api/v1/accounts/{account_id}": {
+   "get": {
+    "summary": "Счёт по идентификатору (v1)",
+    "params": [
+     {
+      "name": "account_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Account Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/AccountDto"
+    }
+   }
+  },
+  "/api/v1/accounts/{account_id}/orders": {
+   "get": {
+    "summary": "Заявки счёта (v1)",
+    "params": [
+     {
+      "name": "account_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Account Id"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/OrderListDto"
+    }
+   }
+  },
+  "/api/v1/accounts/{account_id}/paper-binding": {
+   "post": {
+    "summary": "Привязать счёт-реестр к виртуальному счёту",
+    "params": [
+     {
+      "name": "account_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Account Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/PaperBindingRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/AccountDto"
+    }
+   }
+  },
+  "/api/v1/bcs/capabilities": {
+   "get": {
+    "summary": "Возможности провайдера БКС (честный отчёт)",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Response Bcs Capabilities Api V1 Bcs Capabilities Get"
+    }
+   }
+  },
+  "/api/v1/bcs/connections": {
+   "get": {
+    "summary": "Список подключений БКС (реальный режим недоступен)",
+    "params": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/BcsConnectionListDto"
+    }
+   },
+   "post": {
+    "summary": "Создать запись подключения БКС (статус unconfigured)",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/BcsConnectionRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/BcsConnectionDto"
+    }
+   }
+  },
+  "/api/v1/bcs/connections/{connection_id}/connect": {
+   "post": {
+    "summary": "Попытка подключения — всегда 503 provider_unavailable",
+    "params": [
+     {
+      "name": "connection_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Connection Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": null
+   }
+  },
+  "/api/v1/bcs/connections/{connection_id}/disable": {
+   "post": {
+    "summary": "Отключить запись подключения БКС",
+    "params": [
+     {
+      "name": "connection_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Connection Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/BcsConnectionDto"
+    }
+   }
+  },
+  "/api/v1/cache/artifacts/{artifact_id}": {
+   "get": {
+    "summary": "Один артефакт кэша",
+    "params": [
+     {
+      "name": "artifact_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Artifact Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/CacheArtifactDto"
+    }
+   }
+  },
+  "/api/v1/cache/gc": {
+   "post": {
+    "summary": "Gc",
+    "params": [
+     {
+      "name": "artifact_ids",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "JSON-массив id; пусто = все удаляемые",
+       "title": "Artifact Ids"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/GcResponse"
+    }
+   }
+  },
+  "/api/v1/cache/gc/preview": {
+   "get": {
+    "summary": "Gc Preview",
+    "params": [
+     {
+      "name": "keep_last",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100000,
+       "minimum": 0,
+       "default": 0,
+       "title": "Keep Last"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/GcPreviewResponse"
+    }
+   },
+   "post": {
+    "summary": "Предпросмотр сборки мусора (POST-алиас)",
+    "params": [
+     {
+      "name": "keep_last",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100000,
+       "minimum": 0,
+       "default": 0,
+       "title": "Keep Last"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": null
+   }
+  },
+  "/api/v1/cache/stats": {
+   "get": {
+    "summary": "Cache Stats",
+    "params": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 5000,
+       "minimum": 1,
+       "default": 500,
+       "title": "Limit"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/CacheStatsResponse"
+    }
+   }
+  },
+  "/api/v1/cache/verify": {
+   "get": {
+    "summary": "Cache Verify",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/CacheVerifyResponse"
+    }
+   },
+   "post": {
+    "summary": "Проверить целостность кэша (POST-алиас)",
+    "params": [],
+    "requestBody": null,
+    "response": null
+   }
+  },
+  "/api/v1/cache/warmup": {
+   "post": {
+    "summary": "Прогреть кэш признаков для набора данных",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/WarmupRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/WarmupResponse"
+    }
+   }
+  },
+  "/api/v1/catalog/algorithm-schemas": {
+   "get": {
+    "summary": "Схемы алгоритмов обучения и их доступность",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/AlgorithmCatalogDto"
+    }
+   }
+  },
+  "/api/v1/catalog/cache-artifacts": {
+   "get": {
+    "summary": "Зарегистрированные артефакты кэша",
+    "params": [
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Фильтр по уровню кэша",
+       "title": "Kind"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "description": "Размер страницы",
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Курсор следующей страницы",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/CacheArtifactListDto"
+    }
+   }
+  },
+  "/api/v1/catalog/checkpoints": {
+   "get": {
+    "summary": "Чекпойнты моделей",
+    "params": [
+     {
+      "name": "checkpoint_kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "exact | warm_restart",
+       "title": "Checkpoint Kind"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/CheckpointListDto"
+    }
+   }
+  },
+  "/api/v1/catalog/datasets": {
+   "get": {
+    "summary": "Наборы данных",
+    "params": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Курсор следующей страницы",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ManifestListDto"
+    }
+   }
+  },
+  "/api/v1/catalog/features": {
+   "get": {
+    "summary": "Каталог признаков",
+    "params": [
+     {
+      "name": "preset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Фильтр по пресету",
+       "title": "Preset"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/FeatureCatalogDto"
+    }
+   }
+  },
+  "/api/v1/catalog/instruments": {
+   "get": {
+    "summary": "Инструменты в локальном хранилище баров",
+    "params": [
+     {
+      "name": "interval_min",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 1440,
+       "minimum": 1,
+       "default": 5,
+       "title": "Interval Min"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 1000,
+       "minimum": 1,
+       "default": 200,
+       "title": "Limit"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/InstrumentListDto"
+    }
+   }
+  },
+  "/api/v1/catalog/risk-profiles": {
+   "get": {
+    "summary": "Профили риска",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "items": {
+      "$ref": "#/components/schemas/RiskProfileDto"
+     },
+     "type": "array",
+     "title": "Response Risk Profiles Api V1 Catalog Risk Profiles Get"
+    }
+   }
+  },
+  "/api/v1/catalog/screener-runs": {
+   "get": {
+    "summary": "Запуски скринера",
+    "params": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/traider__routers__catalog__ScreenerRunListDto"
+    }
+   }
+  },
+  "/api/v1/catalog/universes": {
+   "get": {
+    "summary": "Сохранённые наборы инструментов",
+    "params": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/UniverseRowListDto"
+    }
+   }
+  },
+  "/api/v1/deployments": {
+   "get": {
+    "summary": "Список развёртываний",
+    "params": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/DeploymentListDto"
+    }
+   },
+   "post": {
+    "summary": "Создать развёртывание (draft; автоматически не запускается)",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/DeploymentCreateRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/DeploymentDto"
+    }
+   }
+  },
+  "/api/v1/deployments/validate": {
+   "post": {
+    "summary": "Проверить развёртывание (модель, вселенная, счёт, профиль)",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/ValidateRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/ValidateResponse"
+    }
+   }
+  },
+  "/api/v1/deployments/{deployment_id}/decisions": {
+   "get": {
+    "summary": "Счётчики решений и намерений развёртывания",
+    "params": [
+     {
+      "name": "deployment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Deployment Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Deployment Decisions History Api V1 Deployments  Deployment Id  Decisions Get"
+    }
+   },
+   "post": {
+    "summary": "Принять батч решений → намерения outbox (не заявки)",
+    "params": [
+     {
+      "name": "deployment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Deployment Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/DecisionsRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/DecisionsResponse"
+    }
+   }
+  },
+  "/api/v1/deployments/{deployment_id}/heartbeat": {
+   "post": {
+    "summary": "Heartbeat — экспертная диагностика, не запускает воркер",
+    "params": [
+     {
+      "name": "deployment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Deployment Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/HeartbeatRequest"
+    },
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Deployment Heartbeat Api V1 Deployments  Deployment Id  Heartbeat Post"
+    }
+   }
+  },
+  "/api/v1/deployments/{deployment_id}/pause": {
+   "post": {
+    "summary": "Пауза (running → paused)",
+    "params": [
+     {
+      "name": "deployment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Deployment Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/DeploymentDto"
+    }
+   }
+  },
+  "/api/v1/deployments/{deployment_id}/runtime": {
+   "get": {
+    "summary": "Состояние развёртывания (automatic_worker: false)",
+    "params": [
+     {
+      "name": "deployment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Deployment Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Deployment Runtime Api V1 Deployments  Deployment Id  Runtime Get"
+    }
+   }
+  },
+  "/api/v1/deployments/{deployment_id}/start": {
+   "post": {
+    "summary": "Запустить (validated → running; без воркера)",
+    "params": [
+     {
+      "name": "deployment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Deployment Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/DeploymentDto"
+    }
+   }
+  },
+  "/api/v1/deployments/{deployment_id}/stop": {
+   "post": {
+    "summary": "Остановить (терминальный статус)",
+    "params": [
+     {
+      "name": "deployment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Deployment Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/DeploymentDto"
+    }
+   }
+  },
+  "/api/v1/deployments/{deployment_id}/validate": {
+   "post": {
+    "summary": "Проверить и перевести draft → validated",
+    "params": [
+     {
+      "name": "deployment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Deployment Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/DeploymentDto"
+    }
+   }
+  },
+  "/api/v1/experiments/{job_id}/trials": {
+   "get": {
+    "summary": "Испытания обучения по задаче",
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/TrialListDto"
+    }
+   }
+  },
+  "/api/v1/feature-pipelines": {
+   "get": {
+    "summary": "Сохранённые конвейеры признаков",
+    "params": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "description": "Размер страницы",
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Курсор следующей страницы",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/PipelineListDto"
+    }
+   },
+   "post": {
+    "summary": "Сохранить конвейер признаков",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/PipelineCreateRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/PipelineDto"
+    }
+   }
+  },
+  "/api/v1/feature-pipelines/{pipeline_id}": {
+   "get": {
+    "summary": "Конвейер признаков",
+    "params": [
+     {
+      "name": "pipeline_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Pipeline Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/PipelineDto"
+    }
+   }
+  },
+  "/api/v1/feature-pipelines/{pipeline_id}/versions": {
+   "post": {
+    "summary": "Добавить версию конвейера",
+    "params": [
+     {
+      "name": "pipeline_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Pipeline Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/PipelineVersionRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/PipelineDto"
+    }
+   }
+  },
+  "/api/v1/jobs": {
+   "get": {
+    "summary": "Список задач",
+    "params": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/JobListDto"
+    }
+   },
+   "post": {
+    "summary": "Поставить задачу в очередь",
+    "params": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/JobSubmitRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/JobDto"
+    }
+   }
+  },
+  "/api/v1/jobs/active": {
+   "get": {
+    "summary": "Активные задачи",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "items": {
+      "$ref": "#/components/schemas/JobDto"
+     },
+     "type": "array",
+     "title": "Response Active Jobs Api V1 Jobs Active Get"
+    }
+   }
+  },
+  "/api/v1/jobs/kinds": {
+   "get": {
+    "summary": "Доступные виды задач",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object",
+     "title": "Response Job Kinds Api V1 Jobs Kinds Get"
+    }
+   }
+  },
+  "/api/v1/jobs/{job_id}": {
+   "delete": {
+    "summary": "Удалить завершённую задачу",
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": null
+   },
+   "get": {
+    "summary": "Состояние задачи",
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/JobDto"
+    }
+   }
+  },
+  "/api/v1/jobs/{job_id}/cancel": {
+   "post": {
+    "summary": "Отменить задачу",
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/JobDto"
+    }
+   }
+  },
+  "/api/v1/jobs/{job_id}/events": {
+   "get": {
+    "summary": "SSE прогресс задачи",
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "last_event_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Last Event Id"
+      }
+     },
+     {
+      "name": "Last-Event-ID",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Last-Event-Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": null
+   }
+  },
+  "/api/v1/jobs/{job_id}/logs": {
+   "get": {
+    "summary": "Хвост журнала задачи",
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 1000,
+       "minimum": 1,
+       "default": 200,
+       "title": "Limit"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Job Logs Api V1 Jobs  Job Id  Logs Get"
+    }
+   }
+  },
+  "/api/v1/jobs/{job_id}/resume": {
+   "post": {
+    "summary": "Повторить задачу (полный перезапуск, не восстановление checkpoint)",
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ResumeResponse"
+    }
+   }
+  },
+  "/api/v1/jobs/{job_id}/snapshot": {
+   "get": {
+    "summary": "Полное состояние после разрыва SSE",
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Job Snapshot Api V1 Jobs  Job Id  Snapshot Get"
+    }
+   }
+  },
+  "/api/v1/market/discovery": {
+   "post": {
+    "summary": "Обновить рынок: получить справочник инструментов MOEX",
+    "params": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/DiscoveryRequest"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Payload"
+    },
+    "response": null
+   }
+  },
+  "/api/v1/market/orderbook": {
+   "get": {
+    "summary": "Биржевой стакан (недоступно для исторического источника)",
+    "params": [
+     {
+      "name": "instrument",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "description": "Идентификатор инструмента",
+       "title": "Instrument"
+      }
+     },
+     {
+      "name": "depth",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 50,
+       "minimum": 1,
+       "default": 10,
+       "title": "Depth"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Market Orderbook Api V1 Market Orderbook Get"
+    }
+   }
+  },
+  "/api/v1/market/quotes": {
+   "get": {
+    "summary": "Последние известные котировки",
+    "params": [
+     {
+      "name": "instruments",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Идентификаторы инструментов через запятую",
+       "title": "Instruments"
+      }
+     },
+     {
+      "name": "interval_min",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 360,
+       "minimum": 1,
+       "default": 5,
+       "title": "Interval Min"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Курсор следующей страницы",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/QuotesResponse"
+    }
+   }
+  },
+  "/api/v1/market/status": {
+   "get": {
+    "summary": "Состояние рынка и покрытия",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/MarketStatusDto"
+    }
+   }
+  },
+  "/api/v1/market/sync": {
+   "post": {
+    "summary": "Подготовить историю: инкрементальная загрузка баров",
+    "params": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/SyncRequestDto"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Payload"
+    },
+    "response": null
+   }
+  },
+  "/api/v1/outbox/intents": {
+   "post": {
+    "summary": "Создать намерение outbox",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/IntentCreateRequest"
+    },
+    "response": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Response Create Intent Api V1 Outbox Intents Post"
+    }
+   }
+  },
+  "/api/v1/outbox/kill-switch": {
+   "post": {
+    "summary": "Остановка торговли со стороны outbox",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/OutboxKillSwitchRequest"
+    },
+    "response": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Response Outbox Kill Switch Api V1 Outbox Kill Switch Post"
+    }
+   }
+  },
+  "/api/v1/outbox/reconcile": {
+   "post": {
+    "summary": "Сверка outbox с заявками (только отчёт)",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/ReconcileRequest"
+    },
+    "response": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Response Reconcile Outbox Api V1 Outbox Reconcile Post"
+    }
+   }
+  },
+  "/api/v1/outbox/{account_id}/claim": {
+   "post": {
+    "summary": "Забрать намерения воркеру",
+    "params": [
+     {
+      "name": "account_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Account Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/ClaimRequest"
+    },
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Claim Intents Api V1 Outbox  Account Id  Claim Post"
+    }
+   }
+  },
+  "/api/v1/outbox/{account_id}/status": {
+   "get": {
+    "summary": "Состояние outbox счёта",
+    "params": [
+     {
+      "name": "account_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Account Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Outbox Status Api V1 Outbox  Account Id  Status Get"
+    }
+   }
+  },
+  "/api/v1/outbox/{intent_id}/ack": {
+   "post": {
+    "summary": "Подтвердить намерение ссылкой брокера",
+    "params": [
+     {
+      "name": "intent_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Intent Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/AckRequest"
+    },
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Ack Intent Api V1 Outbox  Intent Id  Ack Post"
+    }
+   }
+  },
+  "/api/v1/outbox/{intent_id}/cancel": {
+   "post": {
+    "summary": "Отменить намерение",
+    "params": [
+     {
+      "name": "intent_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Intent Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/IntentCancelRequest"
+    },
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Cancel Intent Api V1 Outbox  Intent Id  Cancel Post"
+    }
+   }
+  },
+  "/api/v1/outbox/{intent_id}/fills": {
+   "post": {
+    "summary": "Применить смоделированные исполнения (expert)",
+    "params": [
+     {
+      "name": "intent_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Intent Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/OutboxFillsRequest"
+    },
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Outbox Fills Api V1 Outbox  Intent Id  Fills Post"
+    }
+   }
+  },
+  "/api/v1/outbox/{intent_id}/unknown": {
+   "post": {
+    "summary": "Отметить неопределённый исход",
+    "params": [
+     {
+      "name": "intent_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Intent Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/UnknownRequest"
+    },
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Unknown Intent Api V1 Outbox  Intent Id  Unknown Post"
+    }
+   }
+  },
+  "/api/v1/providers": {
+   "get": {
+    "summary": "Источники данных и их состояние",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ProviderListDto"
+    }
+   }
+  },
+  "/api/v1/replay/sessions": {
+   "get": {
+    "summary": "Сессии replay",
+    "params": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "type": "array",
+     "items": {
+      "$ref": "#/components/schemas/ReplaySessionDto"
+     },
+     "title": "Response List Replay Sessions Api V1 Replay Sessions Get"
+    }
+   },
+   "post": {
+    "summary": "Открыть сессию исторического replay",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/ReplayCreateRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/ReplaySessionDto"
+    }
+   }
+  },
+  "/api/v1/replay/{session_id}": {
+   "get": {
+    "summary": "Одна сессия replay",
+    "params": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ReplaySessionDto"
+    }
+   }
+  },
+  "/api/v1/replay/{session_id}/control": {
+   "post": {
+    "summary": "Управление replay (play/pause/step/speed/reset/stop)",
+    "params": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/ReplayControlRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/ReplayControlDto"
+    }
+   }
+  },
+  "/api/v1/research": {
+   "get": {
+    "summary": "Возможности исследовательского контура",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ResearchIndexDto"
+    }
+   }
+  },
+  "/api/v1/research/preflight": {
+   "post": {
+    "summary": "Проверить конфигурацию обучения до запуска",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/PreflightRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/PreflightResponse"
+    }
+   }
+  },
+  "/api/v1/screeners/presets": {
+   "get": {
+    "summary": "Пресеты скринера",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object",
+     "title": "Response Presets Api V1 Screeners Presets Get"
+    }
+   }
+  },
+  "/api/v1/screeners/runs": {
+   "get": {
+    "summary": "История запусков скринера",
+    "params": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "description": "Размер страницы",
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Курсор следующей страницы",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/traider__routers__screener__ScreenerRunListDto"
+    }
+   },
+   "post": {
+    "summary": "Запустить исторический скринер",
+    "params": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/ScreenerRunRequest"
+    },
+    "response": null
+   }
+  },
+  "/api/v1/screeners/runs/{run_id}": {
+   "get": {
+    "summary": "Детали запуска скринера",
+    "params": [
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ScreenerRunDto"
+    }
+   }
+  },
+  "/health": {
+   "get": {
+    "summary": "Liveness probe",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/HealthResponse"
+    }
+   }
+  },
+  "/ready": {
+   "get": {
+    "summary": "Readiness probe",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ReadyResponse"
+    }
+   }
+  }
+ },
+ "schemas": {
+  "AccountCreateRequest": {
+   "properties": {
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "kind": {
+     "type": "string",
+     "title": "Kind",
+     "default": "paper"
+    },
+    "mode": {
+     "type": "string",
+     "title": "Mode",
+     "default": "paper"
+    },
+    "currency": {
+     "type": "string",
+     "title": "Currency",
+     "default": "RUB"
+    },
+    "initial_cash": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      }
+     ],
+     "title": "Initial Cash",
+     "default": "0"
+    },
+    "risk_profile_id": {
+     "type": "string",
+     "title": "Risk Profile Id",
+     "default": "default"
+    },
+    "registry_kind": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Registry Kind"
+    },
+    "expert": {
+     "type": "boolean",
+     "title": "Expert",
+     "default": false
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "name"
+   ],
+   "title": "AccountCreateRequest"
+  },
+  "AccountDto": {
+   "properties": {
+    "account_id": {
+     "type": "string",
+     "title": "Account Id"
+    },
+    "kind": {
+     "type": "string",
+     "title": "Kind"
+    },
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "currency": {
+     "type": "string",
+     "title": "Currency"
+    },
+    "mode": {
+     "type": "string",
+     "title": "Mode"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "initial_cash": {
+     "type": "string",
+     "title": "Initial Cash"
+    },
+    "cash": {
+     "type": "string",
+     "title": "Cash"
+    },
+    "buying_power": {
+     "type": "string",
+     "title": "Buying Power"
+    },
+    "risk_profile_id": {
+     "type": "string",
+     "title": "Risk Profile Id"
+    },
+    "bounds": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Bounds"
+    },
+    "bcs_link": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Bcs Link"
+    },
+    "live_enabled": {
+     "type": "boolean",
+     "title": "Live Enabled"
+    },
+    "registry_kind": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Registry Kind"
+    },
+    "paper_binding": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Paper Binding"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "updated_at": {
+     "type": "string",
+     "title": "Updated At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "account_id",
+    "kind",
+    "name",
+    "currency",
+    "mode",
+    "status",
+    "initial_cash",
+    "cash",
+    "buying_power",
+    "risk_profile_id",
+    "bounds",
+    "bcs_link",
+    "live_enabled",
+    "created_at",
+    "updated_at"
+   ],
+   "title": "AccountDto"
+  },
+  "AccountListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/AccountDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "AccountListDto"
+  },
+  "AccountSummaryListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/AccountSummaryDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "currencies": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Currencies"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "currencies",
+    "note"
+   ],
+   "title": "AccountSummaryListDto"
+  },
+  "AckRequest": {
+   "properties": {
+    "broker_ref": {
+     "type": "string",
+     "title": "Broker Ref"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "broker_ref"
+   ],
+   "title": "AckRequest"
+  },
+  "AlgorithmCatalogDto": {
+   "properties": {
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    },
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/AlgorithmSchemaDto"
+     },
+     "type": "array",
+     "title": "Items"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "total",
+    "items"
+   ],
+   "title": "AlgorithmCatalogDto"
+  },
+  "ApprovalDto": {
+   "properties": {
+    "approval_id": {
+     "type": "string",
+     "title": "Approval Id"
+    },
+    "model_id": {
+     "type": "string",
+     "title": "Model Id"
+    },
+    "kind": {
+     "type": "string",
+     "title": "Kind"
+    },
+    "actor": {
+     "type": "string",
+     "title": "Actor"
+    },
+    "reason": {
+     "type": "string",
+     "title": "Reason"
+    },
+    "approved": {
+     "type": "boolean",
+     "title": "Approved"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "approval_id",
+    "model_id",
+    "kind",
+    "actor",
+    "reason",
+    "approved",
+    "created_at"
+   ],
+   "title": "ApprovalDto"
+  },
+  "ApprovalRequest": {
+   "properties": {
+    "kind": {
+     "type": "string",
+     "title": "Kind",
+     "default": "paper"
+    },
+    "reason": {
+     "type": "string",
+     "title": "Reason"
+    },
+    "actor": {
+     "type": "string",
+     "title": "Actor",
+     "default": "local-operator"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "reason"
+   ],
+   "title": "ApprovalRequest"
+  },
+  "ArenaCreateRequest": {
+   "properties": {
+    "model_id": {
+     "type": "string",
+     "title": "Model Id"
+    },
+    "dataset": {
+     "type": "string",
+     "title": "Dataset"
+    },
+    "start": {
+     "type": "string",
+     "title": "Start"
+    },
+    "end": {
+     "type": "string",
+     "title": "End"
+    },
+    "capital": {
+     "type": "string",
+     "title": "Capital",
+     "default": "1000000"
+    },
+    "commission_bps": {
+     "type": "number",
+     "title": "Commission Bps",
+     "default": 5.0
+    },
+    "slippage_bps": {
+     "type": "number",
+     "title": "Slippage Bps",
+     "default": 2.0
+    },
+    "top_k": {
+     "type": "integer",
+     "title": "Top K",
+     "default": 5
+    },
+    "note": {
+     "type": "string",
+     "title": "Note",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "model_id",
+    "dataset",
+    "start",
+    "end"
+   ],
+   "title": "ArenaCreateRequest"
+  },
+  "ArenaResultsDto": {
+   "properties": {
+    "session_id": {
+     "type": "string",
+     "title": "Session Id"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "metrics": {
+     "$ref": "#/components/schemas/ArenaMetricsDto"
+    },
+    "equity": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Equity"
+    },
+    "benchmarks": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Benchmarks"
+    },
+    "warnings": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Warnings"
+    },
+    "generated_at": {
+     "type": "string",
+     "title": "Generated At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "session_id",
+    "status",
+    "metrics",
+    "equity",
+    "benchmarks",
+    "warnings",
+    "generated_at"
+   ],
+   "title": "ArenaResultsDto"
+  },
+  "ArenaSessionDto": {
+   "properties": {
+    "session_id": {
+     "type": "string",
+     "title": "Session Id"
+    },
+    "model_id": {
+     "type": "string",
+     "title": "Model Id"
+    },
+    "dataset": {
+     "type": "string",
+     "title": "Dataset"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "start": {
+     "type": "string",
+     "title": "Start"
+    },
+    "end": {
+     "type": "string",
+     "title": "End"
+    },
+    "capital": {
+     "type": "string",
+     "title": "Capital"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note",
+     "default": ""
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "updated_at": {
+     "type": "string",
+     "title": "Updated At"
+    },
+    "results_available": {
+     "type": "boolean",
+     "title": "Results Available",
+     "default": false
+    },
+    "error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Error"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "session_id",
+    "model_id",
+    "dataset",
+    "status",
+    "start",
+    "end",
+    "capital",
+    "created_at",
+    "updated_at"
+   ],
+   "title": "ArenaSessionDto"
+  },
+  "ArenaSessionListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/ArenaSessionDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "ArenaSessionListDto"
+  },
+  "BcsConnectionDto": {
+   "properties": {
+    "connection_id": {
+     "type": "string",
+     "title": "Connection Id"
+    },
+    "label": {
+     "type": "string",
+     "title": "Label"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "endpoint": {
+     "type": "string",
+     "title": "Endpoint"
+    },
+    "credentials_ref": {
+     "type": "string",
+     "title": "Credentials Ref"
+    },
+    "live_confirmed": {
+     "type": "boolean",
+     "title": "Live Confirmed"
+    },
+    "capabilities": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Capabilities"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "updated_at": {
+     "type": "string",
+     "title": "Updated At"
+    },
+    "live_available": {
+     "type": "boolean",
+     "title": "Live Available"
+    },
+    "provider": {
+     "type": "string",
+     "title": "Provider"
+    },
+    "reason": {
+     "type": "string",
+     "title": "Reason"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "connection_id",
+    "label",
+    "status",
+    "endpoint",
+    "credentials_ref",
+    "live_confirmed",
+    "capabilities",
+    "created_at",
+    "updated_at",
+    "live_available",
+    "provider",
+    "reason"
+   ],
+   "title": "BcsConnectionDto"
+  },
+  "BcsConnectionListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/BcsConnectionDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    },
+    "live_available": {
+     "type": "boolean",
+     "title": "Live Available"
+    },
+    "reason": {
+     "type": "string",
+     "title": "Reason"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total",
+    "live_available",
+    "reason"
+   ],
+   "title": "BcsConnectionListDto"
+  },
+  "BcsConnectionRequest": {
+   "properties": {
+    "label": {
+     "type": "string",
+     "title": "Label"
+    },
+    "endpoint": {
+     "type": "string",
+     "title": "Endpoint",
+     "default": ""
+    },
+    "credentials_ref": {
+     "type": "string",
+     "title": "Credentials Ref",
+     "default": ""
+    },
+    "note": {
+     "type": "string",
+     "title": "Note",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "label"
+   ],
+   "title": "BcsConnectionRequest"
+  },
+  "CacheArtifactDto": {
+   "properties": {
+    "artifact_id": {
+     "type": "string",
+     "title": "Artifact Id"
+    },
+    "kind": {
+     "type": "string",
+     "title": "Kind"
+    },
+    "cache_key": {
+     "type": "string",
+     "title": "Cache Key"
+    },
+    "size_bytes": {
+     "type": "integer",
+     "title": "Size Bytes"
+    },
+    "dtype": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Dtype"
+    },
+    "shape": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Shape"
+    },
+    "pins": {
+     "type": "integer",
+     "title": "Pins",
+     "default": 0
+    },
+    "hits": {
+     "type": "integer",
+     "title": "Hits",
+     "default": 0
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "verified_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Verified At"
+    },
+    "checksum": {
+     "type": "string",
+     "title": "Checksum",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "artifact_id",
+    "kind",
+    "cache_key",
+    "size_bytes",
+    "created_at"
+   ],
+   "title": "CacheArtifactDto"
+  },
+  "CacheArtifactListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/CacheArtifactDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    },
+    "levels": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Levels"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total",
+    "levels"
+   ],
+   "title": "CacheArtifactListDto"
+  },
+  "CacheStatsResponse": {
+   "properties": {
+    "generated_at": {
+     "type": "string",
+     "title": "Generated At"
+    },
+    "levels": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Levels"
+    },
+    "total_artifacts": {
+     "type": "integer",
+     "title": "Total Artifacts"
+    },
+    "total_bytes": {
+     "type": "integer",
+     "title": "Total Bytes"
+    },
+    "hit_rate": {
+     "type": "number",
+     "title": "Hit Rate"
+    },
+    "hits": {
+     "type": "integer",
+     "title": "Hits"
+    },
+    "misses": {
+     "type": "integer",
+     "title": "Misses"
+    },
+    "pins": {
+     "type": "integer",
+     "title": "Pins"
+    },
+    "build_seconds": {
+     "type": "number",
+     "title": "Build Seconds"
+    },
+    "by_level": {
+     "additionalProperties": {
+      "type": "integer"
+     },
+     "type": "object",
+     "title": "By Level"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "generated_at",
+    "levels",
+    "total_artifacts",
+    "total_bytes",
+    "hit_rate",
+    "hits",
+    "misses",
+    "pins",
+    "build_seconds",
+    "by_level"
+   ],
+   "title": "CacheStatsResponse"
+  },
+  "CacheVerifyResponse": {
+   "properties": {
+    "checked": {
+     "type": "integer",
+     "title": "Checked"
+    },
+    "corrupt": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Corrupt"
+    },
+    "missing": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Missing"
+    },
+    "ok": {
+     "type": "boolean",
+     "title": "Ok"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "checked",
+    "corrupt",
+    "missing",
+    "ok"
+   ],
+   "title": "CacheVerifyResponse"
+  },
+  "CapabilitiesResponse": {
+   "properties": {
+    "environment": {
+     "type": "string",
+     "title": "Environment"
+    },
+    "market": {
+     "type": "string",
+     "title": "Market"
+    },
+    "broker": {
+     "type": "string",
+     "title": "Broker"
+    },
+    "live_trading": {
+     "type": "boolean",
+     "title": "Live Trading"
+    },
+    "live_reason": {
+     "type": "string",
+     "title": "Live Reason"
+    },
+    "algorithms": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Algorithms"
+    },
+    "available_algorithms": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Available Algorithms"
+    },
+    "job_kinds": {
+     "additionalProperties": {
+      "type": "boolean"
+     },
+     "type": "object",
+     "title": "Job Kinds"
+    },
+    "heavy_job_slots": {
+     "type": "integer",
+     "title": "Heavy Job Slots"
+    },
+    "features": {
+     "additionalProperties": {
+      "type": "boolean"
+     },
+     "type": "object",
+     "title": "Features"
+    },
+    "limits": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Limits"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "environment",
+    "market",
+    "broker",
+    "live_trading",
+    "live_reason",
+    "algorithms",
+    "available_algorithms",
+    "job_kinds",
+    "heavy_job_slots",
+    "features",
+    "limits"
+   ],
+   "title": "CapabilitiesResponse"
+  },
+  "CausalityReportDto": {
+   "properties": {
+    "run_id": {
+     "type": "string",
+     "title": "Run Id"
+    },
+    "experiment_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Experiment Id"
+    },
+    "job_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Job Id"
+    },
+    "pass_count": {
+     "type": "integer",
+     "title": "Pass Count"
+    },
+    "fail_count": {
+     "type": "integer",
+     "title": "Fail Count"
+    },
+    "ok": {
+     "type": "boolean",
+     "title": "Ok"
+    },
+    "checks": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Checks"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "run_id",
+    "pass_count",
+    "fail_count",
+    "ok",
+    "checks",
+    "created_at"
+   ],
+   "title": "CausalityReportDto"
+  },
+  "ChampionDto": {
+   "properties": {
+    "model_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Model Id"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Name"
+    },
+    "algorithm": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Algorithm"
+    },
+    "since": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Since"
+    },
+    "metrics": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ModelMetricsDto"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "note": {
+     "type": "string",
+     "title": "Note",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "ChampionDto"
+  },
+  "CheckpointListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/CheckpointRowDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "CheckpointListDto"
+  },
+  "ClaimRequest": {
+   "properties": {
+    "worker": {
+     "type": "string",
+     "title": "Worker"
+    },
+    "limit": {
+     "type": "integer",
+     "title": "Limit",
+     "default": 1
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "worker"
+   ],
+   "title": "ClaimRequest"
+  },
+  "CsvImportRequest": {
+   "properties": {
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "csv": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Csv"
+    },
+    "path": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Path"
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min",
+     "default": 5
+    },
+    "source": {
+     "type": "string",
+     "title": "Source",
+     "default": "csv"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "name"
+   ],
+   "title": "CsvImportRequest"
+  },
+  "DatasetBarsDto": {
+   "properties": {
+    "manifest_id": {
+     "type": "string",
+     "title": "Manifest Id"
+    },
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min"
+    },
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/BarDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "returned": {
+     "type": "integer",
+     "title": "Returned"
+    },
+    "total": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Total"
+    },
+    "cutoff": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Cutoff"
+    },
+    "cutoff_applied": {
+     "type": "boolean",
+     "title": "Cutoff Applied"
+    },
+    "start": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Start"
+    },
+    "end": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "End"
+    },
+    "message": {
+     "type": "string",
+     "title": "Message",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "manifest_id",
+    "instrument_id",
+    "interval_min",
+    "items",
+    "returned",
+    "cutoff_applied"
+   ],
+   "title": "DatasetBarsDto"
+  },
+  "DatasetCoverageDto": {
+   "properties": {
+    "manifest_id": {
+     "type": "string",
+     "title": "Manifest Id"
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min"
+    },
+    "partitions": {
+     "type": "integer",
+     "title": "Partitions"
+    },
+    "instruments": {
+     "type": "integer",
+     "title": "Instruments"
+    },
+    "bars": {
+     "type": "integer",
+     "title": "Bars"
+    },
+    "first_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "First Ts"
+    },
+    "last_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Last Ts"
+    },
+    "bytes": {
+     "type": "integer",
+     "title": "Bytes"
+    },
+    "coverage_rows": {
+     "type": "integer",
+     "title": "Coverage Rows"
+    },
+    "gap_days": {
+     "type": "integer",
+     "title": "Gap Days"
+    },
+    "unavailable_reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Unavailable Reason"
+    },
+    "manifest_coverage": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Manifest Coverage",
+     "default": {}
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "manifest_id",
+    "interval_min",
+    "partitions",
+    "instruments",
+    "bars",
+    "bytes",
+    "coverage_rows",
+    "gap_days"
+   ],
+   "title": "DatasetCoverageDto"
+  },
+  "DatasetInstrumentsDto": {
+   "properties": {
+    "manifest_id": {
+     "type": "string",
+     "title": "Manifest Id"
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min"
+    },
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/DatasetInstrumentDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    },
+    "source": {
+     "type": "string",
+     "title": "Source",
+     "default": "parquet"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "manifest_id",
+    "interval_min",
+    "items",
+    "total"
+   ],
+   "title": "DatasetInstrumentsDto"
+  },
+  "DecisionsRequest": {
+   "properties": {
+    "decisions": {
+     "items": {
+      "$ref": "#/components/schemas/DecisionItem"
+     },
+     "type": "array",
+     "title": "Decisions"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "decisions"
+   ],
+   "title": "DecisionsRequest"
+  },
+  "DecisionsResponse": {
+   "properties": {
+    "deployment_id": {
+     "type": "string",
+     "title": "Deployment Id"
+    },
+    "received": {
+     "type": "integer",
+     "title": "Received"
+    },
+    "accepted": {
+     "type": "integer",
+     "title": "Accepted"
+    },
+    "rejected": {
+     "type": "integer",
+     "title": "Rejected"
+    },
+    "intents": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Intents"
+    },
+    "errors": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Errors"
+    },
+    "orders_placed": {
+     "type": "integer",
+     "title": "Orders Placed"
+    },
+    "automatic_worker": {
+     "type": "boolean",
+     "title": "Automatic Worker"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "deployment_id",
+    "received",
+    "accepted",
+    "rejected",
+    "intents",
+    "errors",
+    "orders_placed",
+    "automatic_worker",
+    "note"
+   ],
+   "title": "DecisionsResponse"
+  },
+  "DeploymentCreateRequest": {
+   "properties": {
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "model_id": {
+     "type": "string",
+     "title": "Model Id"
+    },
+    "account_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Account Id"
+    },
+    "universe_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Universe Id"
+    },
+    "risk_profile_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Risk Profile Id"
+    },
+    "config": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Config",
+     "default": {}
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "name",
+    "model_id"
+   ],
+   "title": "DeploymentCreateRequest"
+  },
+  "DeploymentDto": {
+   "properties": {
+    "deployment_id": {
+     "type": "string",
+     "title": "Deployment Id"
+    },
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "model_id": {
+     "type": "string",
+     "title": "Model Id"
+    },
+    "account_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Account Id"
+    },
+    "universe_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Universe Id"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "config": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Config"
+    },
+    "risk_profile_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Risk Profile Id"
+    },
+    "last_heartbeat": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Last Heartbeat"
+    },
+    "runtime": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Runtime"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "updated_at": {
+     "type": "string",
+     "title": "Updated At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "deployment_id",
+    "name",
+    "model_id",
+    "status",
+    "config",
+    "runtime",
+    "created_at",
+    "updated_at"
+   ],
+   "title": "DeploymentDto"
+  },
+  "DeploymentListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/DeploymentDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    },
+    "automatic_worker": {
+     "type": "boolean",
+     "title": "Automatic Worker"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total",
+    "automatic_worker",
+    "note"
+   ],
+   "title": "DeploymentListDto"
+  },
+  "EquityQueryRequest": {
+   "properties": {
+    "experiment_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Experiment Id"
+    },
+    "job_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Job Id"
+    },
+    "run_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Run Id"
+    },
+    "limit": {
+     "type": "integer",
+     "title": "Limit",
+     "default": 2000
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "EquityQueryRequest"
+  },
+  "EquityQueryResponse": {
+   "properties": {
+    "renderer_id": {
+     "type": "string",
+     "title": "Renderer Id",
+     "default": "equity"
+    },
+    "experiment_id": {
+     "type": "string",
+     "title": "Experiment Id"
+    },
+    "available": {
+     "type": "boolean",
+     "title": "Available"
+    },
+    "reason": {
+     "type": "string",
+     "title": "Reason",
+     "default": ""
+    },
+    "points": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Points",
+     "default": []
+    },
+    "returned": {
+     "type": "integer",
+     "title": "Returned",
+     "default": 0
+    },
+    "metrics": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Metrics",
+     "default": {}
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "experiment_id",
+    "available"
+   ],
+   "title": "EquityQueryResponse"
+  },
+  "FeatureCatalogDto": {
+   "properties": {
+    "impl_version": {
+     "type": "string",
+     "title": "Impl Version"
+    },
+    "presets": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Presets"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    },
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/FeatureDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "impl_version",
+    "presets",
+    "total",
+    "items",
+    "note"
+   ],
+   "title": "FeatureCatalogDto"
+  },
+  "FeatureComputeDto": {
+   "properties": {
+    "manifest_id": {
+     "type": "string",
+     "title": "Manifest Id"
+    },
+    "dataset_hash": {
+     "type": "string",
+     "title": "Dataset Hash"
+    },
+    "impl_version": {
+     "type": "string",
+     "title": "Impl Version"
+    },
+    "preset": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Preset"
+    },
+    "feature_ids": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Feature Ids"
+    },
+    "rows": {
+     "type": "integer",
+     "title": "Rows"
+    },
+    "instruments": {
+     "type": "integer",
+     "title": "Instruments"
+    },
+    "warmup": {
+     "type": "integer",
+     "title": "Warmup"
+    },
+    "columns": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Columns"
+    },
+    "preview": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Preview"
+    },
+    "dropped_for_nan": {
+     "type": "integer",
+     "title": "Dropped For Nan"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "manifest_id",
+    "dataset_hash",
+    "impl_version",
+    "feature_ids",
+    "rows",
+    "instruments",
+    "warmup",
+    "columns",
+    "preview",
+    "dropped_for_nan"
+   ],
+   "title": "FeatureComputeDto"
+  },
+  "FeatureComputeRequest": {
+   "properties": {
+    "preset": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Preset"
+    },
+    "feature_ids": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Feature Ids"
+    },
+    "preview_rows": {
+     "type": "integer",
+     "title": "Preview Rows",
+     "default": 50
+    },
+    "include_state": {
+     "type": "boolean",
+     "title": "Include State",
+     "default": false
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "FeatureComputeRequest"
+  },
+  "FillDto": {
+   "properties": {
+    "fill_id": {
+     "type": "string",
+     "title": "Fill Id"
+    },
+    "order_id": {
+     "type": "string",
+     "title": "Order Id"
+    },
+    "account_id": {
+     "type": "string",
+     "title": "Account Id"
+    },
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "side": {
+     "type": "string",
+     "title": "Side"
+    },
+    "quantity": {
+     "type": "integer",
+     "title": "Quantity"
+    },
+    "price": {
+     "type": "string",
+     "title": "Price"
+    },
+    "fee": {
+     "type": "string",
+     "title": "Fee"
+    },
+    "executed_at": {
+     "type": "string",
+     "title": "Executed At"
+    },
+    "simulated": {
+     "type": "boolean",
+     "title": "Simulated"
+    },
+    "ledger_entry_ids": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Ledger Entry Ids",
+     "default": []
+    },
+    "realized_pnl": {
+     "type": "string",
+     "title": "Realized Pnl"
+    },
+    "cash_after": {
+     "type": "string",
+     "title": "Cash After"
+    },
+    "order_status": {
+     "type": "string",
+     "title": "Order Status"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "fill_id",
+    "order_id",
+    "account_id",
+    "instrument_id",
+    "side",
+    "quantity",
+    "price",
+    "fee",
+    "executed_at",
+    "simulated",
+    "realized_pnl",
+    "cash_after",
+    "order_status"
+   ],
+   "title": "FillDto"
+  },
+  "FillRequestDto": {
+   "properties": {
+    "expert": {
+     "type": "boolean",
+     "title": "Expert",
+     "default": false
+    },
+    "quantity": {
+     "type": "integer",
+     "title": "Quantity"
+    },
+    "price": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      }
+     ],
+     "title": "Price"
+    },
+    "fee": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      }
+     ],
+     "title": "Fee",
+     "default": "0"
+    },
+    "executed_at": {
+     "anyOf": [
+      {
+       "type": "string",
+       "format": "date-time"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Executed At"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "quantity",
+    "price"
+   ],
+   "title": "FillRequestDto"
+  },
+  "GcPreviewResponse": {
+   "properties": {
+    "removable": {
+     "items": {
+      "$ref": "#/components/schemas/GcEntry"
+     },
+     "type": "array",
+     "title": "Removable"
+    },
+    "protected": {
+     "items": {
+      "$ref": "#/components/schemas/GcEntry"
+     },
+     "type": "array",
+     "title": "Protected"
+    },
+    "reclaimable_bytes": {
+     "type": "integer",
+     "title": "Reclaimable Bytes"
+    },
+    "count": {
+     "type": "integer",
+     "title": "Count"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "removable",
+    "protected",
+    "reclaimable_bytes",
+    "count"
+   ],
+   "title": "GcPreviewResponse"
+  },
+  "GcResponse": {
+   "properties": {
+    "removed": {
+     "type": "integer",
+     "title": "Removed"
+    },
+    "requested": {
+     "type": "integer",
+     "title": "Requested"
+    },
+    "protected": {
+     "type": "integer",
+     "title": "Protected"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "removed",
+    "requested",
+    "protected"
+   ],
+   "title": "GcResponse"
+  },
+  "GraphRunDto": {
+   "properties": {
+    "manifest_id": {
+     "type": "string",
+     "title": "Manifest Id"
+    },
+    "dataset_hash": {
+     "type": "string",
+     "title": "Dataset Hash"
+    },
+    "graph_hash": {
+     "type": "string",
+     "title": "Graph Hash"
+    },
+    "preset": {
+     "type": "string",
+     "title": "Preset"
+    },
+    "rows": {
+     "type": "integer",
+     "title": "Rows"
+    },
+    "instruments": {
+     "type": "integer",
+     "title": "Instruments"
+    },
+    "feature_ids": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Feature Ids"
+    },
+    "warmup": {
+     "type": "integer",
+     "title": "Warmup"
+    },
+    "columns": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Columns"
+    },
+    "preview": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Preview"
+    },
+    "validation": {
+     "$ref": "#/components/schemas/GraphValidationDto"
+    },
+    "labels": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Labels"
+    },
+    "cache": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Cache"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "manifest_id",
+    "dataset_hash",
+    "graph_hash",
+    "preset",
+    "rows",
+    "instruments",
+    "feature_ids",
+    "warmup",
+    "columns",
+    "preview",
+    "validation",
+    "cache"
+   ],
+   "title": "GraphRunDto"
+  },
+  "GraphRunRequest": {
+   "properties": {
+    "graph": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Graph"
+    },
+    "preset": {
+     "type": "string",
+     "title": "Preset",
+     "default": "technical"
+    },
+    "horizon_bars": {
+     "type": "integer",
+     "title": "Horizon Bars",
+     "default": 3
+    },
+    "preview_rows": {
+     "type": "integer",
+     "title": "Preview Rows",
+     "default": 50
+    },
+    "include_labels": {
+     "type": "boolean",
+     "title": "Include Labels",
+     "default": false
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "GraphRunRequest"
+  },
+  "GraphValidateRequest": {
+   "properties": {
+    "graph": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Graph"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "graph"
+   ],
+   "title": "GraphValidateRequest"
+  },
+  "GraphValidationDto": {
+   "properties": {
+    "ok": {
+     "type": "boolean",
+     "title": "Ok"
+    },
+    "label_isolated": {
+     "type": "boolean",
+     "title": "Label Isolated"
+    },
+    "graph_hash": {
+     "type": "string",
+     "title": "Graph Hash"
+    },
+    "warmup": {
+     "type": "integer",
+     "title": "Warmup"
+    },
+    "order": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Order"
+    },
+    "feature_ids": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Feature Ids"
+    },
+    "errors": {
+     "items": {
+      "$ref": "#/components/schemas/NodeIssueDto"
+     },
+     "type": "array",
+     "title": "Errors"
+    },
+    "warnings": {
+     "items": {
+      "$ref": "#/components/schemas/NodeIssueDto"
+     },
+     "type": "array",
+     "title": "Warnings"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "ok",
+    "label_isolated",
+    "graph_hash",
+    "warmup",
+    "order",
+    "feature_ids",
+    "errors",
+    "warnings"
+   ],
+   "title": "GraphValidationDto"
+  },
+  "HealthResponse": {
+   "properties": {
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "version": {
+     "type": "string",
+     "title": "Version"
+    },
+    "time": {
+     "type": "string",
+     "title": "Time"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "status",
+    "version",
+    "time"
+   ],
+   "title": "HealthResponse"
+  },
+  "HeartbeatRequest": {
+   "properties": {
+    "note": {
+     "type": "string",
+     "title": "Note",
+     "default": ""
+    },
+    "metrics": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Metrics"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "HeartbeatRequest"
+  },
+  "HorizonValidateRequest": {
+   "properties": {
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min",
+     "default": 5
+    },
+    "horizon_min": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Horizon Min"
+    },
+    "horizon_bars": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Horizon Bars"
+    },
+    "embargo_bars": {
+     "type": "integer",
+     "title": "Embargo Bars",
+     "default": 1
+    },
+    "n_folds": {
+     "type": "integer",
+     "title": "N Folds",
+     "default": 4
+    },
+    "test_fraction": {
+     "type": "number",
+     "title": "Test Fraction",
+     "default": 0.2
+    },
+    "dataset": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Dataset"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "HorizonValidateRequest"
+  },
+  "HorizonValidateResponse": {
+   "properties": {
+    "ok": {
+     "type": "boolean",
+     "title": "Ok"
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min"
+    },
+    "horizon_bars": {
+     "type": "integer",
+     "title": "Horizon Bars"
+    },
+    "horizon_min": {
+     "type": "integer",
+     "title": "Horizon Min"
+    },
+    "purge_minutes": {
+     "type": "number",
+     "title": "Purge Minutes"
+    },
+    "embargo_minutes": {
+     "type": "number",
+     "title": "Embargo Minutes"
+    },
+    "embargo_bars": {
+     "type": "integer",
+     "title": "Embargo Bars"
+    },
+    "n_folds": {
+     "type": "integer",
+     "title": "N Folds"
+    },
+    "test_fraction": {
+     "type": "number",
+     "title": "Test Fraction"
+    },
+    "supported_horizons": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array",
+     "title": "Supported Horizons"
+    },
+    "supported": {
+     "type": "boolean",
+     "title": "Supported"
+    },
+    "dataset": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Dataset"
+    },
+    "folds": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Folds",
+     "default": []
+    },
+    "warnings": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Warnings",
+     "default": []
+    },
+    "blockers": {
+     "items": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Blockers",
+     "default": []
+    },
+    "note": {
+     "type": "string",
+     "title": "Note",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "ok",
+    "interval_min",
+    "horizon_bars",
+    "horizon_min",
+    "purge_minutes",
+    "embargo_minutes",
+    "embargo_bars",
+    "n_folds",
+    "test_fraction",
+    "supported_horizons",
+    "supported"
+   ],
+   "title": "HorizonValidateResponse"
+  },
+  "InstrumentListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/InstrumentRowDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "InstrumentListDto"
+  },
+  "InstrumentRuleDto": {
+   "properties": {
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "lot_size": {
+     "type": "integer",
+     "title": "Lot Size"
+    },
+    "price_step": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Price Step"
+    },
+    "min_price": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Min Price"
+    },
+    "max_price": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Max Price"
+    },
+    "source": {
+     "type": "string",
+     "title": "Source"
+    },
+    "updated_at": {
+     "type": "string",
+     "title": "Updated At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "instrument_id",
+    "lot_size",
+    "source",
+    "updated_at"
+   ],
+   "title": "InstrumentRuleDto"
+  },
+  "InstrumentRuleRequest": {
+   "properties": {
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "lot_size": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Lot Size"
+    },
+    "price_step": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Price Step"
+    },
+    "min_price": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Min Price"
+    },
+    "max_price": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Max Price"
+    },
+    "source": {
+     "type": "string",
+     "title": "Source",
+     "default": "manual-expert"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "instrument_id"
+   ],
+   "title": "InstrumentRuleRequest"
+  },
+  "IntentCancelRequest": {
+   "properties": {
+    "reason": {
+     "type": "string",
+     "title": "Reason",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "IntentCancelRequest"
+  },
+  "IntentCreateRequest": {
+   "properties": {
+    "account_id": {
+     "type": "string",
+     "title": "Account Id"
+    },
+    "client_order_id": {
+     "type": "string",
+     "title": "Client Order Id"
+    },
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "side": {
+     "type": "string",
+     "title": "Side"
+    },
+    "quantity": {
+     "type": "integer",
+     "title": "Quantity"
+    },
+    "order_type": {
+     "type": "string",
+     "title": "Order Type",
+     "default": "limit"
+    },
+    "price": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Price"
+    },
+    "order_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Order Id"
+    },
+    "deployment_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Deployment Id"
+    },
+    "model_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Model Id"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "account_id",
+    "client_order_id",
+    "instrument_id",
+    "side",
+    "quantity"
+   ],
+   "title": "IntentCreateRequest"
+  },
+  "JobDto": {
+   "properties": {
+    "job_id": {
+     "type": "string",
+     "title": "Job Id"
+    },
+    "kind": {
+     "type": "string",
+     "title": "Kind"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "weight": {
+     "type": "string",
+     "title": "Weight"
+    },
+    "priority": {
+     "type": "integer",
+     "title": "Priority"
+    },
+    "progress": {
+     "type": "number",
+     "title": "Progress"
+    },
+    "stage": {
+     "type": "string",
+     "title": "Stage"
+    },
+    "message": {
+     "type": "string",
+     "title": "Message"
+    },
+    "request": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Request"
+    },
+    "result": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Result"
+    },
+    "error": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Error"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "started_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Started At"
+    },
+    "finished_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Finished At"
+    },
+    "heartbeat_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Heartbeat At"
+    },
+    "events_url": {
+     "type": "string",
+     "title": "Events Url"
+    },
+    "terminal": {
+     "type": "boolean",
+     "title": "Terminal"
+    },
+    "attempts": {
+     "type": "integer",
+     "title": "Attempts"
+    },
+    "idempotency_key": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Idempotency Key"
+    },
+    "resume_of": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Resume Of"
+    },
+    "cancelled": {
+     "type": "boolean",
+     "title": "Cancelled",
+     "default": false
+    },
+    "owner_pid": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Owner Pid"
+    },
+    "request_id": {
+     "type": "string",
+     "title": "Request Id",
+     "default": ""
+    },
+    "schema_version": {
+     "type": "integer",
+     "title": "Schema Version",
+     "default": 1
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "job_id",
+    "kind",
+    "status",
+    "weight",
+    "priority",
+    "progress",
+    "stage",
+    "message",
+    "request",
+    "created_at",
+    "events_url",
+    "terminal",
+    "attempts"
+   ],
+   "title": "JobDto",
+   "description": "Public job state.\n\nThe manager serialises the whole ``jobs`` row (so the SSE snapshot and the\npolling endpoint agree). The trailing fields are internal bookkeeping — they\nare declared explicitly as optional instead of being dropped or leaked, and\nthe JSON shape stays stable for the SPA."
+  },
+  "JobListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/JobDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "JobListDto"
+  },
+  "JobSubmitRequest": {
+   "properties": {
+    "kind": {
+     "type": "string",
+     "title": "Kind"
+    },
+    "request": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Request",
+     "default": {}
+    },
+    "priority": {
+     "type": "integer",
+     "title": "Priority",
+     "default": 100
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "kind"
+   ],
+   "title": "JobSubmitRequest"
+  },
+  "KillSwitchDto": {
+   "properties": {
+    "switch_id": {
+     "type": "string",
+     "title": "Switch Id"
+    },
+    "account_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Account Id"
+    },
+    "scope": {
+     "type": "string",
+     "title": "Scope"
+    },
+    "active": {
+     "type": "boolean",
+     "title": "Active"
+    },
+    "reason": {
+     "type": "string",
+     "title": "Reason"
+    },
+    "actor": {
+     "type": "string",
+     "title": "Actor"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "cleared_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Cleared At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "switch_id",
+    "scope",
+    "active",
+    "reason",
+    "actor",
+    "created_at"
+   ],
+   "title": "KillSwitchDto"
+  },
+  "KillSwitchRequest": {
+   "properties": {
+    "account_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Account Id"
+    },
+    "reason": {
+     "type": "string",
+     "title": "Reason"
+    },
+    "scope": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Scope"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "reason"
+   ],
+   "title": "KillSwitchRequest"
+  },
+  "LedgerListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/LedgerEntryDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total",
+    "note"
+   ],
+   "title": "LedgerListDto"
+  },
+  "LedgerVerifyDto": {
+   "properties": {
+    "account_id": {
+     "type": "string",
+     "title": "Account Id"
+    },
+    "ok": {
+     "type": "boolean",
+     "title": "Ok"
+    },
+    "entries_checked": {
+     "type": "integer",
+     "title": "Entries Checked"
+    },
+    "chain_ok": {
+     "type": "boolean",
+     "title": "Chain Ok"
+    },
+    "first_bad_seq": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "First Bad Seq"
+    },
+    "first_bad_reason": {
+     "type": "string",
+     "title": "First Bad Reason",
+     "default": ""
+    },
+    "mismatches": {
+     "type": "integer",
+     "title": "Mismatches"
+    },
+    "cash_from_ledger": {
+     "type": "string",
+     "title": "Cash From Ledger"
+    },
+    "cash_recorded": {
+     "type": "string",
+     "title": "Cash Recorded"
+    },
+    "cash_matches": {
+     "type": "boolean",
+     "title": "Cash Matches"
+    },
+    "genesis_checksum": {
+     "type": "string",
+     "title": "Genesis Checksum"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "account_id",
+    "ok",
+    "entries_checked",
+    "chain_ok",
+    "mismatches",
+    "cash_from_ledger",
+    "cash_recorded",
+    "cash_matches",
+    "genesis_checksum",
+    "note"
+   ],
+   "title": "LedgerVerifyDto"
+  },
+  "ManifestDto": {
+   "properties": {
+    "manifest_id": {
+     "type": "string",
+     "title": "Manifest Id"
+    },
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "symbol": {
+     "type": "string",
+     "title": "Symbol"
+    },
+    "source": {
+     "type": "string",
+     "title": "Source"
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min"
+    },
+    "start_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Start At"
+    },
+    "end_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "End At"
+    },
+    "instruments": {
+     "items": {},
+     "type": "array",
+     "title": "Instruments"
+    },
+    "bar_count": {
+     "type": "integer",
+     "title": "Bar Count"
+    },
+    "content_hash": {
+     "type": "string",
+     "title": "Content Hash"
+    },
+    "availability": {
+     "type": "string",
+     "title": "Availability"
+    },
+    "quality": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Quality"
+    },
+    "coverage": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Coverage"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "updated_at": {
+     "type": "string",
+     "title": "Updated At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "manifest_id",
+    "name",
+    "symbol",
+    "source",
+    "interval_min",
+    "instruments",
+    "bar_count",
+    "content_hash",
+    "availability",
+    "quality",
+    "coverage",
+    "created_at",
+    "updated_at"
+   ],
+   "title": "ManifestDto"
+  },
+  "ManifestListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/ManifestDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "ManifestListDto"
+  },
+  "MarketStatusDto": {
+   "properties": {
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "catalog": {
+     "$ref": "#/components/schemas/CatalogStatusDto"
+    },
+    "coverage": {
+     "$ref": "#/components/schemas/CoverageStatusDto"
+    },
+    "last_closed_bar_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Last Closed Bar At"
+    },
+    "next_poll_after": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Poll After"
+    },
+    "reasons": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Reasons"
+    },
+    "source": {
+     "type": "string",
+     "title": "Source"
+    },
+    "source_delay_seconds": {
+     "type": "integer",
+     "title": "Source Delay Seconds"
+    },
+    "auto_refresh_enabled": {
+     "type": "boolean",
+     "title": "Auto Refresh Enabled"
+    },
+    "pending_sync": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pending Sync"
+    },
+    "warnings": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Warnings",
+     "default": []
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "status",
+    "catalog",
+    "coverage",
+    "reasons",
+    "source",
+    "source_delay_seconds",
+    "auto_refresh_enabled"
+   ],
+   "title": "MarketStatusDto"
+  },
+  "ModelDto": {
+   "properties": {
+    "model_id": {
+     "type": "string",
+     "title": "Model Id"
+    },
+    "experiment_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Experiment Id"
+    },
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "algorithm": {
+     "type": "string",
+     "title": "Algorithm"
+    },
+    "dataset": {
+     "type": "string",
+     "title": "Dataset"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "checkpoint_kind": {
+     "type": "string",
+     "title": "Checkpoint Kind"
+    },
+    "metrics": {
+     "$ref": "#/components/schemas/ModelMetricsDto"
+    },
+    "config": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Config"
+    },
+    "checkpoint": {
+     "$ref": "#/components/schemas/CheckpointSummaryDto"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "updated_at": {
+     "type": "string",
+     "title": "Updated At"
+    },
+    "approvals": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Approvals",
+     "default": []
+    },
+    "warnings": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Warnings",
+     "default": []
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "model_id",
+    "name",
+    "algorithm",
+    "dataset",
+    "status",
+    "checkpoint_kind",
+    "metrics",
+    "config",
+    "checkpoint",
+    "created_at",
+    "updated_at"
+   ],
+   "title": "ModelDto"
+  },
+  "ModelListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/ModelDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "ModelListDto"
+  },
+  "MoexDatasetRequest": {
+   "properties": {
+    "instrument_ids": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Instrument Ids"
+    },
+    "board": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Board"
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min",
+     "default": 5
+    },
+    "start_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Start At"
+    },
+    "end_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "End At"
+    },
+    "days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Days"
+    },
+    "mode": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Mode"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Name"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "MoexDatasetRequest",
+   "description": "Request body for ``POST /api/providers/moex-iss/datasets``."
+  },
+  "MoexDatasetResponse": {
+   "properties": {
+    "dataset_id": {
+     "type": "string",
+     "title": "Dataset Id"
+    },
+    "manifest_id": {
+     "type": "string",
+     "title": "Manifest Id"
+    },
+    "job_id": {
+     "type": "string",
+     "title": "Job Id"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min"
+    },
+    "start_day": {
+     "type": "string",
+     "title": "Start Day"
+    },
+    "end_day": {
+     "type": "string",
+     "title": "End Day"
+    },
+    "instruments": {
+     "type": "integer",
+     "title": "Instruments"
+    },
+    "events_url": {
+     "type": "string",
+     "title": "Events Url"
+    },
+    "message": {
+     "type": "string",
+     "title": "Message"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "dataset_id",
+    "manifest_id",
+    "job_id",
+    "status",
+    "interval_min",
+    "start_day",
+    "end_day",
+    "instruments",
+    "events_url",
+    "message"
+   ],
+   "title": "MoexDatasetResponse"
+  },
+  "OrderCreateRequest": {
+   "properties": {
+    "account_id": {
+     "type": "string",
+     "title": "Account Id"
+    },
+    "client_order_id": {
+     "type": "string",
+     "title": "Client Order Id"
+    },
+    "preview_id": {
+     "type": "string",
+     "title": "Preview Id"
+    },
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "side": {
+     "type": "string",
+     "title": "Side"
+    },
+    "quantity": {
+     "type": "integer",
+     "title": "Quantity"
+    },
+    "order_type": {
+     "type": "string",
+     "title": "Order Type",
+     "default": "limit"
+    },
+    "price": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Price"
+    },
+    "reference_price": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Reference Price"
+    },
+    "time_in_force": {
+     "type": "string",
+     "title": "Time In Force",
+     "default": "day"
+    },
+    "expert": {
+     "type": "boolean",
+     "title": "Expert",
+     "default": false
+    },
+    "deployment_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Deployment Id"
+    },
+    "model_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Model Id"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "account_id",
+    "client_order_id",
+    "preview_id",
+    "instrument_id",
+    "side",
+    "quantity"
+   ],
+   "title": "OrderCreateRequest"
+  },
+  "OrderDto": {
+   "properties": {
+    "order_id": {
+     "type": "string",
+     "title": "Order Id"
+    },
+    "client_order_id": {
+     "type": "string",
+     "title": "Client Order Id"
+    },
+    "account_id": {
+     "type": "string",
+     "title": "Account Id"
+    },
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "side": {
+     "type": "string",
+     "title": "Side"
+    },
+    "order_type": {
+     "type": "string",
+     "title": "Order Type"
+    },
+    "quantity": {
+     "type": "integer",
+     "title": "Quantity"
+    },
+    "remaining_quantity": {
+     "type": "integer",
+     "title": "Remaining Quantity"
+    },
+    "price": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Price"
+    },
+    "filled_quantity": {
+     "type": "integer",
+     "title": "Filled Quantity"
+    },
+    "avg_fill_price": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Avg Fill Price"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "time_in_force": {
+     "type": "string",
+     "title": "Time In Force"
+    },
+    "reject_reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Reject Reason"
+    },
+    "source": {
+     "type": "string",
+     "title": "Source"
+    },
+    "deployment_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Deployment Id"
+    },
+    "model_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Model Id"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "updated_at": {
+     "type": "string",
+     "title": "Updated At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "order_id",
+    "client_order_id",
+    "account_id",
+    "instrument_id",
+    "side",
+    "order_type",
+    "quantity",
+    "remaining_quantity",
+    "filled_quantity",
+    "status",
+    "time_in_force",
+    "source",
+    "created_at",
+    "updated_at"
+   ],
+   "title": "OrderDto"
+  },
+  "OrderListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/OrderDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "OrderListDto"
+  },
+  "OrderPreviewRequest": {
+   "properties": {
+    "account_id": {
+     "type": "string",
+     "title": "Account Id"
+    },
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "side": {
+     "type": "string",
+     "title": "Side"
+    },
+    "quantity": {
+     "type": "integer",
+     "title": "Quantity"
+    },
+    "order_type": {
+     "type": "string",
+     "title": "Order Type",
+     "default": "limit"
+    },
+    "price": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Price"
+    },
+    "reference_price": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Reference Price"
+    },
+    "time_in_force": {
+     "type": "string",
+     "title": "Time In Force",
+     "default": "day"
+    },
+    "expert": {
+     "type": "boolean",
+     "title": "Expert",
+     "default": false
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "account_id",
+    "instrument_id",
+    "side",
+    "quantity"
+   ],
+   "title": "OrderPreviewRequest"
+  },
+  "OutboxFillsRequest": {
+   "properties": {
+    "expert": {
+     "type": "boolean",
+     "title": "Expert",
+     "default": false
+    },
+    "fills": {
+     "items": {
+      "$ref": "#/components/schemas/OutboxFillItem"
+     },
+     "type": "array",
+     "title": "Fills"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "fills"
+   ],
+   "title": "OutboxFillsRequest"
+  },
+  "OutboxKillSwitchRequest": {
+   "properties": {
+    "account_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Account Id"
+    },
+    "reason": {
+     "type": "string",
+     "title": "Reason"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "reason"
+   ],
+   "title": "OutboxKillSwitchRequest"
+  },
+  "PaperBindingRequest": {
+   "properties": {
+    "paper_account_id": {
+     "type": "string",
+     "title": "Paper Account Id"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "paper_account_id"
+   ],
+   "title": "PaperBindingRequest"
+  },
+  "PipelineCreateRequest": {
+   "properties": {
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "graph": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Graph"
+    },
+    "preset": {
+     "type": "string",
+     "title": "Preset",
+     "default": "technical"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "name",
+    "graph"
+   ],
+   "title": "PipelineCreateRequest"
+  },
+  "PipelineDto": {
+   "properties": {
+    "pipeline_id": {
+     "type": "string",
+     "title": "Pipeline Id"
+    },
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "version": {
+     "type": "integer",
+     "title": "Version"
+    },
+    "preset": {
+     "type": "string",
+     "title": "Preset"
+    },
+    "graph_hash": {
+     "type": "string",
+     "title": "Graph Hash"
+    },
+    "graph": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Graph"
+    },
+    "validation": {
+     "$ref": "#/components/schemas/GraphValidationDto"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "updated_at": {
+     "type": "string",
+     "title": "Updated At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "pipeline_id",
+    "name",
+    "version",
+    "preset",
+    "graph_hash",
+    "graph",
+    "validation",
+    "created_at",
+    "updated_at"
+   ],
+   "title": "PipelineDto"
+  },
+  "PipelineListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/PipelineDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "PipelineListDto"
+  },
+  "PipelineVersionRequest": {
+   "properties": {
+    "graph": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Graph"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "graph"
+   ],
+   "title": "PipelineVersionRequest"
+  },
+  "PositionListDto": {
+   "properties": {
+    "account_id": {
+     "type": "string",
+     "title": "Account Id"
+    },
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/PositionDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "book_value_total": {
+     "type": "string",
+     "title": "Book Value Total"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "account_id",
+    "items",
+    "book_value_total",
+    "note"
+   ],
+   "title": "PositionListDto"
+  },
+  "PreflightRequest": {
+   "properties": {
+    "dataset": {
+     "type": "string",
+     "title": "Dataset"
+    },
+    "algorithms": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Algorithms"
+    },
+    "preset": {
+     "type": "string",
+     "title": "Preset",
+     "default": "technical"
+    },
+    "feature_ids": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Feature Ids"
+    },
+    "feature_selection": {
+     "type": "string",
+     "title": "Feature Selection",
+     "default": "auto"
+    },
+    "n_folds": {
+     "type": "integer",
+     "title": "N Folds",
+     "default": 4
+    },
+    "horizon_bars": {
+     "type": "integer",
+     "title": "Horizon Bars",
+     "default": 3
+    },
+    "embargo_bars": {
+     "type": "integer",
+     "title": "Embargo Bars",
+     "default": 1
+    },
+    "test_fraction": {
+     "type": "number",
+     "title": "Test Fraction",
+     "default": 0.2
+    },
+    "risk_profile": {
+     "type": "string",
+     "title": "Risk Profile",
+     "default": "default"
+    },
+    "capital": {
+     "type": "string",
+     "title": "Capital",
+     "default": "1000000"
+    },
+    "commission_bps": {
+     "type": "number",
+     "title": "Commission Bps",
+     "default": 5.0
+    },
+    "slippage_bps": {
+     "type": "number",
+     "title": "Slippage Bps",
+     "default": 2.0
+    },
+    "graph": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Graph"
+    },
+    "interval_min": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Interval Min"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "dataset",
+    "algorithms"
+   ],
+   "title": "PreflightRequest",
+   "description": "Everything the wizard sends before starting a run."
+  },
+  "PreflightResponse": {
+   "properties": {
+    "ready": {
+     "type": "boolean",
+     "title": "Ready"
+    },
+    "errors": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Errors"
+    },
+    "warnings": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Warnings"
+    },
+    "cache_estimate": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Cache Estimate"
+    },
+    "effective_config": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Effective Config"
+    },
+    "config_hash": {
+     "type": "string",
+     "title": "Config Hash"
+    },
+    "dependencies": {
+     "additionalProperties": {
+      "type": "boolean"
+     },
+     "type": "object",
+     "title": "Dependencies"
+    },
+    "graph_validation": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Graph Validation"
+    },
+    "checks": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Checks"
+    },
+    "dataset": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Dataset"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "ready",
+    "errors",
+    "warnings",
+    "cache_estimate",
+    "effective_config",
+    "config_hash",
+    "dependencies",
+    "graph_validation",
+    "checks",
+    "dataset"
+   ],
+   "title": "PreflightResponse"
+  },
+  "ProviderListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/ProviderDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "ProviderListDto"
+  },
+  "QualityDto": {
+   "properties": {
+    "manifest_id": {
+     "type": "string",
+     "title": "Manifest Id"
+    },
+    "dataset_hash": {
+     "type": "string",
+     "title": "Dataset Hash"
+    },
+    "instrument_count": {
+     "type": "integer",
+     "title": "Instrument Count"
+    },
+    "bar_count": {
+     "type": "integer",
+     "title": "Bar Count"
+    },
+    "min_bars_per_instrument": {
+     "type": "integer",
+     "title": "Min Bars Per Instrument"
+    },
+    "first_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "First Ts"
+    },
+    "last_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Last Ts"
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min"
+    },
+    "quality_ok": {
+     "type": "boolean",
+     "title": "Quality Ok"
+    },
+    "checks": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Checks"
+    },
+    "warnings": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Warnings"
+    },
+    "generated_at": {
+     "type": "string",
+     "title": "Generated At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "manifest_id",
+    "dataset_hash",
+    "instrument_count",
+    "bar_count",
+    "min_bars_per_instrument",
+    "interval_min",
+    "quality_ok",
+    "checks",
+    "warnings",
+    "generated_at"
+   ],
+   "title": "QualityDto"
+  },
+  "QuotesResponse": {
+   "properties": {
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "quotes": {
+     "items": {
+      "$ref": "#/components/schemas/QuoteDto"
+     },
+     "type": "array",
+     "title": "Quotes"
+    },
+    "reasons": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Reasons"
+    },
+    "requested": {
+     "type": "integer",
+     "title": "Requested"
+    },
+    "returned": {
+     "type": "integer",
+     "title": "Returned"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Total"
+    },
+    "as_of": {
+     "type": "string",
+     "title": "As Of"
+    },
+    "source": {
+     "type": "string",
+     "title": "Source",
+     "default": "moex-iss"
+    },
+    "source_delay_seconds": {
+     "type": "integer",
+     "title": "Source Delay Seconds"
+    },
+    "next_poll_after": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Poll After"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "status",
+    "quotes",
+    "reasons",
+    "requested",
+    "returned",
+    "as_of",
+    "source_delay_seconds"
+   ],
+   "title": "QuotesResponse"
+  },
+  "ReadyResponse": {
+   "properties": {
+    "ready": {
+     "type": "boolean",
+     "title": "Ready"
+    },
+    "checks": {
+     "items": {
+      "$ref": "#/components/schemas/ReadyCheck"
+     },
+     "type": "array",
+     "title": "Checks"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "ready",
+    "checks"
+   ],
+   "title": "ReadyResponse"
+  },
+  "ReconcileReportDto": {
+   "properties": {
+    "account_id": {
+     "type": "string",
+     "title": "Account Id"
+    },
+    "ok": {
+     "type": "boolean",
+     "title": "Ok"
+    },
+    "as_of": {
+     "type": "string",
+     "title": "As Of"
+    },
+    "findings": {
+     "items": {
+      "$ref": "#/components/schemas/ReconcileFinding"
+     },
+     "type": "array",
+     "title": "Findings"
+    },
+    "cash_recorded": {
+     "type": "string",
+     "title": "Cash Recorded"
+    },
+    "cash_from_ledger": {
+     "type": "string",
+     "title": "Cash From Ledger"
+    },
+    "positions_book_value": {
+     "type": "string",
+     "title": "Positions Book Value"
+    },
+    "equity_book": {
+     "type": "string",
+     "title": "Equity Book"
+    },
+    "unapplied_intents": {
+     "type": "integer",
+     "title": "Unapplied Intents"
+    },
+    "report_only": {
+     "type": "boolean",
+     "title": "Report Only"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "account_id",
+    "ok",
+    "as_of",
+    "findings",
+    "cash_recorded",
+    "cash_from_ledger",
+    "positions_book_value",
+    "equity_book",
+    "unapplied_intents",
+    "report_only",
+    "note"
+   ],
+   "title": "ReconcileReportDto"
+  },
+  "ReconcileRequest": {
+   "properties": {
+    "account_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Account Id"
+    },
+    "limit": {
+     "type": "integer",
+     "title": "Limit",
+     "default": 200
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "ReconcileRequest"
+  },
+  "RendererListDto": {
+   "properties": {
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    },
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/RendererDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "total",
+    "items"
+   ],
+   "title": "RendererListDto"
+  },
+  "RendererSchemaDto": {
+   "properties": {
+    "renderer_id": {
+     "type": "string",
+     "title": "Renderer Id"
+    },
+    "title": {
+     "type": "string",
+     "title": "Title"
+    },
+    "query": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Query"
+    },
+    "response": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Response"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "renderer_id",
+    "title",
+    "query",
+    "response"
+   ],
+   "title": "RendererSchemaDto"
+  },
+  "ReplayControlDto": {
+   "properties": {
+    "session": {
+     "$ref": "#/components/schemas/ReplaySessionDto"
+    },
+    "bars": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Bars"
+    },
+    "rule": {
+     "type": "string",
+     "title": "Rule"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "session",
+    "bars",
+    "rule"
+   ],
+   "title": "ReplayControlDto"
+  },
+  "ReplayControlRequest": {
+   "properties": {
+    "action": {
+     "type": "string",
+     "title": "Action"
+    },
+    "speed": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Speed"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "action"
+   ],
+   "title": "ReplayControlRequest"
+  },
+  "ReplayCreateRequest": {
+   "properties": {
+    "dataset": {
+     "type": "string",
+     "title": "Dataset"
+    },
+    "start": {
+     "type": "string",
+     "title": "Start"
+    },
+    "end": {
+     "type": "string",
+     "title": "End"
+    },
+    "model_id": {
+     "type": "string",
+     "title": "Model Id",
+     "default": ""
+    },
+    "account_id": {
+     "type": "string",
+     "title": "Account Id",
+     "default": ""
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min",
+     "default": 5
+    },
+    "speed": {
+     "type": "number",
+     "title": "Speed",
+     "default": 1.0
+    },
+    "instrument_ids": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Instrument Ids",
+     "default": []
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "dataset",
+    "start",
+    "end"
+   ],
+   "title": "ReplayCreateRequest"
+  },
+  "ReplaySessionDto": {
+   "properties": {
+    "session_id": {
+     "type": "string",
+     "title": "Session Id"
+    },
+    "model_id": {
+     "type": "string",
+     "title": "Model Id"
+    },
+    "manifest_id": {
+     "type": "string",
+     "title": "Manifest Id"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "playing": {
+     "type": "boolean",
+     "title": "Playing"
+    },
+    "clock": {
+     "type": "string",
+     "title": "Clock"
+    },
+    "start": {
+     "type": "string",
+     "title": "Start"
+    },
+    "end": {
+     "type": "string",
+     "title": "End"
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min"
+    },
+    "speed": {
+     "type": "number",
+     "title": "Speed"
+    },
+    "account_id": {
+     "type": "string",
+     "title": "Account Id"
+    },
+    "instrument_ids": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Instrument Ids"
+    },
+    "bars_visible": {
+     "type": "integer",
+     "title": "Bars Visible"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "updated_at": {
+     "type": "string",
+     "title": "Updated At"
+    },
+    "detail": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Detail",
+     "default": {}
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "session_id",
+    "model_id",
+    "manifest_id",
+    "status",
+    "playing",
+    "clock",
+    "start",
+    "end",
+    "interval_min",
+    "speed",
+    "account_id",
+    "instrument_ids",
+    "bars_visible",
+    "created_at",
+    "updated_at"
+   ],
+   "title": "ReplaySessionDto"
+  },
+  "ResearchIndexDto": {
+   "properties": {
+    "preflight": {
+     "type": "string",
+     "title": "Preflight"
+    },
+    "train_job_kind": {
+     "type": "string",
+     "title": "Train Job Kind"
+    },
+    "algorithms": {
+     "items": {
+      "$ref": "#/components/schemas/AlgorithmLinkDto"
+     },
+     "type": "array",
+     "title": "Algorithms"
+    },
+    "risk_profiles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Risk Profiles"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "preflight",
+    "train_job_kind",
+    "algorithms",
+    "risk_profiles",
+    "note"
+   ],
+   "title": "ResearchIndexDto"
+  },
+  "ResumeResponse": {
+   "properties": {
+    "job": {
+     "$ref": "#/components/schemas/JobDto"
+    },
+    "resumed_from": {
+     "type": "string",
+     "title": "Resumed From"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "job",
+    "resumed_from",
+    "note"
+   ],
+   "title": "ResumeResponse"
+  },
+  "ScreenerRunDto": {
+   "properties": {
+    "run_id": {
+     "type": "string",
+     "title": "Run Id"
+    },
+    "job_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Job Id"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "as_of": {
+     "type": "string",
+     "title": "As Of"
+    },
+    "preset": {
+     "type": "string",
+     "title": "Preset"
+    },
+    "horizon_min": {
+     "type": "integer",
+     "title": "Horizon Min"
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min"
+    },
+    "positions": {
+     "type": "integer",
+     "title": "Positions"
+    },
+    "params": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Params"
+    },
+    "results": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Results"
+    },
+    "excluded": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Excluded"
+    },
+    "summary": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Summary"
+    },
+    "error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Error"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "finished_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Finished At"
+    },
+    "survivorship_bias": {
+     "type": "boolean",
+     "title": "Survivorship Bias",
+     "default": true
+    },
+    "events_url": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Events Url"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "run_id",
+    "status",
+    "as_of",
+    "preset",
+    "horizon_min",
+    "interval_min",
+    "positions",
+    "params",
+    "results",
+    "excluded",
+    "summary",
+    "created_at"
+   ],
+   "title": "ScreenerRunDto"
+  },
+  "ScreenerRunRequest": {
+   "properties": {
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min",
+     "default": 5
+    },
+    "horizon_min": {
+     "type": "integer",
+     "title": "Horizon Min",
+     "default": 30
+    },
+    "positions": {
+     "type": "integer",
+     "title": "Positions",
+     "default": 5
+    },
+    "candidates": {
+     "type": "integer",
+     "title": "Candidates",
+     "default": 20
+    },
+    "preset": {
+     "type": "string",
+     "title": "Preset",
+     "default": "balanced"
+    },
+    "lookback_days": {
+     "type": "integer",
+     "title": "Lookback Days",
+     "default": 30
+    },
+    "min_observations": {
+     "type": "integer",
+     "title": "Min Observations",
+     "default": 120
+    },
+    "max_gap_ratio": {
+     "type": "number",
+     "title": "Max Gap Ratio",
+     "default": 0.35
+    },
+    "max_staleness_minutes": {
+     "type": "integer",
+     "title": "Max Staleness Minutes",
+     "default": 60
+    },
+    "capital": {
+     "type": "number",
+     "title": "Capital",
+     "default": 100000.0
+    },
+    "instrument_ids": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Instrument Ids"
+    },
+    "horizons": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Horizons"
+    },
+    "as_of": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "As Of"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "ScreenerRunRequest",
+   "description": "Request body for a historical screener run."
+  },
+  "SimulationRequest": {
+   "properties": {
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "dataset": {
+     "type": "string",
+     "title": "Dataset"
+    },
+    "signals": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Signals"
+    },
+    "entry_threshold": {
+     "type": "number",
+     "title": "Entry Threshold",
+     "default": 0.0
+    },
+    "capital": {
+     "type": "string",
+     "title": "Capital",
+     "default": "100000"
+    },
+    "commission_bps": {
+     "type": "number",
+     "title": "Commission Bps",
+     "default": 5.0
+    },
+    "slippage_bps": {
+     "type": "number",
+     "title": "Slippage Bps",
+     "default": 2.0
+    },
+    "max_participation": {
+     "type": "number",
+     "title": "Max Participation",
+     "default": 0.1
+    },
+    "lot": {
+     "type": "integer",
+     "title": "Lot",
+     "default": 1
+    },
+    "stop_loss_pct": {
+     "type": "number",
+     "title": "Stop Loss Pct",
+     "default": 0.0
+    },
+    "take_profit_pct": {
+     "type": "number",
+     "title": "Take Profit Pct",
+     "default": 0.0
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "instrument_id",
+    "dataset"
+   ],
+   "title": "SimulationRequest"
+  },
+  "SimulationResponse": {
+   "properties": {
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "dataset": {
+     "type": "string",
+     "title": "Dataset"
+    },
+    "dataset_hash": {
+     "type": "string",
+     "title": "Dataset Hash"
+    },
+    "bars": {
+     "type": "integer",
+     "title": "Bars"
+    },
+    "metrics": {
+     "$ref": "#/components/schemas/SimulationMetricsDto"
+    },
+    "equity": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Equity"
+    },
+    "drawdown": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Drawdown"
+    },
+    "trades": {
+     "items": {
+      "$ref": "#/components/schemas/SimulationTradeDto"
+     },
+     "type": "array",
+     "title": "Trades"
+    },
+    "skipped": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Skipped"
+    },
+    "costs": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Costs"
+    },
+    "warnings": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Warnings"
+    },
+    "scope": {
+     "type": "string",
+     "title": "Scope"
+    },
+    "generated_at": {
+     "type": "string",
+     "title": "Generated At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "instrument_id",
+    "dataset",
+    "dataset_hash",
+    "bars",
+    "metrics",
+    "equity",
+    "drawdown",
+    "trades",
+    "skipped",
+    "costs",
+    "warnings",
+    "scope",
+    "generated_at"
+   ],
+   "title": "SimulationResponse"
+  },
+  "SuspendDto": {
+   "properties": {
+    "model_id": {
+     "type": "string",
+     "title": "Model Id"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "reason": {
+     "type": "string",
+     "title": "Reason"
+    },
+    "suspended_at": {
+     "type": "string",
+     "title": "Suspended At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "model_id",
+    "status",
+    "reason",
+    "suspended_at"
+   ],
+   "title": "SuspendDto"
+  },
+  "SuspendRequest": {
+   "properties": {
+    "reason": {
+     "type": "string",
+     "title": "Reason"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "reason"
+   ],
+   "title": "SuspendRequest"
+  },
+  "TrialListDto": {
+   "properties": {
+    "job_id": {
+     "type": "string",
+     "title": "Job Id"
+    },
+    "experiment_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Experiment Id"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    },
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/TrialDto"
+     },
+     "type": "array",
+     "title": "Items"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "job_id",
+    "total",
+    "items"
+   ],
+   "title": "TrialListDto"
+  },
+  "UniverseBuildRequest": {
+   "properties": {
+    "run_id": {
+     "type": "string",
+     "title": "Run Id"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Name"
+    },
+    "positions": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Positions"
+    },
+    "candidates": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Candidates"
+    },
+    "exclude": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Exclude",
+     "default": []
+    },
+    "as_of": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "As Of"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "run_id"
+   ],
+   "title": "UniverseBuildRequest"
+  },
+  "UniverseDto": {
+   "properties": {
+    "universe_id": {
+     "type": "string",
+     "title": "Universe Id"
+    },
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "as_of": {
+     "type": "string",
+     "title": "As Of"
+    },
+    "size": {
+     "type": "integer",
+     "title": "Size"
+    },
+    "k_candidates": {
+     "type": "integer",
+     "title": "K Candidates"
+    },
+    "members": {
+     "items": {
+      "$ref": "#/components/schemas/UniverseMemberDto"
+     },
+     "type": "array",
+     "title": "Members"
+    },
+    "source_run_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Source Run Id"
+    },
+    "policy": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Policy"
+    },
+    "content_hash": {
+     "type": "string",
+     "title": "Content Hash"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "warnings": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Warnings",
+     "default": []
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "universe_id",
+    "name",
+    "as_of",
+    "size",
+    "k_candidates",
+    "members",
+    "policy",
+    "content_hash",
+    "created_at"
+   ],
+   "title": "UniverseDto"
+  },
+  "UniverseListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/UniverseDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "UniverseListDto"
+  },
+  "UniverseRowListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/UniverseRowDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "UniverseRowListDto"
+  },
+  "UnknownRequest": {
+   "properties": {
+    "reason": {
+     "type": "string",
+     "title": "Reason"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "reason"
+   ],
+   "title": "UnknownRequest"
+  },
+  "ValidateRequest": {
+   "properties": {
+    "model_id": {
+     "type": "string",
+     "title": "Model Id"
+    },
+    "universe_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Universe Id"
+    },
+    "account_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Account Id"
+    },
+    "risk_profile_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Risk Profile Id"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "model_id"
+   ],
+   "title": "ValidateRequest"
+  },
+  "ValidateResponse": {
+   "properties": {
+    "valid": {
+     "type": "boolean",
+     "title": "Valid"
+    },
+    "errors": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Errors"
+    },
+    "warnings": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Warnings"
+    },
+    "checks": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Checks"
+    },
+    "model": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Model"
+    },
+    "universe": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Universe"
+    },
+    "account": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Account"
+    },
+    "risk_profile": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Risk Profile"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "valid",
+    "errors",
+    "warnings",
+    "checks",
+    "note"
+   ],
+   "title": "ValidateResponse"
+  },
+  "ValidationResultDto": {
+   "properties": {
+    "model_id": {
+     "type": "string",
+     "title": "Model Id"
+    },
+    "passed": {
+     "type": "boolean",
+     "title": "Passed"
+    },
+    "checks": {
+     "items": {
+      "$ref": "#/components/schemas/GateCheckDto"
+     },
+     "type": "array",
+     "title": "Checks"
+    },
+    "blockers": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Blockers"
+    },
+    "warnings": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Warnings"
+    },
+    "validated_at": {
+     "type": "string",
+     "title": "Validated At"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "model_id",
+    "passed",
+    "checks",
+    "blockers",
+    "warnings",
+    "validated_at",
+    "note"
+   ],
+   "title": "ValidationResultDto"
+  },
+  "WarmupRequest": {
+   "properties": {
+    "dataset": {
+     "type": "string",
+     "title": "Dataset"
+    },
+    "preset": {
+     "type": "string",
+     "title": "Preset",
+     "default": "technical"
+    },
+    "feature_ids": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Feature Ids"
+    },
+    "graph": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Graph"
+    },
+    "horizon_bars": {
+     "type": "integer",
+     "title": "Horizon Bars",
+     "default": 3
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "dataset"
+   ],
+   "title": "WarmupRequest"
+  },
+  "WarmupResponse": {
+   "properties": {
+    "dataset": {
+     "type": "string",
+     "title": "Dataset"
+    },
+    "dataset_hash": {
+     "type": "string",
+     "title": "Dataset Hash"
+    },
+    "preset": {
+     "type": "string",
+     "title": "Preset"
+    },
+    "feature_ids": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Feature Ids"
+    },
+    "rows": {
+     "type": "integer",
+     "title": "Rows"
+    },
+    "instruments": {
+     "type": "integer",
+     "title": "Instruments"
+    },
+    "warmup": {
+     "type": "integer",
+     "title": "Warmup"
+    },
+    "artifacts": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Artifacts"
+    },
+    "cache": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Cache"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "dataset",
+    "dataset_hash",
+    "preset",
+    "feature_ids",
+    "rows",
+    "instruments",
+    "warmup",
+    "artifacts",
+    "cache"
+   ],
+   "title": "WarmupResponse"
+  },
+  "traider__routers__catalog__ScreenerRunListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/ScreenerRunRowDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "ScreenerRunListDto"
+  },
+  "traider__routers__screener__ScreenerRunListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/ScreenerRunDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "ScreenerRunListDto"
+  }
+ }
+}

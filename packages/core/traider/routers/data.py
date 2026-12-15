@@ -1,0 +1,492 @@
+"""Dataset read router: instruments, bars, coverage.
+
+Paths (spec §15/§16)::
+
+    GET /api/datasets/{manifest_id}/instruments
+    GET /api/datasets/{manifest_id}/bars
+    GET /api/datasets/{manifest_id}/coverage
+
+The catalog of datasets itself (create/manifest/quality) belongs to other
+modules; this router only *reads* ``dataset_manifests`` and the Parquet store.
+
+Causality rule: when ``cutoff`` is given every returned bar satisfies
+``available_at <= cutoff``. That filter is applied by
+:meth:`traider.datastore.BarStore.read_bars`, so it cannot be forgotten here.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from fastapi import APIRouter, Query
+from ..config import get_settings
+from ..datastore import BarStore, CoverageAnalyzer
+from ..db import Database, get_databases
+from ..dto import ApiModel
+from ..errors import FieldError, NotFoundError, ValidationError
+from ..timeutil import from_iso, to_iso, utc_now
+
+router = APIRouter(prefix="/api/datasets", tags=["datasets"])
+
+#: Hard cap for one bars page; larger requests must paginate.
+MAX_BAR_LIMIT = 5000
+DEFAULT_BAR_LIMIT = 1000
+
+_BAR_FIELDS = ("ts", "available_at", "open", "high", "low", "close", "volume", "value", "revision")
+
+
+class DatasetInstrumentDto(ApiModel):
+    instrument_id: str
+    secid: str = ""
+    short_name: str = ""
+    board: str = ""
+    lot_size: int = 1
+    currency: str = "RUB"
+    trading_status: str = "unknown"
+    bars: int = 0
+    first_ts: str | None = None
+    last_ts: str | None = None
+
+
+class DatasetInstrumentsDto(ApiModel):
+    manifest_id: str
+    interval_min: int
+    items: list[DatasetInstrumentDto]
+    next_cursor: str | None = None
+    total: int
+    source: str = "parquet"
+
+
+class BarDto(ApiModel):
+    ts: str
+    available_at: str
+    open: str
+    high: str
+    low: str
+    close: str
+    volume: str
+    value: str
+    revision: int = 1
+
+
+class DatasetBarsDto(ApiModel):
+    manifest_id: str
+    instrument_id: str
+    interval_min: int
+    items: list[BarDto]
+    next_cursor: str | None = None
+    returned: int
+    total: int | None = None
+    cutoff: str | None = None
+    cutoff_applied: bool
+    start: str | None = None
+    end: str | None = None
+    message: str = ""
+
+
+class DatasetCoverageDto(ApiModel):
+    manifest_id: str
+    interval_min: int
+    partitions: int
+    instruments: int
+    bars: int
+    first_ts: str | None = None
+    last_ts: str | None = None
+    bytes: int
+    coverage_rows: int
+    gap_days: int
+    unavailable_reason: str | None = None
+    manifest_coverage: dict[str, Any] = {}
+
+
+@router.get(
+    "/{manifest_id}/instruments",
+    response_model=DatasetInstrumentsDto,
+    summary="Инструменты датасета",
+    responses={404: {"description": "Датасет не найден"}},
+)
+def dataset_instruments(
+    manifest_id: str,
+    limit: int = Query(default=100, ge=1, le=1000, description="Размер страницы"),
+    cursor: str | None = Query(default=None, description="Курсор следующей страницы"),
+) -> DatasetInstrumentsDto:
+    manifest = _load_manifest(manifest_id)
+    interval_min = int(manifest["interval_min"])
+    store = BarStore(get_settings().parquet_root)
+    market_db = get_databases().market
+
+    derived = _instruments_from_store(store, interval_min)
+    declared = _manifest_instrument_ids(manifest)
+    ordered_ids = declared or sorted(derived)
+    missing_from_store = [instrument_id for instrument_id in ordered_ids if instrument_id not in derived]
+    effective_ids = [instrument_id for instrument_id in ordered_ids if instrument_id in derived]
+    if not effective_ids:
+        effective_ids = sorted(derived)
+
+    catalogue = _instrument_catalog(market_db, effective_ids)
+    offset = _offset(cursor)
+    page = effective_ids[offset : offset + limit]
+    items: list[DatasetInstrumentDto] = []
+    for instrument_id in page:
+        stats = derived.get(instrument_id, {})
+        meta = catalogue.get(instrument_id, {})
+        items.append(
+            DatasetInstrumentDto(
+                instrument_id=instrument_id,
+                secid=str(meta.get("secid", "")),
+                short_name=str(meta.get("short_name", "")),
+                board=str(meta.get("board", "")),
+                lot_size=int(meta.get("lot_size", 1) or 1),
+                currency=str(meta.get("currency", "RUB") or "RUB"),
+                trading_status=str(meta.get("trading_status", "unknown") or "unknown"),
+                bars=int(stats.get("bars", 0)),
+                first_ts=stats.get("first_ts"),
+                last_ts=stats.get("last_ts"),
+            )
+        )
+    total = len(effective_ids)
+    next_cursor = str(offset + limit) if offset + limit < total else None
+    return DatasetInstrumentsDto(
+        manifest_id=manifest_id,
+        interval_min=interval_min,
+        items=items,
+        next_cursor=next_cursor,
+        total=total,
+        source="parquet" if derived else "empty",
+    )
+
+
+@router.get(
+    "/{manifest_id}/bars",
+    response_model=DatasetBarsDto,
+    summary="Бары датасета с фильтром причинности",
+    responses={
+        404: {"description": "Датасет не найден"},
+        422: {"description": "Некорректный интервал или cutoff"},
+    },
+)
+def dataset_bars(
+    manifest_id: str,
+    instrument_id: str = Query(description="Идентификатор инструмента"),
+    interval_min: int | None = Query(default=None, ge=1, le=360),
+    start: str | None = Query(default=None, description="Начало диапазона (ISO дата или timestamp)"),
+    end: str | None = Query(default=None, description="Конец диапазона (ISO дата или timestamp)"),
+    limit: int = Query(default=DEFAULT_BAR_LIMIT, ge=1, le=MAX_BAR_LIMIT),
+    cursor: str | None = Query(default=None, description="Курсор следующей страницы"),
+    cutoff: str | None = Query(default=None, description="Момент решения: available_at <= cutoff"),
+) -> DatasetBarsDto:
+    manifest = _load_manifest(manifest_id)
+    effective_interval = int(interval_min or manifest["interval_min"])
+    from ..market.resample import validate_interval
+
+    validate_interval(effective_interval)
+
+    cutoff_iso = _parse_cutoff(cutoff)
+    start_day = _parse_day(start, field="start")
+    end_day = _parse_day(end, field="end")
+    if start_day and end_day and start_day > end_day:
+        raise ValidationError(
+            "start must not be after end",
+            code="invalid_range",
+            field_errors=[_fe("start", "начало позже конца")],
+        )
+
+    store = BarStore(get_settings().parquet_root)
+    frame = store.read_bars(
+        instrument_id,
+        effective_interval,
+        start_day=start_day,
+        end_day=end_day,
+        cutoff=cutoff_iso,
+    )
+    offset = _offset(cursor)
+    message = ""
+    if frame.height == 0:
+        message = (
+            "Для инструмента нет баров за выбранный период и интервал. "
+            "Подготовьте историю: POST /api/v1/market/sync"
+        )
+        return DatasetBarsDto(
+            manifest_id=manifest_id,
+            instrument_id=instrument_id,
+            interval_min=effective_interval,
+            items=[],
+            returned=0,
+            total=0,
+            cutoff=cutoff_iso,
+            cutoff_applied=bool(cutoff_iso),
+            start=start,
+            end=end,
+            message=message,
+        )
+
+    ordered = frame.sort("ts")
+    total = ordered.height
+    window = ordered.slice(offset, limit)
+    items = [_bar_dto(row) for row in window.iter_rows(named=True)]
+    next_cursor = str(offset + limit) if offset + limit < total else None
+    if cutoff_iso:
+        message = f"Применён фильтр причинности: доступно не позже {cutoff_iso}"
+    return DatasetBarsDto(
+        manifest_id=manifest_id,
+        instrument_id=instrument_id,
+        interval_min=effective_interval,
+        items=items,
+        next_cursor=next_cursor,
+        returned=len(items),
+        total=total,
+        cutoff=cutoff_iso,
+        cutoff_applied=bool(cutoff_iso),
+        start=start,
+        end=end,
+        message=message,
+    )
+
+
+@router.get(
+    "/{manifest_id}/coverage",
+    response_model=DatasetCoverageDto,
+    summary="Покрытие и пропуски датасета",
+    responses={404: {"description": "Датасет не найден"}},
+)
+def dataset_coverage(manifest_id: str) -> DatasetCoverageDto:
+    manifest = _load_manifest(manifest_id)
+    interval_min = int(manifest["interval_min"])
+    store = BarStore(get_settings().parquet_root)
+    analyzer = CoverageAnalyzer(store)
+    summary = analyzer.summary(interval_min=interval_min)
+    market_db = get_databases().market
+
+    coverage_rows = int(
+        market_db.scalar(
+            "SELECT COUNT(*) FROM bar_coverage WHERE interval_min=?", (interval_min,)
+        )
+        or 0
+    )
+    gap_days = int(
+        market_db.scalar(
+            "SELECT COUNT(*) FROM bar_coverage WHERE interval_min=? AND status='empty'",
+            (interval_min,),
+        )
+        or 0
+    )
+    manifest_coverage = _json_field(manifest.get("coverage"), {})
+    unavailable: str | None = None
+    if summary["partitions"] == 0:
+        unavailable = (
+            "Партиции Parquet не найдены: история не загружена или интервал датасета "
+            "ещё не подготовлен"
+        )
+    return DatasetCoverageDto(
+        manifest_id=manifest_id,
+        interval_min=interval_min,
+        partitions=int(summary["partitions"]),
+        instruments=int(summary["instruments"]),
+        bars=int(summary["bars"]),
+        first_ts=summary["first_ts"],
+        last_ts=summary["last_ts"],
+        bytes=int(summary["bytes"]),
+        coverage_rows=coverage_rows,
+        gap_days=gap_days,
+        unavailable_reason=unavailable,
+        manifest_coverage=manifest_coverage,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _load_manifest(manifest_id: str) -> dict[str, Any]:
+    db = get_databases().models
+    row = db.query_one("SELECT * FROM dataset_manifests WHERE manifest_id=?", (manifest_id,))
+    if row is None:
+        raise NotFoundError(
+            f"датасет {manifest_id} не найден",
+            code="dataset_not_found",
+            details={"manifest_id": manifest_id},
+        )
+    return dict(row)
+
+
+def _manifest_instrument_ids(manifest: dict[str, Any]) -> list[str]:
+    payload = _json_field(manifest.get("instruments"), [])
+    ids: list[str] = []
+    if isinstance(payload, list):
+        for item in payload:
+            if isinstance(item, str):
+                ids.append(item)
+            elif isinstance(item, dict):
+                identifier = item.get("instrument_id") or item.get("id")
+                if isinstance(identifier, str):
+                    ids.append(identifier)
+    return [identifier for identifier in dict.fromkeys(ids) if identifier]
+
+
+def _instruments_from_store(store: BarStore, interval_min: int) -> dict[str, dict[str, Any]]:
+    """Distinct instruments present in the store for this interval, with stats."""
+    base = store.root / "bars" / f"interval={int(interval_min)}"
+    result: dict[str, dict[str, Any]] = {}
+    if not base.exists():
+        return result
+    for directory in sorted(base.glob("instrument_id=*")):
+        instrument_id = directory.name.split("=", 1)[1]
+        partitions = sorted(directory.glob("date=*/part.parquet"))
+        if not partitions:
+            continue
+        bars = 0
+        first_ts: str | None = None
+        last_ts: str | None = None
+        import polars as pl
+
+        for partition in partitions:
+            with contextlib.suppress(Exception):
+                frame = pl.read_parquet(partition, columns=["ts"]).get_column("ts")
+                bars += frame.len()
+                if frame.len():
+                    local_min = frame.min()
+                    local_max = frame.max()
+                    if first_ts is None or (local_min is not None and local_min.isoformat() < first_ts):
+                        first_ts = local_min.isoformat() if local_min is not None else first_ts
+                    if last_ts is None or (local_max is not None and local_max.isoformat() > last_ts):
+                        last_ts = local_max.isoformat() if local_max is not None else last_ts
+        result[instrument_id] = {"bars": bars, "first_ts": first_ts, "last_ts": last_ts}
+    return result
+
+
+def _instrument_catalog(db: Database, instrument_ids: list[str]) -> dict[str, dict[str, Any]]:
+    if not instrument_ids:
+        return {}
+    placeholders = ",".join("?" for _ in instrument_ids)
+    rows = db.query_all(
+        "SELECT instrument_id, secid, short_name, board, lot_size, currency, trading_status"
+        f" FROM instruments WHERE instrument_id IN ({placeholders})",  # noqa: S608 - placeholders only
+        instrument_ids,
+    )
+    return {str(row["instrument_id"]): dict(row) for row in rows}
+
+
+def _bar_dto(row: dict[str, Any]) -> BarDto:
+    return BarDto(
+        ts=_iso(row.get("ts")),
+        available_at=_iso(row.get("available_at")),
+        open=_price(row.get("open")),
+        high=_price(row.get("high")),
+        low=_price(row.get("low")),
+        close=_price(row.get("close")),
+        volume=_price(row.get("volume")),
+        value=_price(row.get("value")),
+        revision=int(row.get("revision") or 1),
+    )
+
+
+def _price(value: Any) -> str:
+    if value is None:
+        return "0"
+    try:
+        parsed = Decimal(repr(float(value)))
+    except (TypeError, ValueError):
+        return "0"
+    if not parsed.is_finite():
+        return "0"
+    return format(parsed, "f")
+
+
+def _iso(value: Any) -> str:
+    if value is None:
+        return ""
+    isoformat = getattr(value, "isoformat", None)
+    if callable(isoformat):
+        text = str(isoformat())
+        if text.endswith("+00:00"):
+            return text[:-6] + "Z"
+        return text
+    return str(value)
+
+
+def _parse_cutoff(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    try:
+        moment = from_iso(raw)
+    except ValueError as exc:
+        raise ValidationError(
+            "cutoff must be an ISO-8601 UTC timestamp",
+            code="invalid_cutoff",
+            field_errors=[_fe("cutoff", "ожидался UTC ISO-8601")],
+        ) from exc
+    if moment > utc_now().replace(microsecond=0):
+        raise ValidationError(
+            "cutoff must not be in the future",
+            code="invalid_cutoff",
+            field_errors=[_fe("cutoff", "cutoff не может быть в будущем")],
+        )
+    return to_iso(moment)
+
+
+def _parse_day(raw: str | None, *, field: str) -> date | None:
+    if not raw:
+        return None
+    text = raw.strip()
+    with contextlib.suppress(ValueError):
+        return date.fromisoformat(text[:10])
+    try:
+        return from_iso(text).date()
+    except ValueError as exc:
+        raise ValidationError(
+            f"{field} must be an ISO date or timestamp",
+            code="invalid_date",
+            field_errors=[_fe(field, "ожидалась дата YYYY-MM-DD")],
+        ) from exc
+
+
+def _json_field(raw: Any, default: Any) -> Any:
+    if raw is None or raw == "":
+        return default
+    if isinstance(raw, (dict, list)):
+        return raw
+    try:
+        return json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return default
+
+
+def _offset(cursor: str | None) -> int:
+    if not cursor:
+        return 0
+    try:
+        value = int(cursor)
+    except ValueError as exc:
+        raise ValidationError(
+            "invalid cursor",
+            code="invalid_cursor",
+            field_errors=[_fe("cursor", "некорректный курсор")],
+        ) from exc
+    if value < 0:
+        raise ValidationError(
+            "invalid cursor",
+            code="invalid_cursor",
+            field_errors=[_fe("cursor", "некорректный курсор")],
+        )
+    return value
+
+
+def _fe(field: str, message: str, code: str = "invalid") -> FieldError:
+    """Build one ``FieldError`` (keeps validation blocks readable)."""
+    return FieldError(field=field, message=message, code=code)
+
+
+__all__ = [
+    "DEFAULT_BAR_LIMIT",
+    "MAX_BAR_LIMIT",
+    "BarDto",
+    "DatasetBarsDto",
+    "DatasetCoverageDto",
+    "DatasetInstrumentDto",
+    "router",
+]

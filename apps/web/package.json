@@ -1,0 +1,54 @@
+{
+  "name": "traider-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "build:only": "vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --build",
+    "typecheck:app": "vue-tsc -p tsconfig.app.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "api:types": "node scripts/generate-api-types.mjs",
+    "clean:artifacts": "node scripts/clean-artifacts.mjs"
+  },
+  "dependencies": {
+    "@primeuix/themes": "2.0.3",
+    "@tanstack/vue-query": "5.108.7",
+    "@tanstack/vue-virtual": "3.14.0",
+    "@vue-flow/core": "1.48.2",
+    "@vueuse/core": "15.1.0",
+    "decimal.js": "10.6.0",
+    "dexie": "4.4.7",
+    "echarts": "6.1.0",
+    "lightweight-charts": "5.4.0",
+    "lucide-vue-next": "1.0.0",
+    "openapi-fetch": "0.17.0",
+    "pinia": "3.0.4",
+    "primevue": "4.5.5",
+    "vee-validate": "4.15.1",
+    "vue": "3.5.47",
+    "vue-router": "4.6.5",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "24.19.5",
+    "@vitejs/plugin-vue": "6.1.1",
+    "@vue/test-utils": "2.6.0",
+    "axe-core": "4.14.1",
+    "jsdom": "31.3.0",
+    "openapi-typescript": "7.13.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "5.1.2",
+    "vue-tsc": "3.4.1"
+  }
+}

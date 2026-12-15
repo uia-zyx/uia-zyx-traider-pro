@@ -1,0 +1,25 @@
+# Build context exclusions: source, data and local envs never enter an image.
+.venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.ruff_cache/
+**/.mypy_cache/
+node_modules/
+**/node_modules/
+dist/
+apps/web/dist/
+var/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.parquet
+.git/
+.gitignore
+.env
+.env.local
+traider-deps.tar
+*.md
+!README.md
+packages/core/tests/
+docs/

@@ -1,0 +1,10 @@
+# Release image: no downloads after preparation. SPA is baked in, one port.
+FROM traider-python-deps:local
+
+WORKDIR /src
+COPY packages/core/traider /src/packages/core/traider
+COPY dist /src/packages/core/traider/web/dist
+
+RUN mkdir -p /var/lib/traider
+EXPOSE 8000
+CMD ["uvicorn","traider.api:app","--host","0.0.0.0","--port","8000"]

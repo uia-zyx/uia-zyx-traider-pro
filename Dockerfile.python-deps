@@ -1,0 +1,37 @@
+# Dependency image: Python CPU. Installed once at preparation time.
+# Entrypoint never runs pip/uv/npm — see Dockerfile.release and compose.yaml.
+FROM python:3.12-slim-bookworm
+
+WORKDIR /opt/project
+
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_LINK_MODE=copy \
+    PYTHONPATH=/src/packages/core \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH=/opt/venv/bin:$PATH
+
+# uv version is pinned to a verified release (checked on PyPI at build time).
+RUN pip install --no-cache-dir uv==0.13.15
+
+COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --frozen --no-install-project --extra test --extra ml --extra rl --extra rl-contrib
+
+# MOEX ISS presents a certificate chain anchored in the Russian national root CA
+# ("Russian Trusted Root CA" / Минцифры России). That root is trusted by a normal
+# Windows/macOS install but is NOT in Debian's ca-certificates bundle, so a stock
+# container fails every MOEX request with CERTIFICATE_VERIFY_FAILED. Installing
+# the public root here keeps TLS verification ON (never disable it) while making
+# live market data work out of the box.
+COPY docker/certs/moex-russian-trusted-ca.pem /usr/local/share/ca-certificates/moex-russian-trusted-ca.crt
+RUN update-ca-certificates
+
+# httpx verifies against certifi's bundle by default and only consults
+# SSL_CERT_FILE when it is set. Point it at the system bundle so the MOEX root
+# installed above is actually trusted (verification stays fully enabled).
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+
+# Data dir for the writable volume; source is mounted at /src read-only.
+RUN mkdir -p /var/lib/traider
+
+WORKDIR /src

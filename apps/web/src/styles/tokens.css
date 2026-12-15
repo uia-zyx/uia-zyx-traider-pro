@@ -1,0 +1,167 @@
+/* --------------------------------------------------------------------------
+ * Design tokens — Traider Pro
+ * Normative values: spec §"12. Точные дизайн-токены".
+ * Every token is a CSS custom property so that the theme/density switch is a
+ * single attribute flip on <html> (no re-render, no flash of wrong theme).
+ * ------------------------------------------------------------------------ */
+
+:root {
+  color-scheme: light;
+
+  /* ---- palette: light ------------------------------------------------ */
+  --canvas: #f3f5f9;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --glass: #ffffffd9;
+  --hover: #e9eef6;
+  --selected: #dbeafe;
+  --border: #d7dfea;
+  --text: #172033;
+  --muted: #526176;
+  --primary: #2563eb;
+  --on-primary: #ffffff;
+  --focus: #1d4ed8;
+  --positive: #15803d;
+  --negative: #b91c1c;
+  --warning: #92400e;
+  --research: #6d28d9;
+  --disabled: #e5e7eb;
+  --chart-grid: #e5eaf1;
+  --chart-crosshair: #64748b;
+
+  /* soft semantic fills (color is never the only indicator — these pair with
+     a sign, a label or an icon) */
+  --positive-soft: #dcfce7;
+  --negative-soft: #fee2e2;
+  --warning-soft: #fef3c7;
+  --research-soft: #ede9fe;
+  --disabled-ink: #94a3b8;
+
+  /* ---- geometry (4px grid) ------------------------------------------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  --control-sm: 32px;
+  --control-md: 40px;
+  --control-lg: 48px;
+  --touch-target: 44px;
+
+  --icon-sm: 16px;
+  --icon-md: 20px;
+  --icon-lg: 24px;
+
+  --row-h: 40px;
+  --row-h-sm: 32px;
+  --row-h-lg: 48px;
+
+  /* ---- type ----------------------------------------------------------- */
+  --font-sans: 'Inter', 'SF Pro Text', system-ui, -apple-system, 'Segoe UI', roboto, ubuntu, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SFMono-Regular', consolas, 'Liberation Mono', monospace;
+  --font-12: 12px;
+  --font-14: 14px;
+  --font-16: 16px;
+  --font-20: 20px;
+  --font-24: 24px;
+  --font-32: 32px;
+  --font-base: var(--font-14);
+  --line-tight: 1.25;
+  --line-base: 1.5;
+
+  /* ---- chrome --------------------------------------------------------- */
+  --rail-w: 232px;
+  --rail-w-collapsed: 56px;
+  --header-h: 56px;
+  --statusbar-h: 28px;
+  --blur: 16px;
+  --dur: 150ms;
+  --ease: cubic-bezier(0.2, 0, 0.2, 1);
+
+  --shadow-1: 0 1px 2px rgb(23 32 51 / 6%), 0 1px 3px rgb(23 32 51 / 4%);
+  --shadow-2: 0 8px 28px rgb(25 42 70 / 8%);
+  --shadow-3: 0 18px 48px rgb(25 42 70 / 16%);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --canvas: #0b0f17;
+  --surface: #171e2b;
+  --raised: #202a39;
+  --glass: #171e2be6;
+  --hover: #263348;
+  --selected: #233c60;
+  --border: #303b4c;
+  --text: #f1f5f9;
+  --muted: #a8b5c8;
+  --primary: #60a5fa;
+  --on-primary: #0b0f17;
+  --focus: #93c5fd;
+  --positive: #4ade80;
+  --negative: #f87171;
+  --warning: #fbbf24;
+  --research: #c4b5fd;
+  --disabled: #293344;
+  --chart-grid: #273344;
+  --chart-crosshair: #94a3b8;
+
+  --positive-soft: #12331f;
+  --negative-soft: #371b1b;
+  --warning-soft: #362a12;
+  --research-soft: #241a44;
+  --disabled-ink: #64748b;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-2: 0 8px 28px rgb(0 0 0 / 45%);
+  --shadow-3: 0 18px 48px rgb(0 0 0 / 60%);
+}
+
+/* ---- density ---------------------------------------------------------- */
+:root[data-density='compact'] {
+  --row-h: 32px;
+  --row-h-lg: 40px;
+  --control-md: 32px;
+  --control-lg: 40px;
+  --font-base: var(--font-12);
+  --space-section: var(--space-3);
+}
+
+:root[data-density='comfortable'] {
+  --row-h: 40px;
+  --row-h-lg: 48px;
+  --control-md: 40px;
+  --control-lg: 48px;
+  --font-base: var(--font-14);
+  --space-section: var(--space-4);
+}
+
+:root[data-rail='collapsed'] {
+  --rail-w: var(--rail-w-collapsed);
+}
+
+/* Glass can be switched off entirely (weak devices / accessibility). */
+:root[data-glass='off'] {
+  --glass: var(--surface);
+  --shadow-2: var(--shadow-1);
+  --shadow-3: var(--shadow-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur: 0.01ms;
+  }
+}
+
+@media (max-width: 1023px) {
+  :root {
+    --rail-w: var(--rail-w-collapsed);
+  }
+}

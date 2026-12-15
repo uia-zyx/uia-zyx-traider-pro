@@ -1,0 +1,441 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+/* --------------------------------------------------------------------------
+ * Base
+ * ------------------------------------------------------------------------ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--font-base);
+  line-height: var(--line-base);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-variant-numeric: tabular-nums;
+  overscroll-behavior-y: none;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-weight: 600;
+  line-height: var(--line-tight);
+  color: var(--text);
+}
+
+h1 {
+  font-size: var(--font-24);
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font-size: var(--font-20);
+  letter-spacing: -0.005em;
+}
+
+h3 {
+  font-size: var(--font-16);
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--primary);
+  text-underline-offset: 2px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+/* Visible focus everywhere, never removed. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
+
+/* Thin scrollbars that match the theme. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* --------------------------------------------------------------------------
+ * Skip link — first focusable element on the page
+ * ------------------------------------------------------------------------ */
+
+.skip-link {
+  position: absolute;
+  left: var(--space-2);
+  top: -100px;
+  z-index: 4000;
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-2);
+  transition: top var(--dur) var(--ease);
+}
+
+.skip-link:focus-visible {
+  top: var(--space-2);
+}
+
+/* --------------------------------------------------------------------------
+ * Surfaces
+ * `.glass` is ONLY for chrome (sidebar, header, dialogs, popovers, drawers).
+ * Tables and charts use `.surface` (opaque) deliberately.
+ * ------------------------------------------------------------------------ */
+
+.surface {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+@supports (backdrop-filter: blur(16px)) {
+  :root:not([data-glass='off']) .glass {
+    background: var(--glass);
+    backdrop-filter: blur(var(--blur)) saturate(135%);
+    -webkit-backdrop-filter: blur(var(--blur)) saturate(135%);
+    box-shadow: var(--shadow-2);
+  }
+}
+
+.raised {
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+}
+
+/* --------------------------------------------------------------------------
+ * Shell layout
+ * mobile  (<600)   : single column + bottom nav
+ * tablet  (600-1023): collapsed rail + drawers
+ * desktop (>=1024) : sidebar + two/three panes
+ * wide    (>=1440) : docking / three panes
+ * ------------------------------------------------------------------------ */
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  grid-template-rows: var(--header-h) minmax(0, 1fr) var(--statusbar-h);
+  grid-template-areas:
+    'rail header'
+    'rail main'
+    'rail status';
+  min-height: 100dvh;
+  background: var(--canvas);
+}
+
+.shell--collapsed {
+  grid-template-columns: var(--rail-w-collapsed) minmax(0, 1fr);
+}
+
+.shell__rail {
+  grid-area: rail;
+  min-width: 0;
+}
+
+.shell__header {
+  grid-area: header;
+  min-width: 0;
+}
+
+.shell__main {
+  grid-area: main;
+  min-width: 0;
+  overflow: auto;
+}
+
+.shell__status {
+  grid-area: status;
+  min-width: 0;
+}
+
+.workspace {
+  min-width: 0;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+@media (min-width: 1440px) {
+  .workspace {
+    padding: var(--space-6);
+    gap: var(--space-6);
+  }
+}
+
+@media (max-width: 1023px) {
+  .workspace {
+    padding: var(--space-3);
+    gap: var(--space-3);
+  }
+}
+
+/* Mobile: no rail at all, bottom navigation instead. */
+@media (max-width: 599px) {
+  .shell,
+  .shell--collapsed {
+    display: block;
+    min-height: 100dvh;
+    padding-bottom: 0;
+  }
+
+  .shell__rail {
+    display: none;
+  }
+
+  .shell__main {
+    min-height: calc(100dvh - var(--header-h) - var(--bottomnav-h) - var(--statusbar-h));
+    padding-bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .workspace {
+    padding: var(--space-3);
+    gap: var(--space-3);
+  }
+}
+
+:root {
+  --bottomnav-h: 60px;
+}
+
+/* --------------------------------------------------------------------------
+ * Two / three pane workspaces
+ * ------------------------------------------------------------------------ */
+
+.panes-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.panes-3 {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 320px;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+@media (max-width: 1439px) {
+  .panes-3 {
+    grid-template-columns: 220px minmax(0, 1fr) 300px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .panes-2,
+  .panes-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Utility classes
+ * ------------------------------------------------------------------------ */
+
+.u-muted {
+  color: var(--muted);
+}
+
+.u-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.u-mono {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.u-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.u-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.u-visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.u-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.u-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.u-row--nowrap {
+  flex-wrap: nowrap;
+}
+
+.u-grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.u-divider {
+  height: 1px;
+  background: var(--border);
+  border: 0;
+  margin: 0;
+}
+
+.u-positive {
+  color: var(--positive);
+}
+
+.u-negative {
+  color: var(--negative);
+}
+
+.u-warning {
+  color: var(--warning);
+}
+
+.u-research {
+  color: var(--research);
+}
+
+/* Docking / table scroll containment: horizontal scroll only inside tables,
+   never on the whole page. */
+.table-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+/* --------------------------------------------------------------------------
+ * PrimeVue bridge — keep the library on the same token scale
+ * ------------------------------------------------------------------------ */
+
+.p-datatable,
+.p-datatable-table {
+  font-variant-numeric: tabular-nums;
+}
+
+.p-datatable .p-datatable-tbody > tr > td {
+  padding-block: var(--space-2);
+}
+
+.p-datatable .p-datatable-thead > tr > th {
+  font-size: var(--font-12);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+}
+
+.p-button {
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+.p-dialog,
+.p-drawer,
+.p-popover,
+.p-select-overlay {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Charts are opaque and never blurred. */
+.chart-surface {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+/* --------------------------------------------------------------------------
+ * Reduced motion — kill transitions and animations
+ * ------------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
