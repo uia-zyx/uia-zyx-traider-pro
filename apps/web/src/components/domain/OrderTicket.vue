@@ -25,7 +25,6 @@ import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import SelectButton from 'primevue/selectbutton'
 import Button from 'primevue/button'
-import Message from 'primevue/message'
 import Tag from 'primevue/tag'
 import {
   ShieldAlert,
@@ -668,9 +667,6 @@ const TYPE_OPTIONS: Array<{ label: string; value: OrderType }> = [
       {{ submitBlockReason }}
     </p>
 
-    <Message severity="info" :closable="false" class="ticket__note">
-      Заявки исполняются только на виртуальном счёте. Реальная торговля отключена.
-    </Message>
   </section>
 </template>
 

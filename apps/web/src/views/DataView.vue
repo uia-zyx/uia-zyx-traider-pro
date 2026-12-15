@@ -59,6 +59,7 @@ import {
   useDatasets,
   useInstruments,
   useMarketStatus,
+  useMarketInstruments,
 } from '@/api/queries'
 import {
   useCacheGc,
@@ -105,6 +106,8 @@ const manifestId = computed(() => context.manifestId)
 const coverage = useDatasetCoverage(manifestId)
 const quality = useDatasetQuality(manifestId)
 const instruments = useInstruments(manifestId)
+/** Full MOEX catalogue for the download form (514 instruments, not 3). */
+const catalogQuery = useMarketInstruments(ref(''))
 
 /* ----------------------------------------------------------- mutations */
 
@@ -385,10 +388,12 @@ const canDownload = computed(
   () => downloadBlockReason.value === '' && !moexDownload.isPending.value,
 )
 
-/** Optional restriction to the instruments of the currently selected dataset. */
+/** Optional restriction to any instrument of the discovered MOEX catalogue. */
 const instrumentOptions = computed(() =>
-  (instrumentsData.value ?? []).map((instrument) => ({
-    label: instrument.symbol || instrument.secid || instrument.instrument_id,
+  (catalogQuery.data.value?.items ?? []).map((instrument) => ({
+    label: instrument.short_name
+      ? `${instrument.secid} · ${instrument.short_name}`
+      : instrument.secid || instrument.instrument_id,
     value: instrument.instrument_id,
   })),
 )
@@ -1350,22 +1355,17 @@ function refresh(): void {
                   display="chip"
                   filter
                   :max-selected-labels="3"
-                  :loading="instruments.isPending.value"
+                  :loading="catalogQuery.isPending.value"
                   :disabled="instrumentOptions.length === 0"
-                  placeholder="Все торгуемые инструменты"
+                  placeholder="Поиск по тикеру или названию — все инструменты MOEX"
                   class="dl__control"
                 />
-                <p v-if="!manifestId" class="dl__hint-inline u-muted">
-                  Набор не выбран — ограничение по инструментам недоступно, загрузятся все
-                  торгуемые инструменты справочника.
-                </p>
-                <p v-else-if="instruments.isError.value" class="dl__hint-inline u-muted">
-                  Список инструментов выбранного набора сейчас недоступен — можно загрузить
-                  все торгуемые инструменты справочника.
+                <p v-if="catalogQuery.isError.value" class="dl__hint-inline u-muted">
+                  Справочник MOEX сейчас недоступен — можно загрузить все торгуемые инструменты.
                 </p>
                 <p v-else class="dl__hint-inline u-muted">
-                  Если ничего не выбрано — загружаются все торгуемые инструменты справочника.
-                  Выбор берётся из инструментов активного набора.
+                  Поиск по всему справочнику MOEX: {{ catalogQuery.data.value?.total ?? 0 }} инструментов.
+                  Ничего не выбрано — загрузятся все.
                 </p>
               </div>
             </div>

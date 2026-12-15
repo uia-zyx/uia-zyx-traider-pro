@@ -12,6 +12,7 @@ import { computed } from 'vue'
 import ProgressBar from 'primevue/progressbar'
 import { Clock, CircleCheck, CircleX, CircleAlert } from 'lucide-vue-next'
 import { formatDuration, formatDateTime } from '@/lib/format'
+import { jobStageLabel } from '@/lib/jobKinds'
 import type { Job } from '@/api/types'
 
 const props = withDefaults(
@@ -25,29 +26,6 @@ const props = withDefaults(
   { compact: false, hideTimes: false },
 )
 
-/** Known stage names emitted by the backend job handlers. */
-const STAGE_LABELS: Record<string, string> = {
-  queued: 'В очереди',
-  starting: 'Запуск',
-  preparing: 'Подготовка данных',
-  preflight: 'Проверка конфигурации',
-  loading: 'Загрузка данных',
-  features: 'Расчёт признаков',
-  feature_warmup: 'Прогрев кэша признаков',
-  training: 'Обучение',
-  fitting: 'Подгонка модели',
-  validation: 'Валидация',
-  backtest: 'Проверка на историческом периоде',
-  evaluating: 'Оценка метрик',
-  simulating: 'Симуляция',
-  persisting: 'Сохранение результатов',
-  artifact: 'Запись артефактов',
-  done: 'Готово',
-  finished: 'Завершено',
-  failed: 'Ошибка',
-  cancelled: 'Отменено',
-}
-
 const percent = computed(() => {
   const raw = props.job?.progress ?? 0
   if (!Number.isFinite(raw)) return 0
@@ -55,9 +33,7 @@ const percent = computed(() => {
 })
 
 const stageLabel = computed(() => {
-  const stage = props.job?.stage
-  if (!stage) return ''
-  return STAGE_LABELS[stage] ?? stage
+  return jobStageLabel(props.job?.stage)
 })
 
 const status = computed(() => props.job?.status ?? 'queued')

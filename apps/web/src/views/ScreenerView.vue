@@ -78,6 +78,15 @@ const HORIZONS = ([5, 15, 30, 60, 120, 180, 360] as ScreenerHorizon[]).map((valu
   value,
 }))
 
+/** Bar timeframe of the screener. Hourly by default, as the ISS source is 1m. */
+const TIMEFRAMES: Array<{ label: string; value: number }> = [
+  { label: '1 час', value: 60 },
+  { label: '30 мин', value: 30 },
+  { label: '15 мин', value: 15 },
+  { label: '5 мин', value: 5 },
+  { label: '4 часа', value: 120 },
+]
+
 /** Human-readable preset name for run metadata (API returns the code). */
 function presetLabel(value: string | null | undefined): string {
   const found = PRESETS.find((item) => item.value === value)
@@ -85,7 +94,8 @@ function presetLabel(value: string | null | undefined): string {
 }
 
 const preset = ref<ScreenerPreset>('balanced')
-const horizon = ref<ScreenerHorizon>(30)
+const interval = ref<number>(60)
+const horizon = ref<ScreenerHorizon>(60)
 const topN = ref<number | null>(20)
 
 const runs = useScreenerRuns()
@@ -172,6 +182,7 @@ function launchRun(): void {
   startRun.mutate(
     {
       preset: preset.value,
+      interval_min: interval.value,
       horizon_min: horizon.value,
       positions: positionsCount,
       candidates: candidatesCount,
@@ -209,7 +220,7 @@ function openDetails(candidate: ScreenerCandidate): void {
 const selectedBars = useBars(
   computed(() => context.manifestId),
   computed(() => selected.value?.instrument_id ?? null),
-  computed(() => horizon.value),
+  computed(() => interval.value),
 )
 
 function sendToLab(): void {
@@ -288,6 +299,22 @@ const excludedRows = computed(() => {
   }))
 })
 
+/**
+ * Grouped exclusions: 500 instruments without history would otherwise flood
+ * the screen with identical rows. The count per reason keeps the information
+ * exact and the screen readable.
+ */
+const excludedGroups = computed(() => {
+  const groups = new Map<string, { reason: string; count: number; examples: string[] }>()
+  for (const row of excludedRows.value) {
+    const group = groups.get(row.reason) ?? { reason: row.reason, count: 0, examples: [] }
+    group.count += 1
+    if (group.examples.length < 6) group.examples.push(row.secid || row.instrument_id)
+    groups.set(row.reason, group)
+  }
+  return [...groups.values()].sort((a, b) => b.count - a.count)
+})
+
 /** Seconds between two ISO timestamps, or null when either is missing. */
 function durationSeconds(start: string | null | undefined, end: string | null | undefined): number | null {
   const delta = durationBetween(start, end)
@@ -343,6 +370,19 @@ const launchBlockReason = computed(() => {
                 option-value="value"
                 :disabled="isRunning"
                 class="screener__select"
+              />
+            </div>
+
+            <div class="screener__control">
+              <label class="screener__label" for="screener-interval">Таймфрейм</label>
+              <Select
+                id="screener-interval"
+                v-model="interval"
+                :options="TIMEFRAMES"
+                option-label="label"
+                option-value="value"
+                :disabled="isRunning"
+                class="screener__select screener__select--sm"
               />
             </div>
 
@@ -438,6 +478,7 @@ const launchBlockReason = computed(() => {
           <div class="screener__run-meta">
             <StatusIndicator :status="runSummary.status" />
             <Tag :value="`пресет: ${presetLabel(runSummary.preset)}`" severity="secondary" />
+            <Tag :value="`таймфрейм: ${runSummary.interval_min ?? interval} мин`" severity="secondary" />
             <Tag :value="`горизонт: ${runSummary.horizon_min ?? '—'} мин`" severity="secondary" />
             <FreshnessIndicator :at="runSummary.finished_at" label="завершён" />
           </div>
@@ -604,13 +645,24 @@ const launchBlockReason = computed(() => {
     </GlassPanel>
 
     <!-- ---------------------------------------------------------- excluded -->
-    <GlassPanel v-if="excludedRows.length > 0" label="Исключённые инструменты">
-      <ul class="screener__excluded">
-        <li v-for="item in excludedRows" :key="item.instrument_id || item.secid" class="screener__excluded-row">
-          <span class="screener__symbol u-mono">{{ item.secid || item.instrument_id || '—' }}</span>
-          <span class="u-muted">{{ item.reason }}</span>
-        </li>
-      </ul>
+    <GlassPanel v-if="excludedGroups.length > 0" label="Исключённые инструменты" flush>
+      <DataTable :value="excludedGroups" size="small" data-key="reason" class="screener__excluded-table">
+        <Column header="Причина" style="min-width: 260px">
+          <template #body="{ data }">
+            <span>{{ data.reason }}</span>
+          </template>
+        </Column>
+        <Column header="Инструментов" style="min-width: 110px">
+          <template #body="{ data }">
+            <span class="u-tabular">{{ formatInteger(data.count) }}</span>
+          </template>
+        </Column>
+        <Column header="Примеры" style="min-width: 200px">
+          <template #body="{ data }">
+            <span class="u-mono screener__excluded-examples">{{ data.examples.join(', ') }}</span>
+          </template>
+        </Column>
+      </DataTable>
     </GlassPanel>
 
     <Message severity="warn" :closable="false" class="screener__disclaimer">
@@ -862,23 +914,9 @@ const launchBlockReason = computed(() => {
   white-space: nowrap;
 }
 
-.screener__excluded {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  max-height: 240px;
-  overflow-y: auto;
+.screener__excluded-examples {
   font-size: var(--font-12);
-}
-
-.screener__excluded-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  flex-wrap: wrap;
+  color: var(--muted);
 }
 
 .screener__footer {

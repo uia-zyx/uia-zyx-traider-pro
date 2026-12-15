@@ -30,6 +30,7 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import FreshnessIndicator from '@/components/ui/FreshnessIndicator.vue'
 import MoneyText from '@/components/ui/MoneyText.vue'
 import JobProgress from '@/components/domain/JobProgress.vue'
+import { jobKindLabel } from '@/lib/jobKinds'
 import {
   useAccounts,
   useAccountSummaries,
@@ -431,7 +432,7 @@ const anyPending = computed(
         <ul v-else class="jobs">
           <li v-for="job in runningJobs.slice(0, 4)" :key="job.job_id" class="jobs__item">
             <div class="jobs__head">
-              <strong class="jobs__kind">{{ job.kind }}</strong>
+              <strong class="jobs__kind">{{ jobKindLabel(job.kind) }}</strong>
               <StatusIndicator :status="job.status" size="sm" />
             </div>
             <JobProgress :job="job" compact />

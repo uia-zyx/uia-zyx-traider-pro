@@ -43,6 +43,8 @@ import StatusIndicator from '@/components/ui/StatusIndicator.vue'
 import MoneyText from '@/components/ui/MoneyText.vue'
 import PercentText from '@/components/ui/PercentText.vue'
 import FreshnessIndicator from '@/components/ui/FreshnessIndicator.vue'
+import EquityChart from '@/components/charts/EquityChart.vue'
+import DrawdownChart from '@/components/charts/DrawdownChart.vue'
 import { useModel, useModels } from '@/api/queries'
 import {
   useApproveModel,
@@ -54,7 +56,7 @@ import { useContextStore } from '@/stores/context'
 import { useTasksStore } from '@/stores/tasks'
 import { ApiError } from '@/api/client'
 import { formatDateTime, formatNumber } from '@/lib/format'
-import type { Model, ModelApproval, ModelValidationReport } from '@/api/types'
+import type { EquityPoint, Model, ModelApproval, ModelValidationReport } from '@/api/types'
 
 const route = useRoute()
 const router = useRouter()
@@ -142,6 +144,12 @@ function statusLabel(status: string): string {
   return STATUS_LABELS[status] ?? status
 }
 
+/** `exact` is the backend's checkpoint kind, not a user-facing English term. */
+const CHECKPOINT_LABELS: Record<string, string> = {
+  exact: 'точная',
+  approximate: 'приближённая',
+}
+
 function isChampion(model: Model | null): boolean {
   return model?.status === 'paper_champion'
 }
@@ -168,6 +176,22 @@ function latestSuspendReason(model: Model | null): string | null {
 }
 
 const selectedSuspendReason = computed(() => latestSuspendReason(selectedRow.value))
+
+/** Real test equity curve stored with the model's metrics (no fabrication). */
+const testEquity = computed<EquityPoint[]>(() => {
+  const raw = testBlock(selectedRow.value as Model).equity
+  if (!Array.isArray(raw)) return []
+  const points: EquityPoint[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const record = item as Record<string, unknown>
+    const equity = record.equity
+    if (typeof equity !== 'number' && typeof equity !== 'string') continue
+    const step = typeof record.step === 'number' ? record.step : points.length
+    points.push({ at: String(step), equity })
+  }
+  return points
+})
 
 /* -------------------------------------------------------- metric extraction */
 
@@ -584,8 +608,6 @@ watch(selectedId, () => {
               <div class="models__status">
                 <StatusIndicator :status="data.status" size="sm" />
                 <Tag v-if="isChampion(data)" value="champion" severity="success" />
-                <Tag v-else-if="isApproved(data)" value="допущена" severity="info" />
-                <Tag v-if="isSuspended(data)" value="приостановлена" severity="danger" />
               </div>
             </template>
           </Column>
@@ -653,19 +675,8 @@ watch(selectedId, () => {
 
               <div class="detail__badges">
                 <Tag
-                  :value="
-                    isChampionSelected
-                      ? 'ведущая (paper)'
-                      : isApprovedSelected
-                        ? 'допущена к paper'
-                        : 'не допущена'
-                  "
-                  :severity="isChampionSelected ? 'success' : isApprovedSelected ? 'info' : 'secondary'"
-                />
-                <Tag v-if="isSuspendedSelected" value="приостановлена" severity="danger" />
-                <Tag
                   v-if="selectedRow.checkpoint_kind"
-                  :value="`контрольная точка: ${selectedRow.checkpoint_kind}`"
+                  :value="`контрольная точка: ${CHECKPOINT_LABELS[selectedRow.checkpoint_kind] ?? selectedRow.checkpoint_kind}`"
                   severity="secondary"
                 />
                 <Tag
@@ -706,6 +717,18 @@ watch(selectedId, () => {
                     {{ metricNumber(selectedRow, 'trade_count') ?? '—' }}
                   </span>
                 </div>
+              </div>
+
+              <div v-if="testEquity.length > 0" class="detail__chart">
+                <h3 class="detail__chart-title">Кривая капитала на отложенной выборке (test)</h3>
+                <EquityChart
+                  :points="testEquity"
+                  :height="220"
+                  :show-benchmark="false"
+                  :show-segments="false"
+                  :x-label="(point) => `шаг ${point.at}`"
+                />
+                <DrawdownChart :points="testEquity" :height="140" :x-label="(point) => `шаг ${point.at}`" />
               </div>
 
               <Message v-if="!testAvailable(selectedRow)" severity="info" :closable="false">
@@ -1168,19 +1191,31 @@ watch(selectedId, () => {
 
 .detail__kpis {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
 
 .detail__kpi {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
   font-size: 10px;
   min-width: 0;
+}
+
+.detail__chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.detail__chart-title {
+  font-size: var(--font-12);
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .detail__kpi-num {

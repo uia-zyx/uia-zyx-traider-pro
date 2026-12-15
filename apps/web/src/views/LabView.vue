@@ -360,7 +360,13 @@ function toEquityPoints(raw: unknown): EquityPoint[] {
   return points
 }
 
-const testEquity = computed<EquityPoint[]>(() => toEquityPoints(testSection.value?.equity))
+const testEquity = computed<EquityPoint[]>(() => {
+  const fromResult = toEquityPoints(testSection.value?.equity)
+  if (fromResult.length > 0) return fromResult
+  // History rows carry the measured test curve from the finished job result;
+  // show it instead of an empty panel when re-opening an experiment.
+  return toEquityPoints(latestExperiment.value?.equity)
+})
 const hasTestEquity = computed(() => testEquity.value.length > 0)
 
 function stepLabel(point: EquityPoint): string {

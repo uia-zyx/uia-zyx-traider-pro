@@ -40,6 +40,7 @@ import type {
   HorizonValidateRequest,
   HorizonValidateResponse,
   Instrument,
+  MarketInstrument,
   Job,
   JobList,
   JobLogs,
@@ -77,6 +78,7 @@ export const queryKeys = {
   datasetCoverage: (manifestId: string) => ['datasets', manifestId, 'coverage'] as const,
   datasetQuality: (manifestId: string) => ['datasets', manifestId, 'quality'] as const,
   instruments: (manifestId: string) => ['datasets', manifestId, 'instruments'] as const,
+  marketInstruments: ['market', 'instruments'] as const,
   bars: (manifestId: string, instrumentId: string, interval: number) =>
     ['datasets', manifestId, 'bars', instrumentId, interval] as const,
   cacheStats: ['cache', 'stats'] as const,
@@ -290,6 +292,38 @@ interface RawBar {
   volume?: string | number
   value?: string | number
   revision?: number
+}
+
+/**
+ * Search the discovered MOEX catalogue (all boards), not just the active
+ * dataset. The data download form needs the full 500+ instrument list, while
+ * the dataset-scoped `useInstruments` only knows the 3 instruments that have
+ * bars — that was the reason the picker showed a handful of tickers.
+ */
+export function useMarketInstruments(query: Ref<string>) {
+  return useQuery<{ items: MarketInstrument[]; total: number }, ApiError>({
+    queryKey: computed(() => [...queryKeys.marketInstruments, query.value]),
+    queryFn: async ({ signal }) => {
+      // The picker filters client-side, so load the whole catalogue page by
+      // page (3 × 200 for the current 514 instruments). No invented rows.
+      const items: MarketInstrument[] = []
+      let cursor: string | null = null
+      let total = 0
+      do {
+        const payload: { items?: MarketInstrument[]; total?: number; next_cursor?: string | null } =
+          await apiGet<{ items?: MarketInstrument[]; total?: number; next_cursor?: string | null }>(
+            '/api/v1/market/instruments',
+            { signal, params: { q: query.value, limit: 200, ...(cursor ? { cursor } : {}) } },
+          )
+        items.push(...(payload.items ?? []))
+        total = payload.total ?? items.length
+        cursor = payload.next_cursor ?? null
+      } while (cursor)
+      return { items, total }
+    },
+    staleTime: 300_000,
+    retry: 1,
+  })
 }
 
 /**
@@ -593,6 +627,19 @@ function experimentFromJob(job: Job): Experiment {
     job.error && typeof job.error === 'object'
       ? stringOrUndefined((job.error as Record<string, unknown>).message)
       : undefined
+  // The held-out test curve is measured by the backtester and returned in the
+  // job result. Keep it on the history row so re-opening an experiment shows
+  // the real equity/drawdown chart instead of an empty panel.
+  const test = (result?.test ?? null) as Record<string, unknown> | null
+  const testEquity =
+    test && test.available === true && Array.isArray(test.equity)
+      ? (test.equity as Array<Record<string, unknown>>)
+          .filter((point) => point && typeof point === 'object')
+          .map((point, index) => ({
+            at: String(point.step ?? index),
+            equity: point.equity as string | number,
+          }))
+      : undefined
   return {
     experiment_id:
       (result && typeof result.experiment_id === 'string' && result.experiment_id) || job.job_id,
@@ -601,6 +648,7 @@ function experimentFromJob(job: Job): Experiment {
     algorithm,
     status: job.status,
     metrics: metricsFromResult(result),
+    equity: testEquity,
     folds: foldRows(result),
     cache_stats: (result?.cache_stats ?? undefined) as Record<string, unknown> | undefined,
     causality: (result?.causality ?? null) as Record<string, unknown> | null,
@@ -873,6 +921,10 @@ const PRESET_LABELS: Record<string, string> = {
   basic: 'Базовый',
   technical: 'Технический',
   portfolio: 'Портфельный',
+  momentum: 'Моментум',
+  mean_reversion: 'Возврат к среднему',
+  volatility: 'Волатильность',
+  volume: 'Объём',
 }
 
 /**
@@ -884,6 +936,8 @@ export function useFeatureGraphPresets() {
     queryKey: queryKeys.featureGraphPresets,
     queryFn: async ({ signal }) => {
       const payload = await apiGet<FeatureCatalog>('/api/v1/catalog/features', { signal })
+      const ready = payload.graph_presets ?? []
+      if (ready.length > 0) return ready
       return (payload.presets ?? []).map((preset) => ({
         preset_id: preset,
         label: PRESET_LABELS[preset] ?? preset,

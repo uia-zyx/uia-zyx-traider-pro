@@ -20,6 +20,7 @@ import { useTasksStore } from '@/stores/tasks'
 import { useActiveJobs } from '@/api/queries'
 import { useCancelJob } from '@/api/mutations'
 import { formatAge } from '@/lib/format'
+import { jobKindLabel, jobStageLabel } from '@/lib/jobKinds'
 import type { Job } from '@/api/types'
 
 const tasks = useTasksStore()
@@ -36,7 +37,19 @@ const visible = computed({
   },
 })
 
-const tracked = computed(() => tasks.jobs)
+/**
+ * Active jobs first, newest last: the running job must not jump around the
+ * list when SSE updates arrive and touch `updatedAt`. Without the stable
+ * secondary key the drawer reorders on every progress event.
+ */
+const tracked = computed(() =>
+  [...tasks.jobs].sort((a, b) => {
+    const ar = a.job.status === 'running' || a.job.status === 'queued' ? 0 : 1
+    const br = b.job.status === 'running' || b.job.status === 'queued' ? 0 : 1
+    if (ar !== br) return ar - br
+    return b.job.created_at.localeCompare(a.job.created_at)
+  }),
+)
 
 const orphanActive = computed<Job[]>(() => {
   const trackedIds = new Set(tracked.value.map((entry) => entry.job.job_id))
@@ -44,6 +57,17 @@ const orphanActive = computed<Job[]>(() => {
 })
 
 const totalRunning = computed(() => tracked.value.filter((e) => e.job.status === 'running' || e.job.status === 'queued').length)
+
+/** "1 активная", "2 активные", "5 активных" — no "1 активных". */
+const runningLabel = computed(() => {
+  const count = totalRunning.value
+  if (count === 0) return ''
+  const mod10 = count % 10
+  const mod100 = count % 100
+  if (mod10 === 1 && mod100 !== 11) return `${count} активная`
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} активные`
+  return `${count} активных`
+})
 
 const streamDegraded = computed(() => tasks.streamHealth === 'polling' || tasks.streamHealth === 'reconnecting')
 
@@ -72,7 +96,7 @@ function cancel(job: Job): void {
     {
       onSuccess: (updated) => {
         tasks.upsertJob(updated)
-        tasks.notifyInfo('Задача отменена', job.kind)
+        tasks.notifyInfo('Задача отменена', jobKindLabel(job.kind))
       },
       onError: (error) => {
         tasks.notifyError('Не удалось отменить задачу', error.message)
@@ -94,7 +118,6 @@ function isBusy(jobId: string): boolean {
   <Drawer
     v-model:visible="visible"
     position="right"
-    :header="`Задачи (${totalRunning})`"
     :modal="true"
     class="tasks-drawer"
     :pt="{ root: { class: 'glass', 'aria-label': 'Активные задачи' } }"
@@ -102,7 +125,7 @@ function isBusy(jobId: string): boolean {
     <template #header>
       <div class="tasks-drawer__head">
         <h2 class="tasks-drawer__title">Задачи</h2>
-        <span class="u-muted u-tabular">{{ totalRunning }} активных</span>
+        <span v-if="runningLabel" class="tasks-drawer__count u-muted u-tabular">{{ runningLabel }}</span>
       </div>
     </template>
 
@@ -129,7 +152,7 @@ function isBusy(jobId: string): boolean {
         <li v-for="entry in tracked" :key="entry.job.job_id" class="tasks-drawer__item">
           <div class="tasks-drawer__item-head">
             <div class="tasks-drawer__item-titles">
-              <strong class="tasks-drawer__kind">{{ entry.job.kind }}</strong>
+              <strong class="tasks-drawer__kind">{{ jobKindLabel(entry.job.kind) }}</strong>
               <code class="tasks-drawer__id u-mono">{{ entry.job.job_id.slice(0, 8) }}</code>
             </div>
             <StatusIndicator :status="entry.job.status" size="sm" />
@@ -138,7 +161,7 @@ function isBusy(jobId: string): boolean {
           <JobProgress :job="entry.job" compact />
 
           <p class="tasks-drawer__meta u-muted">
-            <span>{{ entry.job.stage || entry.job.message || '—' }}</span>
+            <span class="tasks-drawer__meta-text">{{ entry.job.message || jobStageLabel(entry.job.stage) || '—' }}</span>
             <span>·</span>
             <span>{{ formatAge(entry.job.created_at) }}</span>
             <span v-if="entry.status === 'polling'" class="tasks-drawer__flag">
@@ -177,7 +200,7 @@ function isBusy(jobId: string): boolean {
           <li v-for="job in orphanActive" :key="job.job_id" class="tasks-drawer__item">
             <div class="tasks-drawer__item-head">
               <div class="tasks-drawer__item-titles">
-                <strong class="tasks-drawer__kind">{{ job.kind }}</strong>
+                <strong class="tasks-drawer__kind">{{ jobKindLabel(job.kind) }}</strong>
                 <code class="tasks-drawer__id u-mono">{{ job.job_id.slice(0, 8) }}</code>
               </div>
               <StatusIndicator :status="job.status" size="sm" />
@@ -228,6 +251,11 @@ function isBusy(jobId: string): boolean {
 
 .tasks-drawer__title {
   font-size: var(--font-16);
+  font-weight: 600;
+}
+
+.tasks-drawer__count {
+  font-size: var(--font-12);
 }
 
 .tasks-drawer__body {
@@ -293,7 +321,16 @@ function isBusy(jobId: string): boolean {
   align-items: center;
   gap: 5px;
   font-size: 11px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.tasks-drawer__meta-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .tasks-drawer__flag {

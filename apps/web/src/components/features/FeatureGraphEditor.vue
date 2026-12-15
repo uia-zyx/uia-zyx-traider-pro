@@ -47,6 +47,7 @@ import type {
   FeatureGraphEdge,
   FeatureGraphNode,
   FeatureGraphNodeKind,
+  FeatureGraphPreset,
   FeatureGraphValidation,
   FeatureGraphValidationIssue,
   GraphRunResponse,
@@ -72,7 +73,23 @@ const validateGraph = useFeatureGraphValidate()
 const saveGraph = useFeatureGraphSave()
 const runGraph = useFeatureGraphRun()
 
-const { onConnect, fitView } = useVueFlow()
+const FLOW_ID = 'feature-graph'
+const { onConnect, fitView } = useVueFlow(FLOW_ID)
+
+/**
+ * Remount counter for the canvas. Loading a preset/pipeline replaces every
+ * node, and Vue Flow only frames a fresh instance reliably (`fit-view-on-init`);
+ * calling `fitView()` right after the swap ran against the old viewport.
+ */
+const canvasKey = ref(0)
+
+/**
+ * Vue Flow emits this once the pane and node dimensions are measured. That is
+ * the first moment `fitView` can frame the applied preset graph correctly.
+ */
+function onPaneReady(): void {
+  window.setTimeout(() => fitView({ padding: 0.2 }), 50)
+}
 
 /* ------------------------------------------------------------------ graph */
 
@@ -396,7 +413,10 @@ function toGraph(): FeatureGraph {
 
 /** Load any wire graph (a saved pipeline) back onto the canvas. */
 function applyWireGraph(graph: FeatureGraph, name: string): void {
-  nodes.value = (graph.nodes ?? []).map((node, index) => {
+  const sourceNodes = graph.nodes ?? []
+  const hasLabelBranch = sourceNodes.some((node) => node.kind === 'Label')
+  let mainIndex = 0
+  nodes.value = sourceNodes.map((node) => {
     const kind = asKind(node.kind)
     const params = (node.params ?? {}) as Record<string, unknown>
     const data: GraphNodeData = {
@@ -409,10 +429,15 @@ function applyWireGraph(graph: FeatureGraph, name: string): void {
       units: node.units ?? '',
       errors: [],
     }
+    const position =
+      kind === 'Label' && hasLabelBranch
+        ? { x: 60, y: 300 }
+        : { x: 60 + mainIndex * 210, y: 110 }
+    if (kind !== 'Label') mainIndex += 1
     return {
       id: node.node_id,
       type: 'default',
-      position: { x: 80 + (index % 4) * 200, y: 80 + Math.floor(index / 4) * 140 },
+      position,
       data,
     }
   }) as Node[]
@@ -459,6 +484,7 @@ function markNodeErrors(map: Record<string, string[]>): void {
     ...node,
     data: { ...dataOf(node), errors: map[node.id] ?? [] } satisfies GraphNodeData,
   }))
+  canvasKey.value += 1
 }
 
 function applyValidation(result: FeatureGraphValidation): void {
@@ -636,9 +662,34 @@ watch(
   (items) => {
     if (!Array.isArray(items) || items.length === 0) return
     if (selectedPreset.value === null) selectedPreset.value = items[0]?.preset_id ?? null
+    if (nodes.value.length === 0 && selectedPreset.value) applyPresetGraph(selectedPreset.value)
   },
   { immediate: true },
 )
+
+const selectedPresetInfo = computed<FeatureGraphPreset | null>(() => {
+  const items = presets.data.value ?? []
+  return items.find((item) => item.preset_id === selectedPreset.value) ?? null
+})
+
+/** Selecting a preset drops its ready-made graph on the canvas. */
+function applyPresetGraph(presetId: string | null): void {
+  if (!presetId) return
+  const preset = (presets.data.value ?? []).find((item) => item.preset_id === presetId)
+  if (!preset?.graph) return
+  applyWireGraph(preset.graph, graphName.value)
+  selectedPreset.value = presetId
+  // Clear the inspector and frame the freshly applied topology so the canvas
+  // shows the whole graph — not a clipped left half of it.
+  selectedNodeId.value = null
+}
+
+function onPresetSelect(value: string | null): void {
+  if (!value) return
+  applyPresetGraph(value)
+  clearValidation()
+  tasks.notifyInfo('Граф собран по пресету', 'Узлы и связи готовы — можно проверить и пересчитать.')
+}
 
 /* ------------------------------------------------------------- pipelines */
 
@@ -681,14 +732,15 @@ defineExpose({ toGraph, runValidation })
         <label class="fge__label" for="fge-preset">Пресет</label>
         <Select
           id="fge-preset"
-          v-model="selectedPreset"
           :options="presetOptions"
+          :model-value="selectedPreset"
           option-label="label"
           option-value="value"
           placeholder="Выберите пресет"
           :loading="presets.isPending.value"
           :disabled="presetOptions.length === 0"
           class="fge__preset-select"
+          @update:model-value="onPresetSelect"
         />
 
         <label class="fge__label" for="fge-name">Название</label>
@@ -742,9 +794,12 @@ defineExpose({ toGraph, runValidation })
       @retry="presets.refetch()"
     />
 
-    <p v-if="selectedPreset" class="fge__preset-note u-muted">
-      Пресет задаёт имя конфигурации для запуска и сохранения. Топология графа собирается на
-      холсте: сервер не отдаёт готовую схему пресета.
+    <p v-if="selectedPresetInfo" class="fge__preset-note u-muted">
+      {{ selectedPresetInfo.description || selectedPresetInfo.label }}
+      <template v-if="(selectedPresetInfo.feature_ids ?? []).length > 0">
+        · признаков: {{ selectedPresetInfo.feature_ids?.length }}
+      </template>
+      <template v-if="selectedPresetInfo.graph"> · граф готов к проверке</template>
     </p>
 
     <div class="fge__body">
@@ -886,12 +941,15 @@ defineExpose({ toGraph, runValidation })
 
         <VueFlow
           v-else
+          :key="canvasKey"
+          :id="FLOW_ID"
           v-model:nodes="nodes"
           v-model:edges="edges"
           class="fge__flow"
           :min-zoom="0.3"
           :max-zoom="2"
           fit-view-on-init
+          @pane-ready="onPaneReady"
           @node-click="(event) => (selectedNodeId = event.node.id)"
           @pane-click="selectedNodeId = null"
         >
@@ -904,7 +962,9 @@ defineExpose({ toGraph, runValidation })
               ]"
             >
               <Handle type="target" :position="Position.Left" />
-              <span class="fge-node__kind">{{ nodeProps.data?.kind ?? 'узел' }}</span>
+              <span class="fge-node__kind">
+                {{ KIND_LABELS[String(nodeProps.data?.kind ?? '')] ?? nodeProps.data?.kind ?? 'узел' }}
+              </span>
               <strong class="fge-node__label">{{ nodeProps.data?.label }}</strong>
               <span v-if="nodeProps.data?.units" class="fge-node__meta u-mono">
                 {{ nodeProps.data?.units }}

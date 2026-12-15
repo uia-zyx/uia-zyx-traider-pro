@@ -31,16 +31,13 @@ import TabPanels from 'primevue/tabpanels'
 import TabPanel from 'primevue/tabpanel'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
-import Message from 'primevue/message'
 import Drawer from 'primevue/drawer'
 import {
   ShieldAlert,
   RefreshCw,
   Star,
-  CircleAlert,
   Maximize2,
   Minimize2,
-  Info,
 } from 'lucide-vue-next'
 import OrderTicket from '@/components/domain/OrderTicket.vue'
 import AccountSelect from '@/components/domain/AccountSelect.vue'
@@ -108,8 +105,9 @@ const intervalOptions = [
   { label: '5м', value: 5 },
   { label: '15м', value: 15 },
   { label: '1ч', value: 60 },
-  { label: '4ч', value: 240 },
-  { label: '1д', value: 1440 },
+  { label: '2ч', value: 120 },
+  { label: '3ч', value: 180 },
+  { label: '6ч', value: 360 },
 ]
 
 const intervalValue = computed({
@@ -451,9 +449,6 @@ function onReconcile(): void {
         <p class="terminal__watchlist-count u-muted">
           Инструментов в наборе: {{ watchlistRows.length }}
         </p>
-        <p class="terminal__watchlist-hint u-muted">
-          Цена — только по выбранному инструменту: свечи загружаются для одного символа.
-        </p>
       </aside>
 
       <!-- chart -->
@@ -508,15 +503,6 @@ function onReconcile(): void {
         <OrderTicket @submitted="onSubmitted" @reconcile="onReconcile" />
       </div>
     </div>
-
-    <!-- honest note: this backend build has no fills/executions endpoint -->
-    <p class="terminal__fills-note u-muted" role="note">
-      <Info :size="13" aria-hidden="true" />
-      <span>
-        <strong>Сделки недоступны:</strong> в этой сборке нет API исполнений (fills). Исполненный
-        объём и средняя цена исполнения отображаются в заявках.
-      </span>
-    </p>
 
     <!-- ----------------------------------------------------- bottom tables -->
     <section class="terminal__bottom" aria-label="Позиции, заявки и капитал">
@@ -789,13 +775,9 @@ function onReconcile(): void {
       <OrderTicket @submitted="onSubmitted" @reconcile="onReconcile" />
     </Drawer>
 
-    <Message severity="warn" :closable="false" class="terminal__disclaimer">
-      <CircleAlert :size="14" aria-hidden="true" />
-      <span>
-        Только виртуальные заявки на исторических данных. Реальная торговля и API брокера
-        отключены. «Остановить торговлю» блокирует новые заявки, но не закрывает позиции.
-      </span>
-    </Message>
+    <p class="terminal__disclaimer">
+      Только виртуальные заявки · реальная торговля отключена
+    </p>
   </div>
 </template>
 
@@ -1158,16 +1140,9 @@ function onReconcile(): void {
 .terminal__disclaimer {
   flex-shrink: 0;
   font-size: 10px;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-
-.terminal__disclaimer :deep(.p-message-text) {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  line-height: 1.4;
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
 }
 
 /* tablet: drop the watchlist */

@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 /**
  * Settings.
  *
@@ -10,7 +10,6 @@ import { computed, ref } from 'vue'
 import Button from 'primevue/button'
 import SelectButton from 'primevue/selectbutton'
 import ToggleSwitch from 'primevue/toggleswitch'
-import Message from 'primevue/message'
 import Tag from 'primevue/tag'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
 import GlassCard from '@/components/ui/GlassCard.vue'
@@ -89,16 +88,31 @@ function featureLabel(key: string): string {
 
 const schedules = [
   {
-    name: 'Обновление справочника инструментов MOEX',
+    name: 'Справочник инструментов',
     cadence: 'каждые 30 минут',
-    kind: 'market_discovery',
   },
   {
-    name: 'Инкрементальная догрузка свечей после закрытия бара',
+    name: 'Догрузка свечей после закрытия бара',
     cadence: 'каждые 5 минут',
-    kind: 'bar_incremental_sync',
   },
 ]
+
+/** Compactly label the readiness checks the server really runs. */
+const READY_LABELS: Record<string, string> = {
+  'sqlite:jobs': 'База задач',
+  'sqlite:market': 'База рынка',
+  'sqlite:models': 'База моделей',
+  'sqlite:oms': 'База заявок',
+  cache_dir: 'Каталог кэша',
+}
+
+function readyLabel(name: string): string {
+  return READY_LABELS[name] ?? name
+}
+
+const enabledFeatures = computed(() =>
+  features.value.filter(([, enabled]) => enabled).map(([key]) => featureLabel(key)),
+)
 </script>
 
 <template>
@@ -114,14 +128,10 @@ const schedules = [
     <div class="panes-2">
       <div class="u-stack">
         <GlassPanel label="Оформление">
-          <h2>Оформление</h2>
-
           <div class="setting">
             <div class="setting__text">
               <label id="theme-label" class="setting__label">Тема</label>
-              <p class="setting__hint u-muted">
-                Системная тема следует настройке операционной системы.
-              </p>
+              <p class="setting__hint u-muted">Системная — как в операционной системе.</p>
             </div>
             <SelectButton
               v-model="themeValue"
@@ -136,9 +146,7 @@ const schedules = [
           <div class="setting">
             <div class="setting__text">
               <label id="density-label" class="setting__label">Плотность интерфейса</label>
-              <p class="setting__hint u-muted">
-                Компактная плотность показывает больше строк таблицы без прокрутки.
-              </p>
+              <p class="setting__hint u-muted">Компактная — больше строк без прокрутки.</p>
             </div>
             <SelectButton
               v-model="densityValue"
@@ -153,10 +161,7 @@ const schedules = [
           <div class="setting">
             <div class="setting__text">
               <label for="glass-toggle" class="setting__label">Стеклянные панели</label>
-              <p class="setting__hint u-muted">
-                Размытие фона на оболочке — шапка, боковое меню, диалоги. На слабых
-                устройствах лучше выключить.
-              </p>
+              <p class="setting__hint u-muted">Размытие шапки, меню и диалогов.</p>
             </div>
             <ToggleSwitch
               id="glass-toggle"
@@ -165,42 +170,30 @@ const schedules = [
             />
           </div>
 
-          <Message severity="info" :closable="false" class="setting__note">
-            Анимированные переходы автоматически отключаются, если в системе включено
-            «уменьшение движения».
-            <template v-if="preferences.reducedMotion">
-              <strong> Сейчас уменьшение движения включено.</strong>
-            </template>
-          </Message>
+          <p v-if="preferences.reducedMotion" class="setting__note u-muted">
+            Уменьшение движения включено системой — анимации отключены.
+          </p>
         </GlassPanel>
 
         <GlassPanel label="Расписание фоновых задач">
-          <h2>Расписание</h2>
           <p class="u-muted">
-            Планировщик работает только при запущенном локальном сервере. Время указано в
-            МСК.
+            Планировщик локального сервера, время МСК.
           </p>
           <ul class="schedules">
-            <li v-for="item in schedules" :key="item.kind" class="schedules__item">
+            <li v-for="item in schedules" :key="item.name" class="schedules__item">
               <div>
                 <strong>{{ item.name }}</strong>
                 <p class="u-muted">{{ item.cadence }}</p>
               </div>
-              <code class="u-mono">{{ item.kind }}</code>
             </li>
           </ul>
         </GlassPanel>
 
         <GlassPanel label="Брокер">
-          <h2>Подключение брокера</h2>
           <div class="broker">
             <div class="broker__status">
               <StatusIndicator status="unavailable" label="Не подключён" />
-              <p class="u-muted">
-                Официальный API БКС не подтверждён в этой сборке. Реальная торговля
-                выключена полностью — движок работает только с виртуальными счетами и
-                историческими данными MOEX.
-              </p>
+              <p class="u-muted">Только виртуальные счета и история MOEX.</p>
             </div>
             <Button
               label="Подключить БКС"
@@ -209,8 +202,7 @@ const schedules = [
               aria-describedby="bcs-reason"
             />
             <p id="bcs-reason" class="broker__reason u-muted">
-              Недоступно: интеграция с БКС не реализована на сервере. Кнопка появится,
-              когда сервер начнёт отвечать на запросы подключения.
+              Недоступно: интеграция с БКС не реализована на сервере.
             </p>
           </div>
         </GlassPanel>
@@ -219,7 +211,7 @@ const schedules = [
       <div class="u-stack">
         <GlassPanel label="Состояние окружения">
           <div class="u-row u-row--nowrap">
-            <h2 class="u-grow">Окружение</h2>
+            <p class="u-grow section-title">Окружение</p>
             <Button
               aria-label="Обновить диагностику"
               severity="secondary"
@@ -256,8 +248,6 @@ const schedules = [
             </div>
           </dl>
 
-          <hr class="u-divider" />
-
           <h3 class="section-title">Готовность</h3>
           <RetryPanel
             v-if="ready.isError.value"
@@ -270,15 +260,13 @@ const schedules = [
           <ul v-else class="checks">
             <li v-for="check in ready.data.value?.checks ?? []" :key="check.name" class="checks__item">
               <StatusIndicator :status="check.ok ? 'ok' : 'failed'" size="sm" :label="check.ok ? 'Норма' : 'Сбой'" />
-              <span class="checks__name">{{ check.name }}</span>
+              <span class="checks__name">{{ readyLabel(check.name) }}</span>
               <span v-if="check.detail" class="checks__detail u-muted">{{ check.detail }}</span>
             </li>
             <li v-if="(ready.data.value?.checks ?? []).length === 0" class="u-muted">
               Сервер не вернул ни одной проверки.
             </li>
           </ul>
-
-          <hr class="u-divider" />
 
           <h3 class="section-title">Возможности</h3>
           <RetryPanel
@@ -289,17 +277,12 @@ const schedules = [
             @retry="capabilities.refetch()"
           />
           <SkeletonBlock v-else-if="capabilities.isPending.value" :lines="4" />
-          <ul v-else class="features">
-            <li v-for="[key, enabled] in features" :key="key" class="features__item">
-              <StatusIndicator
-                :status="enabled ? 'available' : 'disabled'"
-                size="sm"
-                :label="enabled ? 'Вкл' : 'Выкл'"
-              />
-              <span>{{ featureLabel(key) }}</span>
-            </li>
-            <li v-if="features.length === 0" class="u-muted">Флаги возможностей не опубликованы.</li>
-          </ul>
+          <p v-if="features.length === 0" class="u-muted">Флаги возможностей не опубликованы.</p>
+          <p v-else class="features-line">
+            <template v-for="(label, index) in enabledFeatures" :key="label">
+              <span>{{ label }}</span><span v-if="index < enabledFeatures.length - 1" class="u-muted"> · </span>
+            </template>
+          </p>
 
           <div class="caps">
             <Tag :value="`среда: ${capabilities.data.value?.environment ?? '—'}`" severity="secondary" />
@@ -310,9 +293,9 @@ const schedules = [
             />
           </div>
 
-          <Message v-if="capabilities.data.value?.live_reason" severity="info" :closable="false">
+          <p v-if="capabilities.data.value?.live_reason" class="broker__reason u-muted">
             {{ capabilities.data.value.live_reason }}
-          </Message>
+          </p>
         </GlassPanel>
 
         <GlassCard title="Алгоритмы" subtitle="Из каталога research-движка">

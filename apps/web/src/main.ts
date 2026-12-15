@@ -173,6 +173,7 @@ app.use(PrimeVue, {
       unselectLabel: 'Снять выбор',
       expandLabel: 'Развернуть',
       collapseLabel: 'Свернуть',
+      close: 'Закрыть',
     },
   },
 })

@@ -258,6 +258,18 @@ export interface Instrument {
   last_ts?: string | null
 }
 
+/** Row of the discovered MOEX catalogue (`GET /api/v1/market/instruments`). */
+export interface MarketInstrument {
+  instrument_id: string
+  secid: string
+  short_name: string
+  board: string
+  currency?: string
+  lot_size?: number
+  trading_status?: string
+  has_bars?: boolean
+}
+
 /** Bar as returned by `/api/datasets/{id}/bars` (mapped to `at` by the query). */
 export interface Bar {
   at?: string
@@ -372,6 +384,7 @@ export interface ScreenerRunRequest {
   instrument_ids?: string[]
   horizons?: number[]
   as_of?: string
+  auto_prepare?: boolean
 }
 
 /** 202 response of `POST /api/screeners/runs` — the run is executed in the background. */
@@ -1171,12 +1184,16 @@ export interface FeatureCatalog {
   total: number
   items: FeatureCatalogItem[]
   note: string
+  graph_presets?: FeatureGraphPreset[]
 }
 
 /** A feature preset offered by the backend (`/api/v1/catalog/features` → `presets`). */
 export interface FeatureGraphPreset {
   preset_id: string
   label: string
+  description?: string
+  feature_ids?: string[]
+  graph?: FeatureGraph
 }
 
 export interface GraphRunResponse {

@@ -47,6 +47,7 @@ import {
   formatDuration,
   formatTime,
 } from '@/lib/format'
+import { jobKindLabel, jobStageLabel } from '@/lib/jobKinds'
 import type { Job } from '@/api/types'
 
 const route = useRoute()
@@ -71,20 +72,6 @@ const STATUS_FILTERS = [
 const statusFilter = ref<string | null>(null)
 
 /** Human-readable names for the server job kinds. */
-const JOB_KIND_LABELS: Record<string, string> = {
-  train_experiment: 'Обучение модели',
-  screener_run: 'Скрининг',
-  data_sync: 'Синхронизация данных',
-  market_discovery: 'Обновление справочника',
-  replay_session: 'Воспроизведение',
-  feature_warmup: 'Прогрев признаков',
-  backtest: 'Бэктест',
-}
-
-function jobKindLabel(kind: string): string {
-  return JOB_KIND_LABELS[kind] ?? kind
-}
-
 const filteredJobs = computed(() => {
   const items = jobs.data.value?.items ?? []
   if (!statusFilter.value) return items
@@ -444,7 +431,7 @@ const logLevelClass = (level: string | undefined): string => {
 
           <Column header="Этап" style="min-width: 68px">
             <template #body="{ data }">
-              <span class="jobs__stage">{{ data.stage || '—' }}</span>
+              <span class="jobs__stage">{{ jobStageLabel(data.stage) || '—' }}</span>
             </template>
           </Column>
 

@@ -682,7 +682,7 @@ function liveText(account: Account): string {
       <!-- -------------------------------------------------- paper accounts -->
       <GlassPanel label="Виртуальные счета">
         <div class="u-row u-row--nowrap">
-          <h3 class="u-grow accounts__panel-title">Виртуальные счета</h3>
+          <span class="u-grow accounts__panel-title">Выберите активный счёт</span>
           <Tag value="paper" severity="info" />
         </div>
 
@@ -1441,8 +1441,8 @@ function liveText(account: Account): string {
 .accounts__aggregate {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
-  padding: var(--space-3);
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -1458,7 +1458,7 @@ function liveText(account: Account): string {
 }
 
 .accounts__agg-num {
-  font-size: var(--font-20);
+  font-size: var(--font-16);
   font-weight: 600;
 }
 
@@ -1503,8 +1503,8 @@ function liveText(account: Account): string {
 .acct {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);

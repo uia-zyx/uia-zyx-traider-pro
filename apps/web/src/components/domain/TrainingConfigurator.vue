@@ -124,6 +124,10 @@ const FALLBACK_PRESETS = [
   { label: 'Базовый', value: 'basic' },
   { label: 'Технический', value: 'technical' },
   { label: 'Портфельный', value: 'portfolio' },
+  { label: 'Моментум', value: 'momentum' },
+  { label: 'Возврат к среднему', value: 'mean_reversion' },
+  { label: 'Волатильность', value: 'volatility' },
+  { label: 'Объём', value: 'volume' },
 ]
 
 const FALLBACK_RISK_PROFILES: RiskOption[] = [
@@ -204,7 +208,7 @@ const presetOptions = computed(() => {
 const presetsFallbackNote = computed(() => {
   if (presetsQuery.isPending.value) return ''
   if (presetsQuery.isError.value) {
-    return `Каталог пресетов недоступен (${presetsQuery.error.value?.message ?? 'ошибка'}), показаны встроенные пресеты basic / technical / portfolio.`
+    return `Каталог пресетов недоступен (${presetsQuery.error.value?.message ?? 'ошибка'}), показаны встроенные пресеты.`
   }
   return ''
 })
