@@ -15,8 +15,9 @@ Safety model (deliberate, not a stub):
 * **live approval is always refused** with a 403 ``live_trading_forbidden`` and a
   Russian explanation — this build has no live trading path, so approving it
   would be a lie;
-* paper approval requires the model to pass the validation gate *and* requires a
-  non-empty reason, recorded in ``model_approvals``;
+* paper approval requires the model to pass the validation gate; the audit row
+  is recorded in ``model_approvals`` with optional actor/reason (the UI has no
+  signing fields, so the server fills neutral defaults);
 * exactly one paper champion exists at a time; promotion demotes the previous
   one in the same transaction.
 """
@@ -107,8 +108,10 @@ class ValidationResultDto(ApiModel):
 
 class ApprovalRequest(StrictRequest):
     kind: str = "paper"
-    reason: str
-    actor: str = "local-operator"
+    # Audit fields stay optional: the product has no signing UI, so approval is
+    # one click and the server records a neutral actor plus an automatic reason.
+    reason: str | None = None
+    actor: str | None = None
 
 
 class ApprovalDto(ApiModel):
@@ -370,13 +373,8 @@ def approve_model(
                 ),
             },
         )
-    reason = payload.reason.strip()
-    if not reason:
-        raise ValidationError(
-            "одобрение требует причины",
-            code="reason_required",
-            field_errors=[FieldError(field="reason", message="required", code="required")],
-        )
+    reason = (payload.reason or "").strip() or "Допуск к виртуальной торговле"
+    actor = (payload.actor or "").strip() or "local-operator"
     row = _load_model(model_id)
     if str(row["status"]) not in {"validated", "candidate", "paper_champion"}:
         raise ConflictError(
@@ -394,7 +392,7 @@ def approve_model(
                                         created_at)
             VALUES(?,?,?,?,?,?,?)
             """,
-            (approval_id, model_id, "paper", payload.actor, reason, 1, now),
+            (approval_id, model_id, "paper", actor, reason, 1, now),
         )
         if str(row["status"]) != "paper_champion":
             tx.execute(
@@ -405,7 +403,7 @@ def approve_model(
         approval_id=approval_id,
         model_id=model_id,
         kind="paper",
-        actor=payload.actor,
+        actor=actor,
         reason=reason,
         approved=True,
         created_at=now,

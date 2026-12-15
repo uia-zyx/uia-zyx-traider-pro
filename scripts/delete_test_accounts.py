@@ -46,7 +46,8 @@ def main() -> int:
         removed: dict[str, int] = {}
         for table in tables:
             columns = [str(c[1]) for c in connection.execute(f"PRAGMA table_info('{table}')")]
-            if "account_id" not in columns:
+            # `accounts` itself is removed last, so its own row count is accurate.
+            if "account_id" not in columns or table == "accounts":
                 continue
             cursor = connection.execute(
                 f"DELETE FROM '{table}' WHERE account_id IN ({placeholders})", ids

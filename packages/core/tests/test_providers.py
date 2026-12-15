@@ -337,10 +337,13 @@ def test_no_auth_required_for_approval_and_gc(client: TestClient) -> None:
     )
     approval = client.post(
         "/api/models/mdl_no_auth/approvals",
-        json={"kind": "paper", "reason": "no token required", "actor": "Оператор 1"},
+        json={"kind": "paper"},
     )
     assert approval.status_code == 201, approval.text
-    assert approval.json()["actor"] == "Оператор 1"
+    # No signing fields are required: the server records a neutral actor and
+    # an automatic reason so the audit log is never empty.
+    assert approval.json()["actor"] == "local-operator"
+    assert approval.json()["reason"]
 
     gc = client.post("/api/cache/gc")
     assert gc.status_code == 200, gc.text

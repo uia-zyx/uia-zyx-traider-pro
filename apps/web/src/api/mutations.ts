@@ -273,12 +273,10 @@ export function useValidateModel() {
  */
 export function useApproveModel() {
   const queryClient = useClient()
-  return useMutation<ModelApproval, Error, { modelId: string; actor: string; reason: string }>({
-    mutationFn: ({ modelId, actor, reason }) =>
+  return useMutation<ModelApproval, Error, { modelId: string }>({
+    mutationFn: ({ modelId }) =>
       apiPost<ModelApproval>(`/api/models/${encodeURIComponent(modelId)}/approvals`, {
         kind: 'paper',
-        actor,
-        reason,
       }),
     onSuccess: (_approval, variables) => invalidateModel(queryClient, variables.modelId),
   })

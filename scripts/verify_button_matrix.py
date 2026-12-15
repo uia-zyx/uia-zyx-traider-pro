@@ -16,9 +16,17 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from datetime import UTC, datetime
 from typing import Any
 
 BASE = os.environ.get("TRAIDER_BASE_URL", "http://127.0.0.1:8000")
+# Fresh per run: a fixed key would replay an earlier run's cached response
+# (e.g. an account that was deleted afterwards) instead of doing the work.
+RUN = os.environ.get("TRAIDER_MATRIX_RUN") or datetime.now(UTC).strftime("%Y%m%d%H%M%S")
+
+
+def key(name: str) -> str:
+    return f"matrix-{name}-{RUN}"
 
 
 def request(
@@ -63,13 +71,13 @@ def main() -> int:
         "POST", "/api/accounts",
         body={"name": "matrix paper", "kind": "paper", "mode": "paper",
               "currency": "RUB", "initial_cash": "1000000"},
-        key="matrix-account",
+        key=key("account"),
     )
     check(results, "create paper", status in (200, 201), f"{status}")
     account_id = account.get("account_id") if isinstance(account, dict) else None
 
     # -- Риск / сделки ---------------------------------------------------
-    status, _ = request("POST", "/api/risk/kill-switch", body={}, key="matrix-ks")
+    status, _ = request("POST", "/api/risk/kill-switch", body={}, key=key("ks"))
     check(results, "kill-switch callable", status in (200, 201, 422), f"{status}")
 
     # -- Недоступные возможности должны отказывать явно -----------------
@@ -81,7 +89,7 @@ def main() -> int:
 
     status, body = request(
         "POST", "/api/models/mdl_nonexistent/approvals",
-        body={"kind": "live", "reason": "test", "actor": "test"},
+        body={"kind": "live"},
     )
     check(results, "live approval forbidden", status in (403, 404), f"{status}")
 
@@ -129,7 +137,7 @@ def main() -> int:
     check(results, "cache verify", status == 200, f"{status}")
     status, preview = request("POST", "/api/cache/gc/preview")
     check(results, "cache gc preview", status == 200, f"{status}")
-    status, gc = request("POST", "/api/cache/gc", key="matrix-gc")
+    status, gc = request("POST", "/api/cache/gc", key=key("gc"))
     check(
         results,
         "cache gc",

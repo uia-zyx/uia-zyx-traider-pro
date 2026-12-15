@@ -3783,20 +3783,30 @@
      "default": "paper"
     },
     "reason": {
-     "type": "string",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
      "title": "Reason"
     },
     "actor": {
-     "type": "string",
-     "title": "Actor",
-     "default": "local-operator"
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Actor"
     }
    },
    "additionalProperties": false,
    "type": "object",
-   "required": [
-    "reason"
-   ],
    "title": "ApprovalRequest"
   },
   "ArenaCreateRequest": {

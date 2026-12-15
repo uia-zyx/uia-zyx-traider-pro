@@ -5,15 +5,13 @@
  * Comparison and approval. The lifecycle is deliberately strict and is derived
  * from the single `status` field the API exposes:
  *
- *   candidate → (validate) → validated → (approval: actor + reason) →
+ *   candidate → (validate) → validated → (approval) →
  *   approved_paper → (paper-champion) → paper_champion → (suspend: reason) → suspended
  *
  * `validate` is a read-like POST that refreshes the model's check report.
  * `approvals`, `paper-champion` and `suspend` change state. This is a single-user
- * local product with no login: the operator is fixed («Оператор 1»), so the
- * approval panel has no manual signing fields, and the request carries the fixed
- * actor plus an automatic reason so the audit log is never empty. No admin token
- * is involved — the local service trusts same-origin requests.
+ * local product with no login: approval is one action with no signing fields,
+ * operator input, reason prompt or admin token — the server records the entry.
  */
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -308,14 +306,6 @@ const approveModel = useApproveModel()
 const setChampion = useSetPaperChampion()
 const suspendModel = useSuspendModel()
 
-/**
- * The operator is fixed: this is a single-user local product, and the approval
- * audit trail records the decision under this name. No manual signing fields:
- * the server requires a non-empty `reason`, so an automatic one is attached.
- */
-const OPERATOR = 'Оператор 1'
-const APPROVAL_REASON = 'Допуск к виртуальной торговле (Оператор 1)'
-
 const actionError = ref<ApiError | null>(null)
 const validationReport = ref<ModelValidationReport | null>(null)
 const actionNotice = ref('')
@@ -353,16 +343,11 @@ function runApprove(): void {
   approveModel.mutate(
     {
       modelId: id,
-      actor: OPERATOR,
-      reason: APPROVAL_REASON,
     },
     {
       onSuccess: () => {
-        actionNotice.value = `Модель допущена к paper-торговле от имени «${OPERATOR}»; запись добавлена в журнал допусков.`
-        tasks.notifySuccess(
-          'Модель допущена к paper-торговле',
-          `Запись добавлена в журнал допусков (${OPERATOR}).`,
-        )
+        actionNotice.value = 'Модель допущена к paper-торговле; запись добавлена в журнал допусков.'
+        tasks.notifySuccess('Модель допущена к paper-торговле', 'Запись добавлена в журнал допусков.')
       },
       onError: (error) => handleActionError(error),
     },
@@ -891,26 +876,16 @@ watch(selectedId, () => {
         <div class="u-stack">
           <!-- approval -->
           <GlassPanel label="Допуск к paper-торговле">
-            <h2>Решение</h2>
             <p class="approve__hint u-muted">
-              Допуск открывает модели виртуальную торговлю. Решение выполняется от имени
-              «{{ OPERATOR }}» и сохраняется в журнале допусков вместе с автоматической
-              причиной. Живая торговля этим действием не открывается.
+              Допуск открывает модели виртуальную торговлю. Живая торговля этим
+              действием не открывается.
             </p>
 
             <div v-if="!selectedRow" class="u-muted approve__empty">
-              Выберите модель, чтобы принять решение.
+              Выберите модель, чтобы допустить её.
             </div>
 
             <template v-else>
-              <p class="approve__operator">
-                <ShieldCheck :size="14" aria-hidden="true" />
-                <span>
-                  Оператор: <strong>{{ OPERATOR }}</strong> — отдельные поля подписи не
-                  требуются.
-                </span>
-              </p>
-
               <div v-if="selectedRow.status === 'candidate'" class="approve__note">
                 <ShieldCheck :size="14" aria-hidden="true" />
                 <span>
@@ -985,8 +960,8 @@ watch(selectedId, () => {
 
             <EmptyState
               v-if="approvalHistory.length === 0"
-              title="Решений ещё не было"
-              description="Допуски, назначения чемпионом и приостановки появятся здесь с оператором и причиной."
+              title="Допусков ещё не было"
+              description="Допуски, назначения чемпионом и приостановки появятся здесь."
               compact
             />
 
@@ -1011,10 +986,6 @@ watch(selectedId, () => {
                   <Tag v-if="entry.kind" :value="entry.kind" severity="secondary" />
                   <span class="u-muted history__time">{{ formatDateTime(entry.created_at) }}</span>
                 </div>
-                <p class="history__reason">{{ entry.reason }}</p>
-                <p class="history__actor u-muted">
-                  <strong>{{ entry.actor }}</strong>
-                </p>
               </li>
             </ul>
           </GlassPanel>
@@ -1355,25 +1326,6 @@ watch(selectedId, () => {
   margin-top: 1px;
 }
 
-.approve__operator {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--hover);
-  color: var(--text);
-  font-size: 11px;
-  line-height: 1.45;
-  margin-bottom: var(--space-3);
-}
-
-.approve__operator svg {
-  flex-shrink: 0;
-  margin-top: 1px;
-  color: var(--primary);
-}
-
 .approve__empty {
   font-size: 11px;
 }
@@ -1477,15 +1429,6 @@ watch(selectedId, () => {
 
 .history__time {
   margin-inline-start: auto;
-  font-size: 10px;
-}
-
-.history__reason {
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.history__actor {
   font-size: 10px;
 }
 

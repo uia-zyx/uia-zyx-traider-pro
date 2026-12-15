@@ -241,7 +241,7 @@ def main() -> int:
                     else:
                         approval = client.post(
                             f"/api/models/{model_id}/approvals",
-                            json={"kind": "paper", "reason": "acceptance smoke", "actor": "smoke"},
+                            json={"kind": "paper"},
                         )
                         print("  approve:", approval.status_code)
                         if approval.status_code not in (200, 201):

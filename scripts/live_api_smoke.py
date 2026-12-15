@@ -24,6 +24,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 BASE = os.environ.get("TRAIDER_BASE_URL", "http://127.0.0.1:8000")
+# A fresh suffix per run: idempotency keys identify one logical submission, so
+# re-running the smoke must not replay a previous run's cached response (which
+# may point at an account/model that was since deleted).
+RUN = os.environ.get("TRAIDER_SMOKE_RUN") or datetime.now(UTC).strftime("%Y%m%d%H%M%S")
+
+
+def key(name: str) -> str:
+    return f"live-{name}-{RUN}"
 
 
 def _request(
@@ -98,7 +106,7 @@ def main() -> int:
     # -- discovery -------------------------------------------------------
     status, submitted = _request(
         "POST", "/api/v1/market/discovery", body={"boards": ["TQBR"]},
-        idempotency_key="live-disc-1",
+        idempotency_key=key("disc"),
     )
     print("discovery submit:", status)
     if status not in (200, 202):
@@ -139,7 +147,7 @@ def main() -> int:
     }
     status, dataset = _request(
         "POST", "/api/providers/moex-iss/datasets", body=payload,
-        idempotency_key="live-dataset-1",
+        idempotency_key=key("dataset"),
     )
     print("dataset submit:", status)
     if status not in (200, 202):
@@ -185,7 +193,7 @@ def main() -> int:
                 "lookback_days": 10,
             },
         },
-        idempotency_key="live-screener-1",
+        idempotency_key=key("screener"),
     )
     if status not in (200, 202):
         failures.append(f"screener submit {status}: {submitted}")
@@ -231,7 +239,7 @@ def main() -> int:
                 "initial_cash": "1000000",
             },
         },
-        idempotency_key="live-train-1",
+        idempotency_key=key("train"),
     )
     if status not in (200, 202):
         failures.append(f"train submit {status}: {submitted}")
@@ -261,7 +269,7 @@ def main() -> int:
             status, approval = _request(
                 "POST",
                 f"/api/models/{model_id}/approvals",
-                body={"kind": "paper", "reason": "live smoke", "actor": "smoke"},
+                body={"kind": "paper"},
             )
             print("approve:", status)
             if status not in (200, 201):
@@ -278,7 +286,7 @@ def main() -> int:
             "currency": "RUB",
             "initial_cash": "1000000",
         },
-        idempotency_key="live-account-1",
+        idempotency_key=key("account"),
     )
     print("account:", status)
     if status not in (200, 201):
@@ -303,7 +311,7 @@ def main() -> int:
         }
         status, preview = _request(
             "POST", "/api/accounts/orders/preview", body=preview_payload,
-            idempotency_key="live-preview-1",
+            idempotency_key=key("preview"),
         )
         print("preview:", status, "allowed:", preview.get("allowed") if isinstance(preview, dict) else preview)
         if status not in (200, 201, 202):
@@ -318,7 +326,7 @@ def main() -> int:
             )
             status, order = _request(
                 "POST", "/api/accounts/orders", body=submit_payload,
-                idempotency_key="live-order-1",
+                idempotency_key=key("order"),
             )
             print("order:", status, order.get("status") if isinstance(order, dict) else order)
             if status not in (200, 201, 202):
