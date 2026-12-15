@@ -1221,6 +1221,7 @@ def _execute(
 ) -> dict[str, Any]:
     """The pipeline proper, split out so failures are persisted uniformly."""
     ctx.progress(0.02, stage="dataset", message="Чтение набора данных")
+    _ensure_manifest_history(ctx, config.dataset)
     frame, dataset_hash, manifest = load_dataset_frame(config.dataset)
     run.dataset_hash = dataset_hash
     config.interval_min = int(manifest.get("interval_min") or config.interval_min)
@@ -1347,6 +1348,56 @@ def _execute(
             "оценённая один раз после фиксации правил"
         ),
     }
+
+
+def _ensure_manifest_history(ctx: JobContext, manifest_id: str) -> None:
+    """Download missing bars for a dataset before training.
+
+    Mirrors the screener's auto-prepare: a manifest row can exist while its
+    Parquet partitions were never written (or were pruned). Training then used
+    to fail with "no parquet bars"; the job now prepares the server-side
+    history itself, bounded to the manifest's instruments and date window.
+    Only missing days are fetched (``force=False``), so a complete dataset
+    costs nothing.
+    """
+    from datetime import date
+
+    from ..config import get_settings
+    from ..datastore import BarStore
+    from ..market.sync import SyncRequest, sync_history
+
+    db = get_databases().models
+    row = db.query_one("SELECT * FROM dataset_manifests WHERE manifest_id=?", (manifest_id,))
+    if row is None:
+        return
+    manifest = dict(row)
+    interval = int(manifest.get("interval_min") or 5)
+    instruments = _manifest_instruments(manifest)
+    store = BarStore(get_settings().parquet_root)
+    missing = [
+        instrument
+        for instrument in instruments
+        if store.read_bars(instrument, interval).height == 0
+    ]
+    if not missing:
+        return
+    start_raw = str(manifest.get("start_at") or "")[:10]
+    end_raw = str(manifest.get("end_at") or "")[:10]
+    try:
+        start_day = date.fromisoformat(start_raw)
+        end_day = date.fromisoformat(end_raw)
+    except ValueError:
+        return
+    ctx.progress(0.03, stage="preparing", message="Догрузка отсутствующей истории")
+    parsed = SyncRequest(
+        interval_min=1,
+        start_day=start_day,
+        end_day=end_day,
+        instrument_ids=missing,
+        force=False,
+        max_pages=200,
+    )
+    sync_history(ctx, parsed)
 
 
 def _mark_failed(run: ExperimentRun, message: str, *, status: str) -> None:

@@ -174,8 +174,18 @@ class FetchOutcome:
 
 def run_data_sync(ctx: JobContext) -> dict[str, Any]:
     """Download candles and persist the 1-minute and aggregated series."""
+    return sync_history(ctx, SyncRequest.parse(ctx.request))
+
+
+def sync_history(ctx: JobContext, parsed: SyncRequest, *, manifest_id: str | None = None) -> dict[str, Any]:
+    """Run one history download for an already validated request.
+
+    Public so the screener and the trainer can prepare missing history inside
+    their own job instead of asking the user to visit the Data screen first.
+    The 1-minute ISS series is always the source; every product interval is
+    aggregated locally.
+    """
     settings = get_settings()
-    parsed = SyncRequest.parse(ctx.request)
     market_db = get_databases().market
     store = BarStore(settings.parquet_root)
     client = MoexClient()
@@ -353,7 +363,7 @@ def run_data_sync(ctx: JobContext) -> dict[str, Any]:
             retryable=True,
             details={"sync_id": sync_id, "failures": failures[:5]},
         )
-    _refresh_manifest(ctx.request.get("manifest_id"), parsed=parsed, detail=detail)
+    _refresh_manifest(manifest_id or ctx.request.get("manifest_id"), parsed=parsed, detail=detail)
     return detail
 
 
@@ -709,19 +719,45 @@ def _persist_instrument(
     # The requested interval is included, as is 5 (the screener's default). This
     # is what makes "download once, then screen at 5m / backtest at 60m" work
     # without forcing the user to re-download the same history per timeframe.
-    targets = sorted({*VALID_INTERVALS, interval_min} - {1})
-    if not targets:
-        return written, gaps
+    extra = sum(
+        _aggregate_stored_intervals(
+            market_db,
+            store=store,
+            instrument_id=target.instrument_id,
+            start_day=start_day,
+            end_day=end_day,
+            intervals=sorted({*VALID_INTERVALS, interval_min} - {1}),
+            now=now,
+        )
+    )
+    return written + extra, gaps
 
-    # Aggregate the whole window at once so buckets are aligned per session and
-    # can never be glued across the lunch break or the night gap.
+
+def _aggregate_stored_intervals(
+    market_db: Database,
+    *,
+    store: BarStore,
+    instrument_id: str,
+    start_day: date,
+    end_day: date,
+    intervals: Iterable[int],
+    now: datetime,
+) -> list[int]:
+    """Aggregate already stored 1-minute bars into product intervals.
+
+    Returns the bars written per interval. No network access: this is the
+    cheap path used when 1-minute history exists but a requested timeframe
+    does not (for example the hourly screener on an existing 5-minute dataset).
+    """
     source_frame = store.read_bars(
-        target.instrument_id, 1, start_day=start_day, end_day=end_day, cutoff=to_iso(now)
+        instrument_id, 1, start_day=start_day, end_day=end_day, cutoff=to_iso(now)
     )
     if source_frame.height == 0:
-        return written, gaps
-
-    for target_interval in targets:
+        return []
+    written_per_interval: list[int] = []
+    for target_interval in sorted(set(intervals)):
+        if target_interval <= 1:
+            continue
         aggregated = resample(
             source_frame, target_interval, source_interval=1, include_partial=False
         )
@@ -730,6 +766,7 @@ def _persist_instrument(
         aggregated = aggregated.with_columns(
             pl.col("ts").dt.convert_time_zone("Europe/Moscow").dt.date().alias("_day")
         )
+        total = 0
         for bucket in aggregated.partition_by("_day", maintain_order=True, as_dict=False):
             if bucket.height == 0:
                 continue
@@ -737,14 +774,14 @@ def _persist_instrument(
             day_rows = [
                 {column: row[column] for column in BAR_FIELDS} for row in bucket.to_dicts()
             ]
-            revision = _next_revision(market_db, target.instrument_id, target_interval, day_value)
+            revision = _next_revision(market_db, instrument_id, target_interval, day_value)
             result = store.write_bars(
-                target.instrument_id, target_interval, day_rows, revision=revision
+                instrument_id, target_interval, day_rows, revision=revision
             )
-            written += result.rows
+            total += result.rows
             _record_coverage(
                 market_db,
-                instrument_id=target.instrument_id,
+                instrument_id=instrument_id,
                 interval_min=target_interval,
                 day=day_value,
                 rows=result.rows,
@@ -755,7 +792,52 @@ def _persist_instrument(
                 revision=revision,
                 status=_coverage_status(day_value, now=now),
             )
-    return written, gaps
+        written_per_interval.append(total)
+    return written_per_interval
+
+
+def ensure_interval_history(
+    *,
+    instrument_ids: Iterable[str] | None,
+    start_day: date,
+    end_day: date,
+    interval_min: int,
+    now: datetime | None = None,
+) -> dict[str, int]:
+    """Materialise ``interval_min`` from stored 1-minute bars, no network.
+
+    Instruments whose target interval already exists are skipped. The result
+    maps instrument id → bars written at the requested interval.
+    """
+    settings = get_settings()
+    store = BarStore(settings.parquet_root)
+    market_db = get_databases().market
+    moment = now or utc_now()
+    ids = list(instrument_ids) if instrument_ids else []
+    if not ids:
+        partitions = store.list_partitions(interval_min=1)
+        ids = sorted({path.parents[1].name.split("=", 1)[1] for path in partitions})
+    written: dict[str, int] = {}
+    for instrument_id in ids:
+        existing = store.read_bars(
+            instrument_id, interval_min, start_day=start_day, end_day=end_day
+        )
+        if existing.height > 0:
+            continue
+        source = store.read_bars(instrument_id, 1, start_day=start_day, end_day=end_day)
+        if source.height == 0:
+            continue
+        results = _aggregate_stored_intervals(
+            market_db,
+            store=store,
+            instrument_id=instrument_id,
+            start_day=start_day,
+            end_day=end_day,
+            intervals=[interval_min],
+            now=moment,
+        )
+        written[instrument_id] = sum(results)
+    return written
 
 
 def _group_by_session_day(rows: list[dict[str, Any]]) -> dict[date, list[dict[str, Any]]]:

@@ -128,6 +128,24 @@ class QuotesResponse(ApiModel):
     next_poll_after: str | None = None
 
 
+class InstrumentRowDto(ApiModel):
+    instrument_id: str
+    secid: str
+    short_name: str
+    board: str
+    currency: str = "RUB"
+    lot_size: int = 1
+    trading_status: str = "unknown"
+    has_bars: bool = False
+
+
+class InstrumentSearchDto(ApiModel):
+    items: list[InstrumentRowDto]
+    total: int
+    next_cursor: str | None = None
+    query: str = ""
+
+
 # ---------------------------------------------------------------------------
 # Discovery / sync
 # ---------------------------------------------------------------------------
@@ -370,6 +388,72 @@ def market_quotes(
             if last_bar_close
             else None
         ),
+    )
+
+
+@router.get(
+    "/instruments",
+    response_model=InstrumentSearchDto,
+    summary="Поиск инструментов MOEX по справочнику",
+)
+def market_instruments(
+    q: str = Query(default="", description="Тикер, название или ISIN"),
+    board: str | None = Query(default=None, description="Режим торгов, например TQBR"),
+    limit: int = Query(default=50, ge=1, le=200),
+    cursor: str | None = Query(default=None, description="Курсор следующей страницы"),
+) -> InstrumentSearchDto:
+    """Search the discovered MOEX catalogue.
+
+    Client-side filters over 500+ instruments are fragile, so the search runs on
+    the server. Matching is case-insensitive for Cyrillic too (Python-side
+    ``casefold``), and only the exact fields the catalogue really stores are
+    returned — no invented prices or availability flags.
+    """
+    market_db = get_databases().market
+    rows = market_db.query_all(
+        "SELECT instrument_id, secid, short_name, board, currency, lot_size, trading_status"
+        " FROM instruments ORDER BY secid, instrument_id"
+    )
+    needle = q.strip().casefold()
+    if needle:
+        rows = [
+            row
+            for row in rows
+            if needle in str(row["secid"] or "").casefold()
+            or needle in str(row["short_name"] or "").casefold()
+            or needle in str(row["instrument_id"] or "").casefold()
+            or needle in str(row["board"] or "").casefold()
+        ]
+    if board:
+        wanted = board.strip().casefold()
+        rows = [row for row in rows if str(row["board"] or "").casefold() == wanted]
+
+    with_bars = {
+        str(row["instrument_id"])
+        for row in market_db.query_all(
+            "SELECT DISTINCT instrument_id FROM bar_coverage WHERE interval_min=1"
+        )
+    }
+    offset = _offset(cursor)
+    page = rows[offset : offset + limit]
+    items = [
+        InstrumentRowDto(
+            instrument_id=str(row["instrument_id"]),
+            secid=str(row["secid"]),
+            short_name=str(row["short_name"] or ""),
+            board=str(row["board"] or ""),
+            currency=str(row["currency"] or "RUB"),
+            lot_size=int(row["lot_size"] or 1),
+            trading_status=str(row["trading_status"] or "unknown"),
+            has_bars=str(row["instrument_id"]) in with_bars,
+        )
+        for row in page
+    ]
+    return InstrumentSearchDto(
+        items=items,
+        total=len(rows),
+        next_cursor=str(offset + limit) if offset + limit < len(rows) else None,
+        query=q,
     )
 
 

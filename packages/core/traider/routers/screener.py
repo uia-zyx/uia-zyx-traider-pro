@@ -24,6 +24,8 @@ from ..ids import new_id
 from ..jobs import get_job_manager
 from ..routers._common import run_idempotent
 from ..screener.engine import (
+    DEFAULT_SCREENER_HORIZON_MIN,
+    DEFAULT_SCREENER_INTERVAL_MIN,
     SCREENER_PRESETS,
     ScreenerRequest,
     list_runs,
@@ -39,8 +41,8 @@ base_router = APIRouter(tags=["screener"])
 class ScreenerRunRequest(StrictRequest):
     """Request body for a historical screener run."""
 
-    interval_min: int = 5
-    horizon_min: int = 30
+    interval_min: int = DEFAULT_SCREENER_INTERVAL_MIN
+    horizon_min: int = DEFAULT_SCREENER_HORIZON_MIN
     positions: int = 5
     candidates: int = 20
     preset: str = "balanced"
@@ -52,6 +54,7 @@ class ScreenerRunRequest(StrictRequest):
     instrument_ids: list[str] | None = None
     horizons: list[int] | None = None
     as_of: str | None = None
+    auto_prepare: bool = True
 
 
 class ScreenerRunDto(ApiModel):
@@ -113,6 +116,7 @@ async def start_run(
         "instrument_ids": parsed.instrument_ids,
         "horizons": list(parsed.horizons),
         "as_of": parsed.as_of_iso,
+        "auto_prepare": parsed.auto_prepare,
         "trigger": "manual",
     }
     request_id = getattr(request.state, "request_id", "")

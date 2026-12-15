@@ -76,6 +76,21 @@ VALIDATION_FRACTION = 0.2
 #: Default lookback window of a screener run.
 DEFAULT_LOOKBACK_DAYS = 30
 
+#: The screener works on hourly candles by default: the 1-minute ISS series is
+#: aggregated locally, so no separate source interval is needed.
+DEFAULT_SCREENER_INTERVAL_MIN = 60
+
+#: Default forecast horizon; matches the hourly bar so the label spans at least
+#: one bar.
+DEFAULT_SCREENER_HORIZON_MIN = 60
+
+#: Default staleness bound. It must scale with the bar interval: a fresh hourly
+#: bar is up to an hour old right after it closes, plus the source delay.
+DEFAULT_MAX_STALENESS_MULTIPLE = 2
+
+#: Upper bound of instruments prepared automatically inside one screener job.
+AUTO_PREPARE_UNIVERSE_LIMIT = 50
+
 #: Minimum bars an instrument must have at a cutoff to be considered at all.
 DEFAULT_MIN_OBSERVATIONS = 120
 
@@ -92,28 +107,33 @@ SURVIVORSHIP_REASON = (
 class ScreenerRequest:
     """Validated ``screener_run`` request."""
 
-    interval_min: int = 5
-    horizon_min: int = 30
+    interval_min: int = DEFAULT_SCREENER_INTERVAL_MIN
+    horizon_min: int = DEFAULT_SCREENER_HORIZON_MIN
     positions: int = 5
     candidates: int = 20
     preset: str = "balanced"
     lookback_days: int = DEFAULT_LOOKBACK_DAYS
     min_observations: int = DEFAULT_MIN_OBSERVATIONS
     max_gap_ratio: float = 0.35
-    max_staleness_minutes: int = 60
+    max_staleness_minutes: int = DEFAULT_SCREENER_INTERVAL_MIN * DEFAULT_MAX_STALENESS_MULTIPLE
     capital: float = 100_000.0
     instrument_ids: list[str] | None = None
     horizons: tuple[int, ...] = SCREENER_HORIZONS
     as_of: str | None = None
+    auto_prepare: bool = True
 
     @classmethod
     def parse(cls, raw: dict[str, Any] | None) -> ScreenerRequest:
         from ..market.resample import validate_interval
 
         request = dict(raw or {})
-        interval_min = validate_interval(int(request.get("interval_min", 5) or 5))
+        interval_min = validate_interval(
+            int(request.get("interval_min", DEFAULT_SCREENER_INTERVAL_MIN) or DEFAULT_SCREENER_INTERVAL_MIN)
+        )
         horizons = _parse_horizons(request.get("horizons"))
-        horizon_min = int(request.get("horizon_min", 30) or 30)
+        horizon_min = int(
+            request.get("horizon_min", DEFAULT_SCREENER_HORIZON_MIN) or DEFAULT_SCREENER_HORIZON_MIN
+        )
         if horizon_min not in horizons:
             horizons = tuple(sorted({*horizons, horizon_min}))
 
@@ -186,11 +206,15 @@ class ScreenerRequest:
                 request.get("min_observations", DEFAULT_MIN_OBSERVATIONS) or DEFAULT_MIN_OBSERVATIONS
             ),
             max_gap_ratio=float(request.get("max_gap_ratio", 0.35) or 0.35),
-            max_staleness_minutes=int(request.get("max_staleness_minutes", 60) or 60),
+            max_staleness_minutes=int(
+                request.get("max_staleness_minutes")
+                or max(60, interval_min * DEFAULT_MAX_STALENESS_MULTIPLE)
+            ),
             capital=float(request.get("capital", 100_000.0) or 100_000.0),
             instrument_ids=instrument_ids,
             horizons=horizons,
             as_of=request.get("as_of"),
+            auto_prepare=bool(request.get("auto_prepare", True)),
         )
 
     @property
@@ -204,7 +228,32 @@ class ScreenerRequest:
                     code="invalid_as_of",
                     field_errors=[_fe("as_of", "ожидался UTC ISO-8601")],
                 ) from exc
-        return to_iso(utc_now())  # type: ignore[return-value]
+        # A historical screener must run "as of the newest stored bar", not
+        # as of the wall clock: otherwise any dataset not refreshed in the last
+        # hour is excluded as stale and the run is empty even though it has
+        # months of valid history. An explicit ``as_of`` still wins.
+        cutoff = _latest_available_at()
+        return to_iso(cutoff or utc_now())  # type: ignore[return-value]
+
+
+def _latest_available_at() -> datetime | None:
+    """Newest bar availability recorded in the local store.
+
+    Used as the default decision moment of a historical run. Reads only local
+    metadata (``bar_coverage``) — no network and no fabricated time.
+    """
+    try:
+        rows = get_databases().market.query_all(
+            "SELECT MAX(available_at) AS latest FROM bar_coverage"
+        )
+    except Exception:  # noqa: BLE001 - an uninitialised store must not break parse
+        return None
+    if not rows or not rows[0]["latest"]:
+        return None
+    try:
+        return from_iso(str(rows[0]["latest"]))
+    except ValueError:
+        return None
 
 
 @dataclass(slots=True)
@@ -353,8 +402,35 @@ def execute_screener(
             warning="Справочник MOEX пуст; скринер ничего не оценивал",
         )
 
+    # Default universe: instruments that actually have stored history. Scanning
+    # all 514 catalogue tickers on a 3-instrument store produced 511 identical
+    # "нет истории" exclusions and drowned the real candidates. An explicit
+    # ``instrument_ids`` list (the dataset's instruments) is always honoured.
+    if not request.instrument_ids:
+        with_history = _instruments_with_any_bars(store, instruments)
+        if with_history:
+            instruments = with_history
+
     if ctx is not None:
         ctx.progress(0.05, stage="Загрузка", message=f"Инструментов: {len(instruments)}")
+
+    # Instruments with no stored history yet would otherwise all land in
+    # ``excluded`` with "prepare the data" and make the run useless. Download
+    # the missing window honestly (1-minute ISS source, bounded universe) and
+    # only then read the bars. The job slot is already the heavy one, so this
+    # does not compete with anything else.
+    prepared = 0
+    if request.auto_prepare:
+        prepared = _prepare_missing_history(
+            ctx,
+            request=request,
+            instruments=instruments,
+            store=store,
+            history_start=history_start,
+            history_end=history_end,
+        )
+        if prepared and ctx is not None:
+            ctx.progress(0.05, stage="Загрузка", message=f"Подготовлено инструментов: {prepared}")
 
     datasets: list[InstrumentData] = []
     excluded: list[ExclusionRecord] = []
@@ -583,6 +659,96 @@ def execute_screener(
         "warnings": _run_warnings(tradable=tradable, excluded=excluded, splits=splits),
         "created_at": to_iso(utc_now()),
     }
+
+
+def _prepare_missing_history(
+    ctx: JobContext | None,
+    *,
+    request: ScreenerRequest,
+    instruments: Sequence[dict[str, Any]],
+    store: BarStore,
+    history_start: datetime,
+    history_end: datetime,
+) -> int:
+    """Download history for instruments that have no bars in the window.
+
+    Bounded to :data:`AUTO_PREPARE_UNIVERSE_LIMIT` instruments per run and
+    skipped entirely when a job context is absent (unit tests, read-only use).
+    An explicit ``instrument_ids`` list is trusted as-is: a caller who names
+    instruments controls the cost of the run.
+    """
+    if ctx is None:
+        return 0
+    # 1. Cheap path first: 1-minute bars may already be stored (a 5m dataset,
+    #    a previous sync) while the requested timeframe does not exist yet.
+    #    Aggregation is local and must not hit the network again.
+    from ..market.sync import SyncRequest, ensure_interval_history, sync_history
+
+    missing = _instruments_without_bars(
+        store, instruments, request, history_start, history_end
+    )
+    if not missing:
+        return 0
+    ctx.progress(0.01, stage="Подготовка данных", message="Сборка таймфрейма из 1-мин баров")
+    ensure_interval_history(
+        instrument_ids=[str(item["instrument_id"]) for item in missing],
+        start_day=history_start.date(),
+        end_day=history_end.date(),
+        interval_min=request.interval_min,
+    )
+
+    missing = _instruments_without_bars(
+        store, instruments, request, history_start, history_end
+    )
+    if not missing:
+        return 0
+    selected = missing if request.instrument_ids else missing[:AUTO_PREPARE_UNIVERSE_LIMIT]
+    if not selected:
+        return 0
+
+    ctx.progress(0.02, stage="Подготовка данных", message=f"Загрузка истории: {len(selected)}")
+    parsed = SyncRequest(
+        interval_min=1,
+        start_day=history_start.date(),
+        end_day=history_end.date(),
+        instrument_ids=[str(item["instrument_id"]) for item in selected],
+        force=False,
+        max_pages=200,
+    )
+    detail = sync_history(ctx, parsed)
+    return int(detail.get("instruments_synced") or 0)
+
+
+def _instruments_with_any_bars(
+    store: BarStore, instruments: Sequence[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Instrument rows that own at least one stored bar (any interval)."""
+    available: set[str] = set()
+    for path in store.list_partitions():
+        try:
+            available.add(path.parents[1].name.split("=", 1)[1])
+        except (IndexError, ValueError):
+            continue
+    return [item for item in instruments if str(item["instrument_id"]) in available]
+
+
+def _instruments_without_bars(
+    store: BarStore,
+    instruments: Sequence[dict[str, Any]],
+    request: ScreenerRequest,
+    history_start: datetime,
+    history_end: datetime,
+) -> list[dict[str, Any]]:
+    missing: list[dict[str, Any]] = []
+    for instrument in instruments:
+        if not store.read_bars(
+            instrument["instrument_id"],
+            request.interval_min,
+            start_day=history_start.date(),
+            end_day=history_end.date(),
+        ).height:
+            missing.append(instrument)
+    return missing
 
 
 # ---------------------------------------------------------------------------

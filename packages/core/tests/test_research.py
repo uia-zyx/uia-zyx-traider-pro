@@ -304,12 +304,23 @@ def test_impossible_purge_fails_loudly() -> None:
 
 
 def test_graph_presets_validate_and_isolate_labels() -> None:
-    for preset in ("basic", "technical"):
+    for preset in F.PRESETS:
         graph = G.preset_graph(preset)
         validation = G.validate_graph(graph)
         assert validation.ok, validation.to_dict()
         assert validation.label_isolated
         assert validation.feature_ids
+
+
+def test_every_preset_is_registered_and_uses_known_features() -> None:
+    """Composed presets must reference only registered feature ids."""
+    registered = set(F.FEATURE_SPECS)
+    for preset in F.PRESETS:
+        ids = F.preset_features(preset)
+        assert ids, preset
+        assert set(ids) <= registered, (preset, set(ids) - registered)
+    assert {"basic", "technical", "portfolio", "momentum"} <= set(F.PRESETS)
+    assert F.catalog_entries("momentum")
 
 
 def test_graph_detects_label_leak_as_error() -> None:

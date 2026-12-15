@@ -53,12 +53,21 @@ class FeatureDto(ApiModel):
     params: dict[str, Any]
 
 
+class FeatureGraphPresetDto(ApiModel):
+    preset_id: str
+    label: str
+    description: str = ""
+    feature_ids: list[str] = []
+    graph: dict[str, Any] = {}
+
+
 class FeatureCatalogDto(ApiModel):
     impl_version: str
     presets: list[str]
     total: int
     items: list[FeatureDto]
     note: str
+    graph_presets: list[FeatureGraphPresetDto] = []
 
 
 class AlgorithmSchemaDto(ApiModel):
@@ -175,7 +184,7 @@ def feature_catalog(
                 FieldError(field="preset", message=f"допустимо: {list(F.PRESETS)}", code="unknown")
             ],
         )
-    entries = F.catalog_entries()
+    entries = F.catalog_entries(preset)
     items = [
         FeatureDto(
             feature_id=str(entry["feature_id"]),
@@ -189,18 +198,54 @@ def feature_catalog(
             params=dict(entry.get("params") or {}),
         )
         for entry in entries
-        if preset is None or str(entry.get("preset")) == preset
     ]
     return FeatureCatalogDto(
         impl_version=F.FEATURES_IMPL_VERSION,
         presets=list(F.PRESETS),
         total=len(items),
         items=items,
+        graph_presets=_graph_presets(),
         note=(
             "warmup — сколько баров нужно до первого валидного значения; "
             "причинность обеспечивается только обратными окнами"
         ),
     )
+
+
+FEATURE_PRESET_LABELS: dict[str, tuple[str, str]] = {
+    "basic": ("Базовый", "Доходность, волатильность, относительный объём и маски"),
+    "technical": ("Технический", "EMA, RSI, ATR, MACD и Bollinger z-score"),
+    "portfolio": ("Портфельный", "Кросс-секционные ранги, широта рынка и состояние портфеля"),
+    "momentum": ("Моментум", "Импульс цены, тренд и относительный объём"),
+    "mean_reversion": ("Возврат к среднему", "RSI, Bollinger, волатильность и ATR"),
+    "volatility": ("Волатильность", "Дисперсия, ATR, диапазон и объём"),
+    "volume": ("Объём", "Относительный объём и флаги торгуемости"),
+}
+
+
+def _graph_presets() -> list[FeatureGraphPresetDto]:
+    """Ready-made graphs for every preset.
+
+    The graph is the backend's canonical topology (source → resample →
+    indicators → normalize → assemble → model input, plus an isolated label
+    branch); the UI applies it as-is instead of assembling nodes by hand.
+    """
+    from ..research import graph as G
+
+    presets: list[FeatureGraphPresetDto] = []
+    for preset in F.PRESETS:
+        label, description = FEATURE_PRESET_LABELS.get(preset, (preset, ""))
+        graph = G.preset_graph(preset)
+        presets.append(
+            FeatureGraphPresetDto(
+                preset_id=preset,
+                label=label,
+                description=description,
+                feature_ids=list(F.preset_features(preset)),
+                graph=graph.to_dict(),
+            )
+        )
+    return presets
 
 
 @router.get(

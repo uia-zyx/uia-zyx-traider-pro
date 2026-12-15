@@ -30,8 +30,24 @@ from ..errors import ValidationError
 #: Bump when any formula below changes: it is part of the cache key.
 FEATURES_IMPL_VERSION = "3"
 
-Preset = Literal["basic", "technical", "portfolio"]
-PRESETS: tuple[str, ...] = ("basic", "technical", "portfolio")
+Preset = Literal[
+    "basic",
+    "technical",
+    "portfolio",
+    "momentum",
+    "mean_reversion",
+    "volatility",
+    "volume",
+]
+PRESETS: tuple[str, ...] = (
+    "basic",
+    "technical",
+    "portfolio",
+    "momentum",
+    "mean_reversion",
+    "volatility",
+    "volume",
+)
 
 #: Columns every feature frame carries; they are *context*, not model inputs.
 KEY_COLUMNS: tuple[str, ...] = ("ts", "instrument_id", "available_at")
@@ -250,10 +266,47 @@ _SPEC_LIST: tuple[FeatureSpec, ...] = (
 #: Registry of every feature the product can compute.
 FEATURE_SPECS: dict[str, FeatureSpec] = {spec.feature_id: spec for spec in _SPEC_LIST}
 
+#: Additional presets that reuse registered features from other families. They
+#: are composition presets: every id here must exist in ``FEATURE_SPECS``.
+_COMPOSED_PRESETS: dict[str, tuple[str, ...]] = {
+    "momentum": (
+        "ret_1",
+        "ema_ratio_12_26",
+        "macd_pct",
+        "rel_volume_20",
+        "xs_rank_ret_1",
+        "xs_breadth",
+    ),
+    "mean_reversion": (
+        "rsi_14",
+        "bb_z_20",
+        "vol_20",
+        "atr_14_pct",
+        "rel_volume_20",
+        "xs_rank_vol_20",
+    ),
+    "volatility": (
+        "vol_20",
+        "atr_14_pct",
+        "bb_z_20",
+        "rel_volume_20",
+        "mask_tradeable",
+    ),
+    "volume": (
+        "rel_volume_20",
+        "mask_has_volume",
+        "vol_20",
+        "mask_tradeable",
+    ),
+}
+
 #: Preset -> ordered feature ids.
 FEATURE_PRESETS: dict[str, tuple[str, ...]] = {
-    preset: tuple(spec.feature_id for spec in _SPEC_LIST if spec.preset == preset)
-    for preset in PRESETS
+    **{
+        preset: tuple(spec.feature_id for spec in _SPEC_LIST if spec.preset == preset)
+        for preset in ("basic", "technical", "portfolio")
+    },
+    **_COMPOSED_PRESETS,
 }
 
 STATE_FEATURES: tuple[str, ...] = tuple(
@@ -824,10 +877,25 @@ def availability_check(frame: pl.DataFrame, *, decision_at: Any) -> bool:
 
 def catalog_entries(preset: str | None = None) -> list[dict[str, Any]]:
     """Catalog payload for ``GET /api/v1/catalog/features``."""
+    allowed: set[str] | None = None
+    if preset is not None:
+        if preset not in FEATURE_PRESETS:
+            raise ValidationError(
+                f"неизвестный пресет признаков: {preset!r}",
+                code="unknown_feature_preset",
+                field_errors=[
+                    {
+                        "field": "preset",
+                        "message": f"допустимо: {list(PRESETS)}",
+                        "code": "unknown_preset",
+                    }
+                ],
+            )
+        allowed = set(preset_features(preset))
     return [
         spec.to_dict()
         for spec in FEATURE_SPECS.values()
-        if preset is None or spec.preset == preset
+        if allowed is None or spec.feature_id in allowed
     ]
 
 

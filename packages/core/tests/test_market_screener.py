@@ -451,6 +451,36 @@ def test_tradability_excludes_short_history_and_bad_status() -> None:
 # ---------------------------------------------------------------------------
 
 
+def test_screener_default_moment_is_the_newest_stored_bar(databases: Any) -> None:
+    """A historical run defaults to the last stored bar, not to the wall clock.
+
+    Using ``now()`` made an idle dataset older than ``max_staleness_minutes``
+    look stale and produced an empty run even though the history was valid.
+    """
+    latest = datetime(2026, 12, 15, 17, 50, tzinfo=UTC)
+    databases.market.execute(
+        "INSERT INTO bar_coverage(instrument_id, interval_min, day, bar_count,"
+        " first_ts, last_ts, revision, source, available_at, status, checksum, updated_at)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            "inst_test",
+            1,
+            "2026-12-15",
+            10,
+            "2026-12-15T17:40:00Z",
+            "2026-12-15T17:49:00Z",
+            1,
+            "moex-iss",
+            latest.isoformat().replace("+00:00", "Z"),
+            "partial",
+            "x",
+            latest.isoformat().replace("+00:00", "Z"),
+        ),
+    )
+    request = ScreenerRequest.parse({"interval_min": 60, "horizon_min": 60})
+    assert request.as_of_iso == "2026-12-15T17:50:00Z"
+
+
 def test_auto_refresh_is_inert_on_empty_database(databases: Any) -> None:
     """With no catalog and no bars the scheduler asks for discovery, not sync."""
     now = SESSION_START + timedelta(hours=2)
