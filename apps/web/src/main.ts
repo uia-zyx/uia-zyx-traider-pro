@@ -28,21 +28,24 @@ import './styles/main.css'
 /* PrimeVue theme                                                            */
 /* ------------------------------------------------------------------------- */
 
-/** Aura re-tinted to the design tokens (primary = #2563EB light / #60A5FA dark). */
+/**
+ * Aura re-tinted to the Obsidian Pro tokens: primary = #375B9E (light) /
+ * #B5C8ED (dark). The token bridge in `styles/main.css` refines the rest.
+ */
 const TraiderPreset = definePreset(Aura, {
   semantic: {
     primary: {
-      50: '{blue.50}',
-      100: '{blue.100}',
-      200: '{blue.200}',
-      300: '{blue.300}',
-      400: '{blue.400}',
-      500: '#2563EB',
-      600: '#1D4ED8',
-      700: '#1E40AF',
-      800: '#1E3A8A',
-      900: '#172554',
-      950: '#0F1729',
+      50: '#eef2f9',
+      100: '#dce5f3',
+      200: '#b9cbe8',
+      300: '#96b1dc',
+      400: '#7397d0',
+      500: '#375B9E',
+      600: '#2F4F8C',
+      700: '#264379',
+      800: '#1E3561',
+      900: '#162849',
+      950: '#0E1A30',
     },
     focusRing: {
       width: '2px',
@@ -52,8 +55,8 @@ const TraiderPreset = definePreset(Aura, {
     },
     borderRadius: {
       none: '0',
-      xs: '4px',
-      sm: '6px',
+      xs: '6px',
+      sm: '8px',
       md: '10px',
       lg: '14px',
       xl: '20px',

@@ -20,7 +20,7 @@
  *   does NOT close open positions — it stops new risk, which is what the
  *   backend actually does.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useConfirm } from 'primevue/useconfirm'
 import Button from 'primevue/button'
 import SelectButton from 'primevue/selectbutton'
@@ -79,6 +79,28 @@ const portfolio = usePortfolio(accountId)
 const orders = useAccountOrders(accountId, { refetchInterval: 10_000 })
 const instruments = useInstruments(manifestId)
 const bars = useBars(manifestId, instrumentId, computed(() => context.intervalMin))
+
+/**
+ * Default to a real instrument once the dataset list arrives, and drop an id
+ * that no longer belongs to the selected dataset. The chart and the watchlist
+ * are otherwise dead-ends on a fresh profile.
+ */
+watch(
+  () => [instruments.data.value, manifestId.value] as const,
+  ([list, dataset]) => {
+    if (!list) return
+    const ids = list.map((item) => item.instrument_id)
+    if (instrumentId.value && ids.includes(instrumentId.value)) return
+    const first = list[0]
+    if (first) {
+      context.selectInstrument(first.instrument_id, first.symbol || first.secid || first.instrument_id)
+    } else if (instrumentId.value && dataset) {
+      // dataset changed and has no instruments: clear the stale selection
+      context.selectInstrument(null, null)
+    }
+  },
+  { immediate: true },
+)
 
 /* ------------------------------------------------------------- chart state */
 
@@ -319,6 +341,16 @@ function onReconcile(): void {
 
 <template>
   <div class="terminal">
+    <div class="terminal__head">
+      <div class="page-head">
+        <div class="page-head__title">
+          <p class="page-head__eyebrow">Торговля</p>
+          <h1>Терминал</h1>
+          <p class="page-head__lead">График, наблюдение и виртуальные заявки.</p>
+        </div>
+      </div>
+    </div>
+
     <!-- --------------------------------------------------------- toolbar -->
     <div class="terminal__toolbar" role="toolbar" aria-label="Панель терминала">
       <div class="terminal__toolbar-left">
@@ -779,6 +811,45 @@ function onReconcile(): void {
   overflow: hidden;
 }
 
+.terminal__head {
+  flex-shrink: 0;
+  padding: 0 6px;
+}
+
+.terminal__head .page-head__title {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.terminal__head .page-head__eyebrow {
+  order: 1;
+}
+
+.terminal__head h1 {
+  order: 2;
+}
+
+.terminal__head .page-head__lead {
+  order: 3;
+}
+
+.terminal__head .page-head__eyebrow,
+.terminal__head .page-head__lead {
+  font-size: var(--font-12);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 60ch;
+}
+
+.terminal__head h1 {
+  font-size: 20px;
+  letter-spacing: -0.4px;
+}
+
 .terminal__toolbar {
   display: flex;
   align-items: flex-end;
@@ -1011,7 +1082,7 @@ function onReconcile(): void {
 
 .terminal__bottom {
   flex-shrink: 0;
-  max-height: 34%;
+  max-height: 26%;
   min-height: 120px;
   overflow: hidden;
   display: flex;

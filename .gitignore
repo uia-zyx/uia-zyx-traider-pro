@@ -25,3 +25,6 @@ trace.db
 # Local env
 .env
 .env.local
+
+# Local UI review artifacts (Playwright MCP screenshots/snapshots)
+.ui-review/

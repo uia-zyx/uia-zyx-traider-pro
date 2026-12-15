@@ -1,0 +1,1543 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Traider Pro — Obsidian Pro</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #edf1f7;
+        --panel: #ffffffd9;
+        --solid: #fff;
+        --text: #172033;
+        --muted: #64748b;
+        --line: #dce3ed;
+        --accent: #2459dc;
+        --soft: #eaf0ff;
+        --shadow: 0 12px 40px #253b6210;
+        --good: #087c58;
+      }
+      html[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #0b0f17;
+        --panel: #171e2be8;
+        --solid: #171e2b;
+        --text: #f1f5f9;
+        --muted: #a3b1c5;
+        --line: #303b4c;
+        --accent: #83b4ff;
+        --soft: #243653;
+        --shadow: 0 12px 40px #0003;
+        --good: #6ee7b7;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(ellipse at 75% 0%, var(--soft), transparent 48%),
+          var(--bg);
+        min-height: 100vh;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      button {
+        border: 1px solid var(--line);
+        background: var(--solid);
+        border-radius: 11px;
+        padding: 10px 14px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+      button:hover:not(:disabled) {
+        border-color: var(--accent);
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+      .primary {
+        background: #2459dc;
+        color: white;
+        border-color: #2459dc;
+        font-weight: 650;
+      }
+      .ghost {
+        background: transparent;
+        border-color: transparent;
+      }
+      .icon {
+        width: 19px;
+        height: 19px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex: none;
+      }
+      .shell {
+        display: grid;
+        grid-template-columns: 224px minmax(0, 1fr);
+        min-height: 100vh;
+        gap: 16px;
+        padding: 16px;
+      }
+      .glass {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        box-shadow: var(--shadow);
+        border-radius: 20px;
+        backdrop-filter: blur(18px);
+      }
+      aside {
+        position: sticky;
+        top: 16px;
+        height: calc(100vh - 32px);
+        display: flex;
+        flex-direction: column;
+        padding: 20px 12px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 10px 24px;
+        font-size: 19px;
+        font-weight: 800;
+        letter-spacing: -0.7px;
+      }
+      .logo {
+        background: #2459dc;
+        color: white;
+        border-radius: 12px;
+        width: 36px;
+        height: 36px;
+        display: grid;
+        place-items: center;
+      }
+      .brand small {
+        font-size: 10px;
+        color: var(--muted);
+        letter-spacing: 1.5px;
+        display: block;
+        font-weight: 600;
+      }
+      .group {
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 1.4px;
+        color: var(--muted);
+        padding: 17px 12px 7px;
+      }
+      .nav {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .nav button {
+        justify-content: flex-start;
+        background: transparent;
+        border: 0;
+        text-align: left;
+        padding: 11px 12px;
+        color: var(--muted);
+      }
+      .nav button.active {
+        background: var(--soft);
+        color: var(--accent);
+        font-weight: 700;
+      }
+      .bottom {
+        margin-top: auto;
+      }
+      .main {
+        min-width: 0;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 16px;
+        position: sticky;
+        top: 16px;
+        z-index: 5;
+      }
+      .crumb {
+        font-weight: 650;
+      }
+      .spacer {
+        flex: 1;
+      }
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #c58b32;
+      }
+      .content {
+        max-width: 1600px;
+        margin: auto;
+        padding: 28px 8px;
+      }
+      .eyebrow {
+        font-size: 11px;
+        letter-spacing: 1.6px;
+        text-transform: uppercase;
+        color: var(--accent);
+        font-weight: 700;
+      }
+      h1 {
+        font-size: clamp(28px, 3vw, 42px);
+        letter-spacing: -1.6px;
+        line-height: 1.12;
+        margin: 9px 0;
+      }
+      h2 {
+        font-size: 18px;
+        letter-spacing: -0.4px;
+        margin: 0;
+      }
+      p {
+        color: var(--muted);
+        margin: 7px 0 15px;
+      }
+      .heading {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 24px;
+      }
+      .hero {
+        padding: 28px;
+        display: grid;
+        grid-template-columns: 1.4fr 1fr;
+        gap: 24px;
+        background: linear-gradient(120deg, var(--solid), var(--soft));
+        overflow: hidden;
+      }
+      .hero h2 {
+        font-size: 26px;
+        letter-spacing: -0.8px;
+      }
+      .steps {
+        display: grid;
+        gap: 8px;
+      }
+      .step {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel);
+      }
+      .num {
+        font-size: 12px;
+        color: var(--accent);
+        font-weight: 800;
+      }
+      .step small {
+        display: block;
+        color: var(--muted);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+        margin: 16px 0;
+      }
+      .card {
+        background: var(--solid);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 20px;
+        min-width: 0;
+      }
+      .card .icon {
+        color: var(--accent);
+      }
+      .metric {
+        font-size: 28px;
+        font-weight: 700;
+        margin: 10px 0 2px;
+        letter-spacing: -1px;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: 1.5fr 1fr;
+        gap: 16px;
+      }
+      .sectionhead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+      .empty {
+        min-height: 200px;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        border: 1px dashed var(--line);
+        border-radius: 13px;
+        padding: 20px;
+      }
+      .empty .icon {
+        width: 32px;
+        height: 32px;
+        margin: 0 auto 10px;
+        color: var(--muted);
+      }
+      .empty p {
+        max-width: 340px;
+        margin: 6px auto 14px;
+      }
+      .fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      label {
+        display: grid;
+        gap: 6px;
+        font-weight: 600;
+        font-size: 13px;
+      }
+      select,
+      input {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 11px;
+        background: var(--solid);
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 18px;
+      }
+      .tablewrap {
+        overflow: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        white-space: nowrap;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      th {
+        font-size: 11px;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .notice {
+        padding: 12px 15px;
+        border-radius: 12px;
+        background: var(--soft);
+        color: var(--text);
+        font-size: 13px;
+        margin: 12px 0;
+      }
+      .chart {
+        min-height: 300px;
+        background:
+          repeating-linear-gradient(0deg, transparent 0 49px, var(--line) 50px),
+          repeating-linear-gradient(90deg, transparent 0 79px, var(--line) 80px);
+        display: grid;
+        place-items: center;
+        border-radius: 12px;
+      }
+      .chart span {
+        background: var(--solid);
+        padding: 12px;
+        border-radius: 10px;
+        color: var(--muted);
+      }
+      .pipeline {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .pipeline span {
+        border: 1px solid var(--line);
+        padding: 14px;
+        border-radius: 12px;
+        background: var(--solid);
+      }
+      dialog {
+        background: var(--solid);
+        color: var(--text);
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 24px;
+        width: min(480px, 92vw);
+        box-shadow: var(--shadow);
+      }
+      dialog::backdrop {
+        background: #0005;
+        backdrop-filter: blur(4px);
+      }
+      .mobile {
+        display: none;
+      }
+      .hide {
+        display: none !important;
+      }
+      @media (max-width: 1050px) {
+        .shell {
+          grid-template-columns: 72px minmax(0, 1fr);
+        }
+        aside {
+          padding: 14px 8px;
+        }
+        .brand {
+          padding: 4px 8px 18px;
+        }
+        .brand div:not(.logo),
+        .nav span,
+        .group {
+          display: none;
+        }
+        .nav button {
+          justify-content: center;
+        }
+        .hero {
+          grid-template-columns: 1fr;
+        }
+        .two {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (max-width: 650px) {
+        .shell {
+          display: block;
+          padding: 8px;
+        }
+        .shell aside {
+          display: none;
+        }
+        .top {
+          top: 8px;
+          padding: 8px;
+        }
+        .top .status,
+        .top .crumb {
+          display: none;
+        }
+        .content {
+          padding: 20px 4px 90px;
+        }
+        .heading {
+          align-items: start;
+          flex-direction: column;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .fields {
+          grid-template-columns: 1fr;
+        }
+        .hero {
+          padding: 20px;
+        }
+        .mobile {
+          display: flex;
+          position: fixed;
+          bottom: 8px;
+          left: 8px;
+          right: 8px;
+          z-index: 9;
+          justify-content: space-around;
+          padding: 5px;
+        }
+        .mobile button {
+          flex-direction: column;
+          font-size: 10px;
+          padding: 8px 4px;
+          gap: 3px;
+          border: 0;
+          background: transparent;
+        }
+        .mobile button.active {
+          color: var(--accent);
+        }
+        button {
+          min-height: 44px;
+        }
+        .top button {
+          padding: 8px;
+        }
+        .card {
+          padding: 16px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          scroll-behavior: auto !important;
+        }
+      }
+      @supports not (backdrop-filter: blur(1px)) {
+        .glass {
+          background: var(--solid);
+        }
+      }
+
+      /* Crystal glass: optical layers, edge highlights and a restrained ambient canvas. */
+      :root {
+        --bg: #e6edf5;
+        --text: #17273c;
+        --muted: #52647a;
+        --accent: #2456b8;
+        --solid: #f7faff;
+        --panel: rgba(255, 255, 255, 0.36);
+        --line: rgba(78, 105, 143, 0.17);
+        --soft: rgba(110, 157, 230, 0.13);
+        --rim: rgba(255, 255, 255, 0.92);
+        --shade: rgba(42, 65, 101, 0.12);
+        --control: rgba(255, 255, 255, 0.48);
+        --shadow: 0 12px 36px -16px #42618b45, inset 0 1px 0 var(--rim);
+        --aura1: #a7c7ed;
+        --aura2: #c3dfdc;
+        --aura3: #c8c6ed;
+      }
+      html[data-theme="dark"] {
+        --bg: #080c13;
+        --text: #edf3fc;
+        --muted: #a9bbd0;
+        --accent: #a9cbff;
+        --solid: #151e2b;
+        --panel: rgba(24, 36, 53, 0.43);
+        --line: rgba(174, 204, 245, 0.16);
+        --soft: rgba(111, 160, 230, 0.15);
+        --rim: rgba(218, 235, 255, 0.24);
+        --shade: rgba(0, 0, 0, 0.32);
+        --control: rgba(54, 72, 98, 0.32);
+        --shadow: 0 16px 38px -18px #000b, inset 0 1px 0 var(--rim);
+        --aura1: #142a46;
+        --aura2: #10292e;
+        --aura3: #211d36;
+      }
+      body {
+        font-family:
+          Inter,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        background:
+          radial-gradient(ellipse at 12% 8%, var(--aura1), transparent 46%),
+          radial-gradient(ellipse at 88% 30%, var(--aura2), transparent 45%),
+          radial-gradient(ellipse at 48% 100%, var(--aura3), transparent 55%),
+          var(--bg);
+        background-attachment: fixed;
+        letter-spacing: -0.12px;
+      }
+      body:before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(
+          125deg,
+          transparent 15%,
+          #ffffff12 35%,
+          transparent 55%
+        );
+        z-index: -1;
+      }
+      .shell {
+        gap: 20px;
+        padding: 20px;
+        grid-template-columns: 224px minmax(0, 1fr);
+      }
+      .glass,
+      .card,
+      .hero,
+      dialog {
+        background:
+          linear-gradient(145deg, var(--control), transparent 70%), var(--panel);
+        border: 1px solid var(--rim);
+        box-shadow:
+          var(--shadow),
+          inset 0 -1px 0 var(--line);
+        -webkit-backdrop-filter: blur(28px) saturate(155%);
+        backdrop-filter: blur(28px) saturate(155%);
+        border-radius: 24px;
+      }
+      aside {
+        top: 20px;
+        height: calc(100dvh - 40px);
+        padding: 20px 12px;
+        overflow: auto;
+      }
+      .top {
+        top: 20px;
+        padding: 10px 14px;
+        border-radius: 22px;
+      }
+      .content {
+        padding: 32px 10px;
+      }
+      .brand {
+        letter-spacing: -1px;
+      }
+      .logo {
+        background: linear-gradient(145deg, #79adff, #2456b8);
+        box-shadow:
+          inset 0 1px 1px #ffffff90,
+          0 5px 12px #2456b844;
+        border: 1px solid #ffffff55;
+        border-radius: 13px;
+      }
+      .nav button {
+        border: 1px solid transparent;
+        border-radius: 13px;
+        padding: 10px 12px;
+      }
+      .nav button.active {
+        background: linear-gradient(145deg, var(--control), var(--soft));
+        border-color: var(--rim);
+        box-shadow:
+          0 4px 12px -8px var(--shade),
+          inset 0 1px 0 var(--rim);
+      }
+      .nav button:hover:not(.active) {
+        background: var(--control);
+      }
+      button,
+      select,
+      input {
+        background: var(--control);
+        border: 1px solid var(--line);
+        box-shadow: inset 0 1px 0 var(--rim);
+        border-radius: 12px;
+      }
+      button {
+        transition:
+          background 0.16s,
+          border-color 0.16s,
+          transform 0.16s;
+      }
+      button:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+      .primary {
+        background: linear-gradient(155deg, #4c85e6, #2456b8);
+        border: 1px solid #ffffff55;
+        box-shadow:
+          inset 0 1px 0 #ffffff66,
+          0 5px 14px #2456b82c;
+        color: #fff;
+      }
+      .ghost {
+        box-shadow: none;
+        background: transparent;
+      }
+      .hero {
+        padding: 30px;
+        position: relative;
+        background:
+          radial-gradient(ellipse at 95% 0%, var(--soft), transparent 65%),
+          linear-gradient(145deg, var(--control), var(--panel));
+      }
+      .step,
+      .pipeline span {
+        background: var(--control);
+        border: 1px solid var(--rim);
+        box-shadow: inset 0 1px 0 var(--rim);
+        border-radius: 15px;
+      }
+      .card {
+        padding: 22px;
+        border-radius: 21px;
+      }
+      .empty {
+        background: var(--control);
+        border: 1px dashed var(--line);
+        border-radius: 16px;
+      }
+      .chart,
+      .tablewrap {
+        background: var(--solid);
+        border-radius: 13px;
+      }
+      .chart {
+        background-image:
+          repeating-linear-gradient(0deg, transparent 0 49px, var(--line) 50px),
+          repeating-linear-gradient(90deg, transparent 0 79px, var(--line) 80px);
+      }
+      .notice {
+        background: var(--soft);
+        border: 1px solid var(--line);
+      }
+      .metric,
+      table,
+      input {
+        font-variant-numeric: tabular-nums;
+      }
+      h1 {
+        font-weight: 650;
+        letter-spacing: -1.7px;
+      }
+      h2 {
+        font-weight: 650;
+      }
+      .eyebrow {
+        letter-spacing: 1.2px;
+      }
+      .group {
+        letter-spacing: 1px;
+      }
+      .grid,
+      .two {
+        gap: 16px;
+      }
+      dialog {
+        background: var(--solid);
+      }
+      dialog::backdrop {
+        background: #15243b55;
+        backdrop-filter: blur(12px);
+      }
+      @media (max-width: 1050px) {
+        .shell {
+          grid-template-columns: 72px minmax(0, 1fr);
+          gap: 12px;
+          padding: 12px;
+        }
+        aside {
+          top: 12px;
+          height: calc(100dvh - 24px);
+          padding: 14px 8px;
+        }
+        .top {
+          top: 12px;
+        }
+        .nav button {
+          padding: 10px 6px;
+        }
+      }
+      @media (max-width: 650px) {
+        .shell {
+          display: block;
+          padding: 8px;
+        }
+        .top {
+          top: 8px;
+        }
+        .content {
+          padding: 20px 4px 90px;
+        }
+        .card,
+        .hero {
+          padding: 18px;
+          border-radius: 19px;
+        }
+        .mobile {
+          border-radius: 22px;
+        }
+        .glass,
+        .card,
+        .hero {
+          backdrop-filter: blur(18px) saturate(135%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        button {
+          transition: none;
+        }
+      }
+      @media (prefers-reduced-transparency: reduce) {
+        .glass,
+        .card,
+        .hero {
+          background: var(--solid);
+          backdrop-filter: none;
+        }
+      }
+      @supports not (backdrop-filter: blur(1px)) {
+        .glass,
+        .card,
+        .hero {
+          background: var(--solid);
+        }
+      }
+
+      /* Obsidian Pro: smoked optical glass, neutral canvas, compact workspace. */
+      :root {
+        --bg: #eef0f3;
+        --solid: #fafbfc;
+        --panel: #ffffffa8;
+        --control: #ffffff80;
+        --line: #19233319;
+        --rim: #ffffffb0;
+        --text: #20242c;
+        --muted: #606875;
+        --accent: #375b9e;
+        --soft: #dae3f3;
+        --shadow: 0 12px 30px #1824380b;
+        --shade: #17203315;
+        --good: #087c58;
+      }
+      html[data-theme="dark"] {
+        --bg: #090a0d;
+        --solid: #14161b;
+        --panel: #17191f9c;
+        --control: #ffffff08;
+        --line: #ffffff12;
+        --rim: #ffffff20;
+        --text: #e9eaed;
+        --muted: #969ba6;
+        --accent: #b5c8ed;
+        --soft: #a5bde619;
+        --shadow: 0 12px 32px #0003;
+        --shade: #0005;
+        --good: #7ed9ad;
+      }
+      body {
+        font:
+          13px/1.55 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        letter-spacing: 0;
+        background:
+          radial-gradient(ellipse at 42% -20%, #8294b51b, transparent 58%),
+          radial-gradient(ellipse at 100% 70%, #71829a0b, transparent 55%),
+          var(--bg);
+        background-attachment: fixed;
+      }
+      body:before {
+        display: none;
+      }
+      .shell {
+        grid-template-columns: 208px minmax(0, 1fr);
+        padding: 12px;
+        gap: 12px;
+      }
+      .glass,
+      .card,
+      .hero,
+      dialog {
+        background:
+          linear-gradient(145deg, #ffffff06, transparent 55%), var(--panel);
+        border: 1px solid var(--line);
+        box-shadow:
+          inset 0 1px 0 var(--rim),
+          var(--shadow);
+        border-radius: 16px;
+        backdrop-filter: blur(24px) saturate(115%);
+      }
+      aside {
+        top: 12px;
+        height: calc(100dvh - 24px);
+        padding: 16px 10px;
+      }
+      .brand {
+        font-size: 20px;
+        letter-spacing: -0.7px;
+        padding: 4px 10px 24px;
+      }
+      .brand small {
+        font-size: 9px;
+        letter-spacing: 1.6px;
+      }
+      .logo {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: linear-gradient(145deg, #e1e6f0, #8595b0);
+        color: #18202c;
+        box-shadow:
+          inset 0 1px 1px #fff,
+          0 4px 12px #0003;
+        border: 0;
+      }
+      .group {
+        font-size: 9px;
+        letter-spacing: 1.2px;
+        padding: 18px 10px 6px;
+      }
+      .nav button {
+        border: 1px solid transparent;
+        box-shadow: none;
+        border-radius: 8px;
+        padding: 9px 10px;
+        font-weight: 450;
+      }
+      .nav button.active {
+        background: var(--soft);
+        border-color: var(--line);
+        box-shadow: inset 0 1px 0 var(--rim);
+        font-weight: 600;
+        color: var(--text);
+      }
+      .nav .icon {
+        width: 16px;
+        height: 16px;
+      }
+      .top {
+        top: 12px;
+        padding: 8px 12px;
+        border-radius: 13px;
+        min-height: 50px;
+      }
+      .content {
+        max-width: 1440px;
+        padding: 26px 12px;
+      }
+      .heading {
+        margin-bottom: 20px;
+        align-items: center;
+      }
+      .heading p {
+        margin: 5px 0 0;
+      }
+      .eyebrow {
+        font-size: 10px;
+        letter-spacing: 1.3px;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      h1 {
+        font-size: clamp(25px, 2.4vw, 34px);
+        letter-spacing: -1px;
+        font-weight: 550;
+        margin: 5px 0;
+      }
+      h2 {
+        font-size: 15px;
+        letter-spacing: -0.2px;
+        font-weight: 600;
+      }
+      button,
+      select,
+      input {
+        border-radius: 8px;
+        background: var(--control);
+        border: 1px solid var(--line);
+        box-shadow: inset 0 1px 0 var(--rim);
+        padding: 8px 12px;
+      }
+      .primary {
+        background: linear-gradient(180deg, #e4e9f2, #b6c3d8);
+        color: #141b28;
+        border: 1px solid #e8eef5;
+        font-weight: 650;
+        box-shadow:
+          inset 0 1px 0 #fff,
+          0 4px 14px #0002;
+      }
+      .card {
+        padding: 18px;
+        border-radius: 14px;
+      }
+      .grid,
+      .two {
+        gap: 12px;
+      }
+      .grid {
+        margin: 12px 0;
+      }
+      .empty {
+        min-height: 145px;
+        background: transparent;
+        border: 0;
+        padding: 14px;
+      }
+      .empty .icon {
+        width: 23px;
+        height: 23px;
+      }
+      .empty p {
+        margin: 4px auto 10px;
+      }
+      .sectionhead {
+        margin-bottom: 12px;
+      }
+      .metric {
+        font-size: 25px;
+        font-weight: 500;
+      }
+      .notice {
+        background: var(--control);
+        border: 1px solid var(--line);
+      }
+      .chart,
+      .tablewrap {
+        background: var(--solid);
+      }
+      .pipeline span,
+      .step {
+        border: 1px solid var(--line);
+        box-shadow: none;
+        background: var(--control);
+        border-radius: 9px;
+      }
+      .overview-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.8fr) minmax(250px, 1fr);
+        gap: 12px;
+      }
+      .overview-layout .card {
+        min-width: 0;
+      }
+      .market-grid {
+        height: 240px;
+        display: grid;
+        place-items: center;
+        position: relative;
+        overflow: hidden;
+        border-radius: 10px;
+        background:
+          linear-gradient(var(--line) 1px, transparent 1px),
+          linear-gradient(90deg, var(--line) 1px, transparent 1px);
+        background-size:
+          100% 48px,
+          72px 100%;
+        background-color: var(--solid);
+      }
+      .market-grid .empty {
+        background: var(--solid);
+        padding: 16px 24px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        min-height: 0;
+        box-shadow: var(--shadow);
+      }
+      .market-grid .empty p {
+        margin: 4px 0 10px;
+      }
+      .quick-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        text-align: left;
+        justify-content: flex-start;
+        background: transparent;
+        box-shadow: none;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        border-radius: 0;
+        padding: 15px 2px;
+      }
+      .quick-row:last-child {
+        border-bottom: 0;
+      }
+      .quick-row .icon {
+        color: var(--muted);
+      }
+      .quick-row strong {
+        display: block;
+        font-weight: 550;
+      }
+      .quick-row small {
+        display: block;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .quick-row .arrow {
+        margin-left: auto;
+        color: var(--muted);
+      }
+      .overview-stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        margin: 0 0 12px;
+        padding: 0;
+      }
+      .stat {
+        padding: 16px 20px;
+        min-width: 0;
+      }
+      .stat + .stat {
+        border-left: 1px solid var(--line);
+      }
+      .stat-label {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .stat-label .icon {
+        width: 15px;
+        height: 15px;
+      }
+      .stat .metric {
+        margin: 5px 0 0;
+      }
+      .subtle-tag {
+        font-size: 11px;
+        color: var(--muted);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 3px 7px;
+      }
+      .workspace-footer {
+        display: flex;
+        justify-content: space-between;
+        color: var(--muted);
+        font-size: 11px;
+        margin-top: 18px;
+      }
+      .overview-layout + .card {
+        margin-top: 12px;
+      }
+      .bottom {
+        border-top: 1px solid var(--line);
+      }
+      @media (max-width: 1050px) {
+        .shell {
+          grid-template-columns: 68px minmax(0, 1fr);
+        }
+        aside {
+          padding: 12px 6px;
+        }
+        .overview-layout {
+          grid-template-columns: 1fr;
+        }
+        .nav button {
+          padding: 10px 6px;
+        }
+      }
+      @media (max-width: 650px) {
+        .shell {
+          display: block;
+          padding: 8px;
+        }
+        .content {
+          padding: 20px 4px 90px;
+        }
+        .overview-stats {
+          grid-template-columns: 1fr;
+        }
+        .stat + .stat {
+          border-left: 0;
+          border-top: 1px solid var(--line);
+        }
+        .stat {
+          padding: 12px 16px;
+        }
+        .heading {
+          align-items: flex-start;
+        }
+        .market-grid {
+          height: 220px;
+        }
+        .top {
+          top: 8px;
+        }
+        .workspace-footer {
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+        .card {
+          padding: 14px;
+        }
+        .mobile {
+          border-radius: 14px;
+        }
+      }
+      @media (prefers-reduced-transparency: reduce) {
+        .glass,
+        .card,
+        dialog {
+          background: var(--solid);
+          backdrop-filter: none;
+        }
+      }
+      @supports not (backdrop-filter: blur(1px)) {
+        .glass,
+        .card,
+        dialog {
+          background: var(--solid);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="glass">
+        <div class="brand">
+          <div class="logo">↗</div>
+          <div>
+            traider<span style="color: var(--accent)">.</span
+            ><small>PRO WORKSPACE</small>
+          </div>
+        </div>
+        <div id="nav" class="nav"></div>
+        <div class="bottom muted" style="padding: 12px">
+          Локальное пространство<br />HTML · автономный макет
+        </div>
+      </aside>
+      <main class="main">
+        <header class="top glass">
+          <span class="crumb" id="crumb">Обзор</span
+          ><span class="status"><i class="dot"></i> MOEX · не подключено</span>
+          <div class="spacer"></div>
+          <button id="search" aria-label="Поиск">⌕ <span>Поиск</span></button
+          ><button id="theme" aria-label="Переключить тему">◐</button
+          ><button id="tasks">Задачи</button>
+        </header>
+        <div class="content" id="view"></div>
+      </main>
+    </div>
+    <nav class="mobile glass" id="mobile"></nav>
+    <dialog id="modal">
+      <div class="sectionhead">
+        <h2 id="modalTitle"></h2>
+        <button class="ghost" id="close" aria-label="Закрыть">✕</button>
+      </div>
+      <div id="modalBody"></div>
+    </dialog>
+    <script>
+      const paths = {
+        home: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+        chart: "M3 3v18h18 M6 15l4-5 4 3 6-7",
+        scan: "M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h4",
+        lab: "M9 3h6 M10 3v7l-6 10h16l-6-10V3 M8 15h8",
+        box: "M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10",
+        wallet: "M3 5h17v14H3z M15 10h7v5h-7z",
+        data: "M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6 M4 12c0 4 16 4 16 0",
+        settings: "M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6",
+      };
+      const icon = (n) =>
+        `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[n] || paths.box}"/></svg>`;
+      const pages = [
+        ["home", "Обзор"],
+        ["chart", "Терминал"],
+        ["scan", "Скринер"],
+        ["lab", "Лаборатория"],
+        ["box", "Модели"],
+        ["replay", "Симуляции"],
+        ["wallet", "Счета"],
+        ["data", "Данные"],
+        ["settings", "Настройки"],
+      ];
+      let current = "home";
+      const $ = (id) => document.getElementById(id);
+      const btn = (label, target, primary = false) =>
+        `<button class="${primary ? "primary" : ""}" data-go="${target}">${label}</button>`;
+      const disabled = (label) =>
+        `<button disabled title="Требуется подключение backend">${label}</button>`;
+      const empty = (title, desc, action = "") =>
+        `<div class="empty">${icon("data")}<strong>${title}</strong><p>${desc}</p>${action}</div>`;
+      const heading = (k, t, d, a = "") =>
+        `<div class="heading"><div><div class="eyebrow">${k}</div><h1>${t}</h1><p>${d}</p></div>${a}</div>`;
+      const select = (label, opts, id = "") =>
+        `<label>${label}<select ${id ? 'id="' + id + '"' : ""}>${opts.map((x) => `<option>${x}</option>`).join("")}</select></label>`;
+      const card = (t, body) =>
+        `<section class="card"><div class="sectionhead"><h2>${t}</h2></div>${body}</section>`;
+      const table = (cols) =>
+        `<div class="tablewrap"><table><thead><tr>${cols.map((x) => `<th>${x}</th>`).join("")}</tr></thead><tbody><tr><td colspan="${cols.length}" class="muted">Нет данных — подключение к API отсутствует</td></tr></tbody></table></div>`;
+      const screens = {
+        home: () =>
+          heading(
+            "Рабочее пространство",
+            "Обзор",
+            "Рынок, исследования и капитал.",
+            btn("+ Новый эксперимент", "lab", true),
+          ) +
+          `<section class="card overview-stats">${[
+            ["data", "Инструменты MOEX", "Каталог не загружен"],
+            ["box", "Готовые модели", "Реестр не подключён"],
+            ["wallet", "Виртуальный капитал", "Счёт не выбран"],
+          ]
+            .map(
+              (x) =>
+                `<div class="stat"><div class="stat-label">${icon(x[0])}${x[1]}</div><div class="metric">—</div><div class="muted">${x[2]}</div></div>`,
+            )
+            .join(
+              "",
+            )}</section><div class="overview-layout"><section class="card"><div class="sectionhead"><h2>Рынок</h2><span class="subtle-tag">MOEX · нет данных</span></div><div class="market-grid">${empty("История не загружена", "Подключите источник рыночных данных.", btn("Открыть данные", "data"))}</div></section><section class="card"><div class="sectionhead"><h2>Быстрые действия</h2></div>${[
+            ["data", "Подготовить рынок", "Каталог и история MOEX", "data"],
+            ["scan", "Отобрать акции", "Автоматический скринер", "scan"],
+            ["lab", "Обучить модель", "Новый эксперимент", "lab"],
+            ["chart", "Открыть терминал", "Виртуальная торговля", "chart"],
+          ]
+            .map(
+              (x) =>
+                `<button class="quick-row" data-go="${x[3]}">${icon(x[0])}<span><strong>${x[1]}</strong><small>${x[2]}</small></span><span class="arrow">›</span></button>`,
+            )
+            .join(
+              "",
+            )}</section></div>${card("Активные эксперименты", table(["Эксперимент", "Алгоритм", "Горизонт", "Прогресс", "Статус"]) + `<div class="actions">${btn("Открыть лабораторию", "lab")}</div>`)}<footer class="workspace-footer"><span>Локальное рабочее пространство</span><span>Автономный макет · API не подключён</span></footer>`,
+        scan: () =>
+          heading(
+            "Исследования",
+            "Скринер MOEX",
+            "Автоматический отбор по исторической результативности после издержек.",
+            disabled("Сканировать сейчас"),
+          ) +
+          card(
+            "Параметры отбора",
+            `<div class="fields">${select("Профиль", ["Сбалансированный", "Высокая волатильность", "Ликвидные"])}${select("Горизонт", ["30 минут", "5 минут", "15 минут", "60 минут", "120 минут", "360 минут"])}${select("Кандидаты", ["15", "5", "10", "20", "30"])}${select("История", ["12 месяцев", "3 месяца", "6 месяцев", "24 месяца"])}</div><div class="notice">Рейтинг рассчитывается только по доступной на момент отбора истории. Доходность не гарантируется.</div>`,
+          ) +
+          `<div style="height:16px"></div>` +
+          card(
+            "Результаты",
+            table([
+              "Акция",
+              "Рейтинг",
+              "Net expectancy",
+              "Просадка",
+              "Сделки",
+              "Ликвидность",
+            ]) +
+              `<div class="actions">${disabled("Сохранить набор")}${btn("В лабораторию", "lab", true)}</div>`,
+          ),
+        lab: () =>
+          heading(
+            "Исследования",
+            "Лаборатория",
+            "Настройте эксперимент без ручного ввода технических идентификаторов.",
+          ) +
+          `<div class="two">${card("Новый эксперимент", `<div class="fields">${select("Цель", ["Управление портфелем", "Прогноз", "Сравнение моделей"])}${select("Алгоритм", ["PPO — целевой пресет", "Ridge — baseline", "CatBoost — целевой пресет", "LightGBM — целевой пресет"], "algo")}${select("Акции", ["Автоматически из скринера"])}${select("История", ["12 месяцев", "3 месяца", "6 месяцев", "24 месяца"])}<label>Горизонт, минут<input id="horizon" type="number" min="5" max="360" value="30"></label><label>Максимум позиций<input id="positions" type="number" min="1" value="10"></label>${select("Признаки", ["Автоматически", "Технические", "Портфельные"])}${select("Бюджет", ["Сбалансированный", "Быстрый", "Глубокий"])}</div><details style="margin-top:20px"><summary>Расширенные настройки признаков</summary><p>Целевой конвейер</p><div class="pipeline"><span>История</span> → <span>Индикаторы</span> → <span>Нормализация</span> → <span>Тензоры</span></div></details><div class="actions"><button class="primary" id="preview">Проверить конфигурацию</button>${disabled("Обучить модель")}</div>`)}${card("Что произойдёт", `<div class="steps">${["Подбор акций на историческом cutoff", "Загрузка недостающих данных", "Кэширование причинных признаков", "Обучение и walk-forward проверка", "Регистрация проверенной модели"].map((x, i) => `<div class="step"><span class="num">0${i + 1}</span>${x}</div>`).join("")}</div><p>Нормализация только на train. Финальный holdout изолирован.</p>`)}</div>`,
+        chart: () =>
+          heading(
+            "Торговля",
+            "Терминал",
+            "Виртуальная торговля · без брокерского счёта",
+          ) +
+          `<div class="two">${card("График", `<div class="fields">${select("Инструмент", ["Каталог не подключён"])}${select("Таймфрейм", ["5 минут", "15 минут", "30 минут", "1 час"])}</div><div class="chart" style="margin-top:14px"><span>Нет рыночных данных</span></div>`)}${card("Новая заявка", `<div class="fields">${select("Тип", ["Лимитная", "Рыночная"])}<label>Количество лотов<input type="number" min="1" placeholder="Количество"></label><label>Цена<input type="number" min="0" placeholder="Цена"></label></div><div class="notice">Для заявки необходимы счёт, инструмент и актуальная котировка.</div><div class="actions">${disabled("Купить")}${disabled("Продать")}</div>`)}</div><div style="height:16px"></div>${card("Позиции и заявки", table(["Инструмент", "Количество", "Средняя цена", "PnL", "Статус"]))}`,
+        data: () =>
+          heading(
+            "Инфраструктура",
+            "Данные MOEX",
+            "Каталог, история, качество и кэш обучения.",
+            disabled("Обновить рынок"),
+          ) +
+          `<div class="grid">${["Покрытие истории", "Кэш признаков", "Последняя синхронизация"].map((x) => card(x, '<div class="metric">—</div><div class="muted">Нет подключения</div>')).join("")}</div>${card("Хранилище", empty("Данные недоступны", "В готовом продукте история загружается автоматически, а повторное обучение использует кэш."))}`,
+        box: () =>
+          heading(
+            "Исследования",
+            "Модели",
+            "Версии, независимые метрики и допуск к виртуальной торговле.",
+            btn("Обучить модель", "lab", true),
+          ) +
+          card(
+            "Реестр моделей",
+            table([
+              "Модель",
+              "Версия",
+              "Горизонт",
+              "Validation",
+              "Holdout",
+              "Статус",
+            ]),
+          ),
+        replay: () =>
+          heading(
+            "Исследования",
+            "Симуляции",
+            "Исторический replay и сравнение моделей.",
+          ) +
+          card(
+            "Исторический прогон",
+            empty(
+              "Нет доступных прогонов",
+              "Выберите обученную модель после подключения реестра.",
+              btn("К моделям", "box"),
+            ),
+          ),
+        wallet: () =>
+          heading(
+            "Торговля",
+            "Счета",
+            "Виртуальные счета и БКС — раздельный учёт.",
+          ) +
+          `<div class="two">${card("Виртуальные счета", empty("Нет подключения", "Брокерский счёт не требуется.", disabled("Создать счёт")))}${card("БКС", empty("Не подключено", "Единственный брокер реальной торговли. Реальные заявки заблокированы.", disabled("Подключить БКС")))}</div>`,
+        settings: () =>
+          heading(
+            "Приложение",
+            "Настройки",
+            "Персонализация рабочего пространства.",
+          ) +
+          card(
+            "Внешний вид",
+            `<div class="fields">${select("Тема", ["Системная", "Светлая", "Тёмная"], "themeSelect")}</div><p>Настройка сохраняется локально в браузере.</p>`,
+          ),
+      };
+      function render(id) {
+        current = screens[id] ? id : "home";
+        $("crumb").textContent = pages.find((x) => x[0] === current)[1];
+        $("view").innerHTML = screens[current]();
+        document
+          .querySelectorAll("[data-nav]")
+          .forEach((b) =>
+            b.classList.toggle("active", b.dataset.nav === current),
+          );
+        if ($("themeSelect")) {
+          $("themeSelect").value = {
+            system: "Системная",
+            light: "Светлая",
+            dark: "Тёмная",
+          }[pref];
+          $("themeSelect").onchange = (e) =>
+            applyTheme(
+              { Системная: "system", Светлая: "light", Тёмная: "dark" }[
+                e.target.value
+              ],
+            );
+        }
+        if ($("preview"))
+          $("preview").onclick = () => {
+            let h = $("horizon"),
+              n = $("positions");
+            if (!h.reportValidity() || !n.reportValidity()) return;
+            show(
+              "Конфигурация",
+              `<p>Горизонт: ${Number(h.value)} мин. Максимум позиций: ${Number(n.value)}.</p><div class="notice">Локальная проверка формы. Серверная совместимость и данные не проверены.</div>`,
+            );
+          };
+        window.scrollTo(0, 0);
+      }
+      function go(id) {
+        location.hash = id;
+        render(id);
+      }
+      function show(t, b) {
+        $("modalTitle").textContent = t;
+        $("modalBody").innerHTML = b;
+        if (!$("modal").open) $("modal").showModal();
+      }
+      $("nav").innerHTML = pages
+        .map(
+          (x, i) =>
+            ([0, 1, 2, 6, 7].includes(i)
+              ? `<div class="group">${{ 0: "Рабочая область", 1: "Торговля", 2: "Исследования", 6: "Капитал", 7: "Система" }[i]}</div>`
+              : "") +
+            `<button data-nav="${x[0]}" title="${x[1]}">${icon(x[0])}<span>${x[1]}</span></button>`,
+        )
+        .join("");
+      $("mobile").innerHTML =
+        pages
+          .filter((x) => ["home", "chart", "scan", "lab"].includes(x[0]))
+          .map(
+            (x) => `<button data-nav="${x[0]}">${icon(x[0])}${x[1]}</button>`,
+          )
+          .join("") +
+        '<button id="more">' +
+        icon("settings") +
+        "Ещё</button>";
+      document.addEventListener("click", (e) => {
+        let b = e.target.closest("[data-nav],[data-go]");
+        if (b) {
+          if ($("modal").open) $("modal").close();
+          go(b.dataset.nav || b.dataset.go);
+        }
+      });
+      $("more").onclick = () =>
+        show("Разделы", pages.map((x) => btn(x[1], x[0])).join(" "));
+      $("close").onclick = () => $("modal").close();
+      $("tasks").onclick = () =>
+        show(
+          "Центр задач",
+          "<p>Backend не подключён. Активные задачи недоступны.</p>",
+        );
+      function search() {
+        show(
+          "Быстрый переход",
+          '<input id="q" placeholder="Найти раздел" aria-label="Найти раздел"><div id="results" class="actions"></div>',
+        );
+        let update = () =>
+          ($("results").innerHTML = pages
+            .filter((x) =>
+              x[1].toLowerCase().includes($("q").value.toLowerCase()),
+            )
+            .map((x) => btn(x[1], x[0]))
+            .join(""));
+        $("q").oninput = update;
+        update();
+        $("q").focus();
+      }
+      $("search").onclick = search;
+      document.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+          e.preventDefault();
+          search();
+        }
+      });
+      let pref = "dark";
+      try {
+        pref = localStorage.getItem("traider-pro-theme-v3") || "dark";
+      } catch {}
+      if (!["system", "light", "dark"].includes(pref)) pref = "system";
+      function applyTheme(v) {
+        pref = v;
+        document.documentElement.dataset.theme =
+          v === "system"
+            ? matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light"
+            : v;
+        try {
+          localStorage.setItem("traider-pro-theme-v3", v);
+        } catch {}
+      }
+      applyTheme(pref);
+      matchMedia("(prefers-color-scheme: dark)").addEventListener(
+        "change",
+        () => {
+          if (pref === "system") applyTheme(pref);
+        },
+      );
+      $("theme").onclick = () => {
+        applyTheme(
+          document.documentElement.dataset.theme === "dark" ? "light" : "dark",
+        );
+        if (current === "settings") render(current);
+      };
+      window.addEventListener("hashchange", () =>
+        render(location.hash.slice(1)),
+      );
+      render(location.hash.slice(1));
+    </script>
+  </body>
+</html>

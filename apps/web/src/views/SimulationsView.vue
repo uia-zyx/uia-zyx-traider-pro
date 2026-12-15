@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * Simulations (Симуляции).
  *
@@ -265,7 +265,7 @@ function submitCreate(): void {
       controlError.value = null
       queryClient.setQueryData(queryKeys.replaySession(created.session_id), created)
       tasks.notifySuccess(
-        'Replay-сессия создана',
+        'Сессия воспроизведения создана',
         'Часы стоят в начале окна: будущие бары скрыты до сдвига виртуального времени.',
       )
       void replaySessions.refetch()
@@ -339,11 +339,11 @@ const canStop = computed(
 function controlBlockReason(action: ReplayAction): string {
   if (!selectedSessionRow.value) return 'Сессия не выбрана'
   if (replayControl.isPending.value) return 'Выполняется управляющее действие'
-  if (action === 'play' && isFinished.value) return 'Replay завершён — сделайте reset'
+  if (action === 'play' && isFinished.value) return 'Воспроизведение завершено — сбросьте сессию'
   if (action === 'play' && isPlaying.value) return 'Уже воспроизводится'
   if (action === 'pause' && !isPlaying.value) return 'Пауза доступна только во время воспроизведения'
   if (action === 'step' && isPlaying.value) return 'Сначала поставьте на паузу'
-  if (action === 'step' && isFinished.value) return 'Replay завершён — сделайте reset'
+  if (action === 'step' && isFinished.value) return 'Воспроизведение завершено — сбросьте сессию'
   if (action === 'stop' && isStopped.value) return 'Уже остановлено'
   return ''
 }
@@ -805,20 +805,20 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="workspace sims">
-    <div class="sims__head">
-      <div>
-        <h2 class="sims__title">Симуляции</h2>
-        <p class="sims__subtitle u-muted">
-          Replay с виртуальными часами, которые никогда не видят будущих баров, и быстрый
-          прогон одного инструмента с реальными издержками. Портфельная симуляция этим
-          экраном не заявляется.
+    <div class="page-head">
+      <div class="page-head__title">
+        <p class="page-head__eyebrow">Исследования</p>
+        <h1>Симуляции</h1>
+        <p class="page-head__lead">
+          Воспроизведение истории с виртуальными часами, которые не видят будущих баров, и
+          быстрый прогон одного инструмента с реальными издержками.
         </p>
       </div>
     </div>
 
     <Tabs v-model:value="activeTab">
       <TabList>
-        <Tab value="replay">Replay</Tab>
+        <Tab value="replay">Воспроизведение</Tab>
         <Tab value="quick">Быстрый прогон</Tab>
       </TabList>
 
@@ -828,9 +828,9 @@ onBeforeUnmount(() => {
           <div class="sims__grid">
             <!-- sessions -->
             <div class="u-stack">
-              <GlassPanel label="Replay-сессии">
+              <GlassPanel label="Сессии воспроизведения">
                 <div class="u-row u-row--nowrap">
-                  <h2 class="u-grow">Сессии replay</h2>
+                  <h2 class="u-grow">Сессии воспроизведения</h2>
                   <Button
                     aria-label="Обновить список сессий"
                     severity="secondary"
@@ -847,13 +847,13 @@ onBeforeUnmount(() => {
                   v-if="replaySessions.isError.value"
                   :error="replaySessions.error.value"
                   compact
-                  title="Replay-сессии недоступны"
+                  title="Сессии воспроизведения недоступны"
                   @retry="replaySessions.refetch()"
                 />
                 <SkeletonBlock v-else-if="replaySessions.isPending.value" :lines="4" />
                 <EmptyState
                   v-else-if="(replaySessions.data.value?.items ?? []).length === 0"
-                  title="Replay-сессий ещё нет"
+                  title="Сессий воспроизведения ещё нет"
                   description="Создайте сессию справа: виртуальные часы начнутся с выбранного момента и не откроют будущие бары."
                   compact
                 />
@@ -908,7 +908,7 @@ onBeforeUnmount(() => {
               </GlassPanel>
 
               <!-- create -->
-              <GlassPanel label="Новая replay-сессия">
+              <GlassPanel label="Новая сессия воспроизведения">
                 <div class="u-row u-row--nowrap">
                   <h2 class="u-grow">Открыть сессию</h2>
                   <CirclePlay :size="15" aria-hidden="true" class="u-muted" />
@@ -1049,7 +1049,7 @@ onBeforeUnmount(() => {
 
             <!-- active session -->
             <div class="u-stack">
-              <GlassPanel label="Управление replay">
+              <GlassPanel label="Управление воспроизведением">
                 <div class="u-row u-row--nowrap">
                   <h2 class="u-grow">Виртуальные часы</h2>
                   <Clock :size="15" aria-hidden="true" class="u-muted" />
@@ -1067,7 +1067,7 @@ onBeforeUnmount(() => {
                 <EmptyState
                   v-else-if="!selectedSessionRow"
                   title="Сессия не выбрана"
-                  description="Создайте replay-сессию или откройте существующую из списка слева."
+                  description="Создайте сессию воспроизведения или откройте существующую из списка слева."
                   compact
                 />
 
@@ -1183,7 +1183,7 @@ onBeforeUnmount(() => {
                       option-label="label"
                       option-value="value"
                       :disabled="replayControl.isPending.value || isFinished"
-                      aria-label="Скорость replay"
+                      aria-label="Скорость воспроизведения"
                       class="replay__speed-select"
                       @update:model-value="(value) => changeSpeed(Number(value))"
                     />
@@ -1275,13 +1275,13 @@ onBeforeUnmount(() => {
               </GlassPanel>
 
               <!-- trades unavailable -->
-              <GlassPanel label="Сделки replay">
+              <GlassPanel label="Сделки воспроизведения">
                 <div class="u-row u-row--nowrap">
                   <h2 class="u-grow">Сделки и исполнения</h2>
                   <CircleAlert :size="15" aria-hidden="true" class="u-muted" />
                 </div>
                 <EmptyState
-                  title="Replay API не отдаёт сделки"
+                  title="Воспроизведение не отдаёт сделки"
                   description="Сессия replay хранит виртуальные часы и видимые бары; журнала сделок и исполнений у неё нет. Экран не придумывает сделки: для исполнений используйте paper-счёт в «Терминале» или быстрый прогон."
                   tone="warning"
                   compact

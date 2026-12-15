@@ -24,7 +24,7 @@ import TasksDrawer from './TasksDrawer.vue'
 import CommandPalette from './CommandPalette.vue'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useTasksStore } from '@/stores/tasks'
-import { useAccounts } from '@/api/queries'
+import { useAccounts, useDatasets } from '@/api/queries'
 import { useContextStore } from '@/stores/context'
 import { closeAll } from '@/api/sse'
 
@@ -35,6 +35,7 @@ const route = useRoute()
 const toast = useToast()
 
 const accounts = useAccounts()
+const datasets = useDatasets()
 
 const collapsed = computed(() => preferences.sidebarCollapsed)
 const isBare = computed(() => route.meta.bare === true)
@@ -66,6 +67,28 @@ watch(
     }
     // Do not auto-select a registry/live account; drop the stale paper id.
     if (current) context.setAccountId(null)
+  },
+  { immediate: true },
+)
+
+/**
+ * Keep the selected dataset valid, and default to the freshest real dataset on
+ * a fresh browser profile. The terminal, screener and lab are empty without a
+ * dataset, so picking a real manifest once removes a dead-end screen. A stale
+ * id (dataset removed) is replaced the same way; never invent data.
+ */
+watch(
+  () => datasets.data.value,
+  (items) => {
+    if (!items) return
+    const current = context.manifestId
+    if (current && items.some((item) => item.manifest_id === current)) return
+    const latest = [...items].sort((a, b) => {
+      const aTime = Date.parse(a.updated_at ?? a.created_at ?? '') || 0
+      const bTime = Date.parse(b.updated_at ?? b.created_at ?? '') || 0
+      return bTime - aTime
+    })[0]
+    context.setManifestId(latest?.manifest_id ?? null)
   },
   { immediate: true },
 )
@@ -155,8 +178,13 @@ const shellClass = computed(() => ({
     'rail header'
     'rail main'
     'rail status';
-  min-height: 100dvh;
-  background: var(--canvas);
+  width: 100vw;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  background: transparent;
+  padding: 12px;
+  gap: 12px;
 }
 
 .shell--collapsed {
@@ -167,8 +195,8 @@ const shellClass = computed(() => ({
   grid-area: rail;
   min-width: 0;
   position: sticky;
-  top: 0;
-  height: 100dvh;
+  top: 12px;
+  height: calc(100dvh - 24px);
 }
 
 .shell__header {
@@ -181,6 +209,7 @@ const shellClass = computed(() => ({
   min-width: 0;
   overflow: auto;
   outline: none;
+  overscroll-behavior: contain;
 }
 
 .shell__status {
@@ -200,19 +229,28 @@ const shellClass = computed(() => ({
 @media (max-width: 1023px) {
   .shell {
     grid-template-columns: var(--rail-w-collapsed) minmax(0, 1fr);
+    padding: 10px;
+    gap: 10px;
   }
 
   .shell__rail {
     position: sticky;
+    top: 10px;
+    height: calc(100dvh - 20px);
   }
 }
 
 @media (max-width: 599px) {
   .shell,
   .shell--collapsed {
-    display: block;
-    min-height: 100dvh;
-    padding-bottom: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      'header'
+      'main';
+    height: 100dvh;
+    padding: 8px;
+    gap: 8px;
   }
 
   .shell__rail {
@@ -220,13 +258,16 @@ const shellClass = computed(() => ({
   }
 
   .shell__main {
-    min-height: calc(100dvh - var(--header-h) - var(--bottomnav-h));
     padding-bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom, 0px));
-    overflow: visible;
+    overflow: auto;
+  }
+
+  .shell__status {
+    display: none;
   }
 
   .shell--bare .shell__main {
-    overflow: visible;
+    overflow: auto;
   }
 }
 </style>

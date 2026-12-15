@@ -115,7 +115,7 @@ const STATUS_OPTIONS = [
   { label: 'Проверена', value: 'validated' },
   { label: 'Отклонена', value: 'rejected' },
   { label: 'Допущена (paper)', value: 'approved_paper' },
-  { label: 'Paper-champion', value: 'paper_champion' },
+  { label: 'Ведущая (paper)', value: 'paper_champion' },
   { label: 'Приостановлена', value: 'suspended' },
 ]
 
@@ -134,7 +134,7 @@ const STATUS_LABELS: Record<string, string> = {
   validated: 'проверена',
   rejected: 'отклонена',
   approved_paper: 'допущена к paper',
-  paper_champion: 'paper-champion',
+  paper_champion: 'ведущая (paper)',
   suspended: 'приостановлена',
 }
 
@@ -260,20 +260,20 @@ const COMPARE_METRICS: Array<{
   label: string
   format: 'money' | 'percent' | 'number'
 }> = [
-  { key: 'net_pnl', label: 'Net P&L', format: 'money' },
+  { key: 'net_pnl', label: 'Чистый P&L', format: 'money' },
   { key: 'net_pnl_pct', label: 'Доходность', format: 'percent' },
   { key: 'max_drawdown', label: 'Макс. просадка', format: 'percent' },
   { key: 'turnover', label: 'Оборот', format: 'percent' },
   { key: 'fill_rate', label: 'Доля исполнения', format: 'percent' },
   { key: 'trade_count', label: 'Сделок', format: 'number' },
-  { key: 'spearman', label: 'Spearman', format: 'number' },
+  { key: 'spearman', label: 'Корреляция Спирмена', format: 'number' },
 ]
 
 /* CV aggregate rows (cv_metrics has different names than test metrics). */
 const CV_ROWS: Array<{ key: string; label: string; kind: 'money' | 'percent' | 'number' }> = [
-  { key: 'net_pnl_total', label: 'Net P&L (сумма фолдов)', kind: 'money' },
+  { key: 'net_pnl_total', label: 'Чистый P&L (сумма фолдов)', kind: 'money' },
   { key: 'net_pnl_pct_mean', label: 'Доходность, среднее', kind: 'percent' },
-  { key: 'spearman_mean', label: 'Spearman, среднее', kind: 'number' },
+  { key: 'spearman_mean', label: 'Спирмен, среднее', kind: 'number' },
   { key: 'turnover_mean', label: 'Оборот, среднее', kind: 'percent' },
   { key: 'fill_rate_mean', label: 'Доля исполнения, среднее', kind: 'percent' },
   { key: 'max_drawdown', label: 'Макс. просадка', kind: 'percent' },
@@ -363,8 +363,8 @@ function runSetChampion(): void {
     { modelId: id },
     {
       onSuccess: () => {
-        actionNotice.value = 'Модель назначена paper-champion; предыдущий чемпион снят с роли.'
-        tasks.notifySuccess('Модель назначена paper-champion', 'Новые paper-заявки идут через неё.')
+  actionNotice.value = 'Модель назначена ведущей; предыдущая ведущая снята с роли.'
+  tasks.notifySuccess('Модель назначена ведущей (paper)', 'Новые paper-заявки идут через неё.')
       },
       onError: (error) => handleActionError(error),
     },
@@ -444,7 +444,7 @@ const approveBlockReason = computed(() => {
   const model = selectedRow.value
   if (!model) return 'Модель не выбрана'
   if (isSuspended(model)) return 'Приостановленную модель нельзя допустить повторно'
-  if (model.status === 'paper_champion') return 'Модель уже paper-champion'
+    if (model.status === 'paper_champion') return 'Модель уже ведущая (paper)'
   return ''
 })
 
@@ -457,7 +457,7 @@ const validateBlockReason = computed(() => {
 const championBlockReason = computed(() => {
   const model = selectedRow.value
   if (!model) return 'Модель не выбрана'
-  if (isChampionSelected.value) return 'Модель уже является paper-champion'
+  if (isChampionSelected.value) return 'Модель уже является ведущей (paper)'
   if (isSuspendedSelected.value) return 'Приостановленную модель нельзя назначить чемпионом'
   if (!isApprovedSelected.value) return 'Сначала допустите модель к paper-торговле'
   return ''
@@ -486,16 +486,16 @@ watch(selectedId, () => {
 
 <template>
   <div class="workspace">
-    <div class="models__head">
-      <div>
-        <h2 class="models__title">Модели</h2>
-        <p class="models__subtitle u-muted">
-          Сравнение обученных моделей и управление допуском. Ни одна модель не торгует
-          деньгами: допуск открывает только paper-режим. Статус — единственный источник
-          правды о жизненном цикле; причина приостановки берётся из журнала решений.
+    <div class="page-head">
+      <div class="page-head__title">
+        <p class="page-head__eyebrow">Исследования</p>
+        <h1>Модели</h1>
+        <p class="page-head__lead">
+          Сравнение обученных моделей и управление допуском. Допуск открывает только
+          виртуальную торговлю; причина приостановки берётся из журнала решений.
         </p>
       </div>
-      <div class="models__head-actions">
+      <div class="page-head__actions">
         <Select
           v-model="statusFilter"
           :options="STATUS_OPTIONS"
@@ -655,7 +655,7 @@ watch(selectedId, () => {
                 <Tag
                   :value="
                     isChampionSelected
-                      ? 'paper-champion'
+                      ? 'ведущая (paper)'
                       : isApprovedSelected
                         ? 'допущена к paper'
                         : 'не допущена'
@@ -665,11 +665,11 @@ watch(selectedId, () => {
                 <Tag v-if="isSuspendedSelected" value="приостановлена" severity="danger" />
                 <Tag
                   v-if="selectedRow.checkpoint_kind"
-                  :value="`checkpoint: ${selectedRow.checkpoint_kind}`"
+                  :value="`контрольная точка: ${selectedRow.checkpoint_kind}`"
                   severity="secondary"
                 />
                 <Tag
-                  :value="`метрики: ${metricPair.source === 'test' ? 'test' : metricPair.source === 'cv' ? 'CV' : 'нет'}`"
+                  :value="`метрики: ${metricPair.source === 'test' ? 'тест' : metricPair.source === 'cv' ? 'кросс-валидация' : 'нет'}`"
                   severity="secondary"
                 />
               </div>
@@ -681,7 +681,9 @@ watch(selectedId, () => {
 
               <div class="detail__kpis">
                 <div class="detail__kpi">
-                  <span class="u-muted">Net P&L ({{ metricPair.source === 'test' ? 'test' : 'CV' }})</span>
+                  <span class="u-muted">
+                    Чистый P&amp;L ({{ metricPair.source === 'test' ? 'тест' : 'кросс-валидация' }})
+                  </span>
                   <MoneyText :value="metricMoney(selectedRow, 'net_pnl')" size="md" signed />
                 </div>
                 <div class="detail__kpi">
@@ -689,7 +691,7 @@ watch(selectedId, () => {
                   <PercentText :value="metricNumber(selectedRow, 'max_drawdown')" size="md" />
                 </div>
                 <div class="detail__kpi">
-                  <span class="u-muted">Spearman</span>
+                  <span class="u-muted">Корреляция Спирмена</span>
                   <span class="u-tabular detail__kpi-num">
                     {{
                       metricNumber(selectedRow, 'spearman') === null
@@ -734,7 +736,7 @@ watch(selectedId, () => {
                   <dd class="u-mono">{{ selectedRow.experiment_id ?? '—' }}</dd>
                 </div>
                 <div class="detail__kv-row">
-                  <dt>Признаков в checkpoint</dt>
+                  <dt>Признаков в контрольной точке</dt>
                   <dd class="u-tabular">{{ selectedRow.checkpoint?.features?.length ?? 0 }}</dd>
                 </div>
                 <div class="detail__kv-row">
@@ -916,7 +918,7 @@ watch(selectedId, () => {
                   <template #icon><ShieldCheck :size="14" aria-hidden="true" /></template>
                 </Button>
                 <Button
-                  label="Назначить paper-champion"
+      label="Назначить ведущей (paper)"
                   severity="secondary"
                   :loading="setChampion.isPending.value"
                   :disabled="!canChampion"

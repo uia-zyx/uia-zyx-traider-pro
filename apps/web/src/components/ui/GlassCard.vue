@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * Compact card used in KPI grids and widget headers.
+ * Compact glass card used in KPI grids and widget headers (Obsidian Pro).
+ * Тонкая стеклянная карточка: без «плиточной» заливки, только стекло и блик.
  */
 withDefaults(
   defineProps<{
@@ -42,18 +43,31 @@ withDefaults(
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  background: var(--surface);
+  gap: 10px;
+  padding: 16px 18px;
+  background:
+    linear-gradient(145deg, #ffffff06, transparent 55%), var(--glass);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim),
+    var(--shadow-2);
+  backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
   position: relative;
   overflow: hidden;
 }
 
+:root[data-glass='off'] .card {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--shadow-1);
+}
+
 .card--compact {
-  padding: var(--space-3);
-  gap: var(--space-2);
+  padding: 14px 16px;
+  gap: 8px;
 }
 
 .card::before {
@@ -84,11 +98,11 @@ withDefaults(
 }
 
 .card__title {
-  font-size: var(--font-14);
+  font-size: 10px;
   font-weight: 600;
   color: var(--muted);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 1.2px;
 }
 
 .card__subtitle {
@@ -116,5 +130,19 @@ withDefaults(
   padding-top: var(--space-3);
   font-size: var(--font-12);
   color: var(--muted);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .card {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .card {
+    background: var(--surface);
+  }
 }
 </style>

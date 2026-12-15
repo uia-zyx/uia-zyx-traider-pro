@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Playwright MCP (обзор UI Traider Pro)",
+    "description": "Подключает локальный Playwright MCP: агент открывает страницы Traider Pro в headless Chromium, снимает снимки доступности и скриншоты, проверяет темы, адаптивность и ошибки консоли. Используется для визуальной проверки интерфейса.",
+    "detail": "docs/DETAIL.md"
+  }
+}

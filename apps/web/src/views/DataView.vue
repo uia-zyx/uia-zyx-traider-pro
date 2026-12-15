@@ -685,14 +685,16 @@ function refresh(): void {
 
 <template>
   <div class="workspace">
-    <div class="data__head">
-      <div>
-        <h2 class="data__title">Данные</h2>
-        <p class="data__subtitle u-muted">
+    <div class="page-head">
+      <div class="page-head__title">
+        <p class="page-head__eyebrow">Система</p>
+        <h1>Данные</h1>
+        <p class="page-head__lead">
           Загрузка истории MOEX, покрытие по инструментам и состояние локального кэша.
           Данные хранятся на этой машине.
         </p>
       </div>
+      <div class="page-head__actions">
       <Button
         aria-label="Обновить состояние данных"
         severity="secondary"
@@ -707,6 +709,7 @@ function refresh(): void {
       >
         <template #icon><RefreshCw :size="14" aria-hidden="true" /></template>
       </Button>
+      </div>
     </div>
 
     <!-- --------------------------------------------- market & auto sync -->

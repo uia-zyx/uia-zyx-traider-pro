@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * Settings.
  *
@@ -74,7 +74,7 @@ const features = computed(() => {
 /** Russian labels for capability flags — no flag is displayed under a raw key. */
 const FEATURE_LABELS: Record<string, string> = {
   paper_trading: 'Виртуальная торговля',
-  replay: 'Replay-сессии',
+  replay: 'Сессии воспроизведения',
   screener: 'Скринер',
   feature_graph: 'Графы признаков',
   training: 'Обучение моделей',
@@ -103,6 +103,14 @@ const schedules = [
 
 <template>
   <div class="workspace">
+    <div class="page-head">
+      <div class="page-head__title">
+        <p class="page-head__eyebrow">Система</p>
+        <h1>Настройки</h1>
+        <p class="page-head__lead">Оформление, плотность и локальное окружение.</p>
+      </div>
+    </div>
+
     <div class="panes-2">
       <div class="u-stack">
         <GlassPanel label="Оформление">
@@ -169,7 +177,7 @@ const schedules = [
         <GlassPanel label="Расписание фоновых задач">
           <h2>Расписание</h2>
           <p class="u-muted">
-            Планировщик работает только когда запущен локальный backend. Время указано в
+            Планировщик работает только при запущенном локальном сервере. Время указано в
             МСК.
           </p>
           <ul class="schedules">
@@ -201,7 +209,7 @@ const schedules = [
               aria-describedby="bcs-reason"
             />
             <p id="bcs-reason" class="broker__reason u-muted">
-              Недоступно: интеграция с БКС не реализована в backend. Кнопка появится,
+              Недоступно: интеграция с БКС не реализована на сервере. Кнопка появится,
               когда сервер начнёт отвечать на запросы подключения.
             </p>
           </div>
@@ -361,7 +369,7 @@ const schedules = [
 
           <h3 class="section-title">Потоки событий</h3>
           <p v-if="subscriptions.length === 0" class="u-muted diag__empty">
-            Нет открытых потоков SSE.
+            Нет открытых потоков событий (SSE).
           </p>
           <ul v-else class="diag__list">
             <li v-for="id in subscriptions" :key="id" class="diag__item">
@@ -383,7 +391,7 @@ const schedules = [
               <code>Origin</code> для изменяющих запросов.
             </li>
             <li>
-              <strong>Данные не покидают машину.</strong> Backend работает локально,
+              <strong>Данные не покидают машину.</strong> Сервер работает локально,
               наружу уходят только запросы к MOEX ISS.
             </li>
           </ul>

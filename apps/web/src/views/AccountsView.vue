@@ -600,15 +600,16 @@ function liveText(account: Account): string {
 
 <template>
   <div class="workspace">
-    <div class="accounts__head">
-      <div>
-        <h2 class="accounts__title">Счета</h2>
-        <p class="accounts__subtitle u-muted">
-          Виртуальные счета для paper-торговли. Брокерские записи доступны только для
-          чтения: реальные деньги не используются, подключение БКС недоступно.
+    <div class="page-head">
+      <div class="page-head__title">
+        <p class="page-head__eyebrow">Торговля</p>
+        <h1>Счета</h1>
+        <p class="page-head__lead">
+          Виртуальные счета для учебной торговли. Брокерские записи доступны только для
+          чтения: реальные деньги не используются.
         </p>
       </div>
-      <div class="accounts__head-actions">
+      <div class="page-head__actions">
         <Button
           aria-label="Обновить счета и сводку"
           severity="secondary"
@@ -1115,7 +1116,7 @@ function liveText(account: Account): string {
                   <dd>{{ ledgerResult.cash_matches ? 'да' : 'нет' }}</dd>
                 </div>
                 <div>
-                  <dt>Genesis-сумма</dt>
+                  <dt>Начальная сумма</dt>
                   <dd class="u-mono detail__genesis" :title="ledgerResult.genesis_checksum">
                     {{ ledgerResult.genesis_checksum }}
                   </dd>

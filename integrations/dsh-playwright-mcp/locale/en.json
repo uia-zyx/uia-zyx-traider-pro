@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Playwright MCP (Traider Pro UI review)",
+    "description": "Connects a local Playwright MCP server: the agent opens Traider Pro pages in headless Chromium, captures accessibility snapshots and screenshots, and checks themes, responsiveness and console errors.",
+    "detail": "docs/DETAIL.md"
+  }
+}

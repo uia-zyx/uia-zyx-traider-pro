@@ -597,15 +597,16 @@ watch(
 
 <template>
   <div class="workspace">
-    <div class="lab__head">
-      <div>
-        <h2 class="lab__title">Лаборатория</h2>
-        <p class="lab__subtitle u-muted">
-          Walk-forward обучение на исторических данных MOEX. Проверка на независимом
+    <div class="page-head">
+      <div class="page-head__title">
+        <p class="page-head__eyebrow">Исследования</p>
+        <h1>Лаборатория</h1>
+        <p class="page-head__lead">
+          Скользящая проверка на исторических данных MOEX. Проверка на независимом
           тестовом периоде выполняется всегда и не отключается.
         </p>
       </div>
-      <div class="lab__head-actions">
+      <div class="page-head__actions">
         <Button
           label="Обучить модель"
           :loading="submitJob.isPending.value"
@@ -972,7 +973,7 @@ watch(
               <h2>Диагностика прогона</h2>
               <dl class="results__kv">
                 <div class="results__kv-row">
-                  <dt>Причинность (look-ahead)</dt>
+                  <dt>Причинность (заглядывание вперёд)</dt>
                   <dd>
                     <StatusIndicator
                       v-if="causalityPassed !== null"

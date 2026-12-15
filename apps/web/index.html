@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-theme="light">
+<html lang="ru" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -10,7 +10,9 @@
       // Apply the persisted theme before first paint to avoid a wrong-theme flash.
       ;(function () {
         try {
-          var stored = localStorage.getItem('traider.theme.mode') || 'system'
+          // Obsidian Pro: dark is the primary theme for new users. A saved
+          // choice or an explicit system preference still wins.
+          var stored = localStorage.getItem('traider.theme.mode') || 'dark'
           var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
           var resolved = stored === 'system' ? (prefersDark ? 'dark' : 'light') : stored
           document.documentElement.dataset.theme = resolved
@@ -18,7 +20,7 @@
           var density = localStorage.getItem('traider.density') || 'comfortable'
           document.documentElement.dataset.density = density
         } catch (error) {
-          document.documentElement.dataset.theme = 'light'
+          document.documentElement.dataset.theme = 'dark'
         }
       })()
     </script>

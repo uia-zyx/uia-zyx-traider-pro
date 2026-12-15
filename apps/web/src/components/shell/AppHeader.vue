@@ -1,10 +1,8 @@
 <script setup lang="ts">
 /**
- * Header. 56px tall, glass chrome, holds: rail toggle, breadcrumb, global search
- * trigger, task counter, theme toggle, connections status.
- *
- * Everything here is local UI state or a read-only query — no mutation lives in
- * the chrome except the theme preference, which never touches the network.
+ * Верхняя панель (Obsidian Pro): компактная стеклянная полоса 50px.
+ * Слева — текущий раздел (крошка) и статус рынка, справа — поиск, задачи,
+ * переключатель темы. Заголовок и пояснение экрана живут в самом экране.
  */
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -19,26 +17,37 @@ import {
 import ThemeToggle from './ThemeToggle.vue'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useTasksStore } from '@/stores/tasks'
-import { useHealth } from '@/api/queries'
-import { formatDateTime } from '@/lib/format'
+import { useHealth, useMarketStatus } from '@/api/queries'
 
 const route = useRoute()
 const router = useRouter()
 const preferences = usePreferencesStore()
 const tasks = useTasksStore()
 const health = useHealth({ refetchInterval: 60_000 })
+const market = useMarketStatus({ refetchInterval: 60_000 })
 
 const pageTitle = computed(() => route.meta.title ?? 'Traider Pro')
-const pageSubtitle = computed(() => route.meta.subtitle ?? '')
 
 const runningCount = computed(() => tasks.runningCount)
 const taskBadge = computed(() => (runningCount.value > 0 ? String(runningCount.value) : ''))
 
 const apiDegraded = computed(() => health.isError.value)
 
+/** Короткая сводка состояния рынка для верхней панели. */
+const marketLabel = computed(() => {
+  if (market.isError.value) return 'MOEX · нет связи'
+  const status = market.data.value?.status
+  if (!status) return 'MOEX · неизвестно'
+  if (status === 'ok') return 'MOEX · данные актуальны'
+  if (status === 'stale') return 'MOEX · данные устарели'
+  return `MOEX · ${status}`
+})
+
+const marketOk = computed(
+  () => !market.isError.value && market.data.value?.status === 'ok',
+)
+
 function openCommandPalette(): void {
-  // Dispatch a window event the palette listens for; keeps the header decoupled
-  // from the palette's mounting strategy.
   window.dispatchEvent(new CustomEvent('traider:open-command-palette'))
 }
 
@@ -60,69 +69,53 @@ function goToJobs(): void {
         @click="preferences.toggleSidebar()"
       >
         <template #icon>
-          <PanelLeftOpen v-if="preferences.sidebarCollapsed" :size="18" aria-hidden="true" />
-          <PanelLeftClose v-else :size="18" aria-hidden="true" />
+          <PanelLeftOpen v-if="preferences.sidebarCollapsed" :size="17" aria-hidden="true" />
+          <PanelLeftClose v-else :size="17" aria-hidden="true" />
         </template>
       </Button>
 
-      <div class="header__titles">
-        <h1 class="header__title">{{ pageTitle }}</h1>
-        <p v-if="pageSubtitle" class="header__subtitle u-muted">{{ pageSubtitle }}</p>
-      </div>
+      <span class="header__crumb">{{ pageTitle }}</span>
+
+      <span class="header__status" :class="{ 'header__status--ok': marketOk }">
+        <i class="header__dot" aria-hidden="true" />
+        {{ marketLabel }}
+      </span>
     </div>
 
     <div class="header__right">
-      <Button
-        class="header__search"
-        severity="secondary"
-        text
-        size="small"
+      <button
+        type="button"
+        class="header__btn header__search"
         aria-label="Открыть поиск и команды"
         @click="openCommandPalette"
       >
-        <template #icon>
-          <Search :size="16" aria-hidden="true" />
-        </template>
+        <Search :size="15" aria-hidden="true" />
         <span class="header__search-text">Поиск</span>
-        <kbd class="header__kbd">⌘K</kbd>
-      </Button>
+        <kbd class="header__kbd">Ctrl K</kbd>
+      </button>
 
-      <Button
+      <button
         v-if="apiDegraded"
-        severity="danger"
-        text
-        size="small"
+        type="button"
+        class="header__btn header__btn--danger"
         aria-label="API недоступен, открыть состояние"
         @click="goToJobs"
       >
-        <template #icon>
-          <CircleAlert :size="16" aria-hidden="true" />
-        </template>
-      </Button>
+        <CircleAlert :size="16" aria-hidden="true" />
+      </button>
 
-      <Button
-        severity="secondary"
-        text
-        size="small"
+      <button
+        type="button"
+        class="header__btn"
         :aria-label="`Активные задачи: ${runningCount}`"
-        :badge="taskBadge"
-        badge-severity="info"
         @click="tasks.openDrawer()"
       >
-        <template #icon>
-          <ListChecks :size="16" aria-hidden="true" />
-        </template>
-      </Button>
+        <ListChecks :size="16" aria-hidden="true" />
+        <span class="header__tasks-text">Задачи</span>
+        <span v-if="taskBadge" class="header__badge">{{ taskBadge }}</span>
+      </button>
 
       <ThemeToggle />
-
-      <span
-        v-if="health.data.value?.version"
-        class="header__version u-muted u-mono"
-        :title="`Версия API: ${health.data.value.version}. Время сервера: ${formatDateTime(health.data.value.time)}`"
-      >
-        v{{ health.data.value.version }}
-      </span>
     </div>
   </header>
 </template>
@@ -134,12 +127,10 @@ function goToJobs(): void {
   justify-content: space-between;
   gap: var(--space-3);
   height: var(--header-h);
-  padding-inline: var(--space-3) var(--space-4);
-  border-radius: 0;
-  border: 0;
-  border-bottom: 1px solid var(--border);
+  padding-inline: 10px 12px;
+  border-radius: 13px;
   position: sticky;
-  top: 0;
+  top: 12px;
   z-index: 20;
   min-width: 0;
 }
@@ -147,81 +138,130 @@ function goToJobs(): void {
 .header__left {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 10px;
   min-width: 0;
   flex: 1 1 auto;
 }
 
-.header__titles {
-  min-width: 0;
-}
-
-.header__title {
-  font-size: var(--font-16);
-  font-weight: 600;
-  line-height: 1.2;
+.header__crumb {
+  font-size: var(--font-14);
+  font-weight: 650;
+  letter-spacing: -0.1px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.header__subtitle {
-  font-size: 11px;
-  line-height: 1.3;
-  margin-top: 1px;
+.header__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--font-12);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--border);
+}
+
+.header__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+  flex-shrink: 0;
+}
+
+.header__status--ok .header__dot {
+  background: var(--positive);
 }
 
 .header__right {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: 4px;
   flex-shrink: 0;
 }
 
-.header__search {
-  gap: var(--space-2);
+.header__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--font-12);
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
-.header__search-text {
+.header__btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.header__btn--danger {
+  color: var(--negative);
+}
+
+.header__search {
+  gap: 8px;
+}
+
+.header__search-text,
+.header__tasks-text {
   font-size: var(--font-12);
 }
 
 .header__kbd {
   font-family: var(--font-mono);
   font-size: 10px;
-  padding: 1px 5px;
-  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+  border-radius: 6px;
   border: 1px solid var(--border);
-  background: var(--canvas);
+  background: var(--hover);
   color: var(--muted);
 }
 
-.header__version {
-  font-size: 11px;
-  margin-inline-start: var(--space-1);
+.header__badge {
+  min-width: 17px;
+  height: 17px;
+  padding-inline: 4px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 1023px) {
   .header__rail-toggle {
     display: none;
   }
-
-  .header__subtitle {
-    display: none;
-  }
 }
 
 @media (max-width: 767px) {
   .header {
-    padding-inline: var(--space-2);
+    top: 8px;
+    padding-inline: 8px;
+  }
+
+  .header__status {
+    display: none;
   }
 
   .header__search-text,
   .header__kbd,
-  .header__version {
+  .header__tasks-text {
     display: none;
   }
 }

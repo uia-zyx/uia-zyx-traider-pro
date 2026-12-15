@@ -2,7 +2,9 @@
 @import './tokens.css';
 
 /* --------------------------------------------------------------------------
- * Base
+ * Base — Obsidian Pro
+ * Инструмент, а не промо-страница: нейтральный фон, дымчатое стекло,
+ * серебристые блики, плотные таблицы.
  * ------------------------------------------------------------------------ */
 
 *,
@@ -18,16 +20,33 @@ body,
 }
 
 body {
+  overflow: hidden;
+}
+
+body {
   margin: 0;
-  background: var(--canvas);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--font-base);
   line-height: var(--line-base);
+  letter-spacing: 0;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   font-variant-numeric: tabular-nums;
   overscroll-behavior-y: none;
+  background:
+    radial-gradient(ellipse at 42% -20%, #8294b51b, transparent 58%),
+    radial-gradient(ellipse at 100% 70%, #71829a0b, transparent 55%),
+    var(--canvas);
+  background-attachment: fixed;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+:root[data-theme='dark'] body {
+  background:
+    radial-gradient(ellipse at 42% -20%, #8294b51b, transparent 58%),
+    radial-gradient(ellipse at 100% 70%, #71829a0b, transparent 55%),
+    var(--canvas);
 }
 
 h1,
@@ -42,16 +61,19 @@ h4 {
 
 h1 {
   font-size: var(--font-24);
-  letter-spacing: -0.01em;
+  font-weight: 550;
+  letter-spacing: -1px;
 }
 
 h2 {
-  font-size: var(--font-20);
-  letter-spacing: -0.005em;
+  font-size: var(--font-16);
+  font-weight: 600;
+  letter-spacing: -0.2px;
 }
 
 h3 {
-  font-size: var(--font-16);
+  font-size: var(--font-14);
+  font-weight: 600;
 }
 
 p {
@@ -86,7 +108,7 @@ pre {
 /* Thin scrollbars that match the theme. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -95,7 +117,7 @@ pre {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: var(--border);
+  background: var(--border-strong);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: content-box;
@@ -118,7 +140,7 @@ pre {
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   box-shadow: var(--shadow-2);
   transition: top var(--dur) var(--ease);
 }
@@ -129,8 +151,7 @@ pre {
 
 /* --------------------------------------------------------------------------
  * Surfaces
- * `.glass` is ONLY for chrome (sidebar, header, dialogs, popovers, drawers).
- * Tables and charts use `.surface` (opaque) deliberately.
+ * `.glass` is for chrome and panels; tables and charts use opaque `--surface`.
  * ------------------------------------------------------------------------ */
 
 .surface {
@@ -141,33 +162,52 @@ pre {
 }
 
 .glass {
-  background: var(--surface);
+  background: var(--glass);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim),
+    var(--shadow-2);
+  backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
 }
 
-@supports (backdrop-filter: blur(16px)) {
-  :root:not([data-glass='off']) .glass {
-    background: var(--glass);
-    backdrop-filter: blur(var(--blur)) saturate(135%);
-    -webkit-backdrop-filter: blur(var(--blur)) saturate(135%);
-    box-shadow: var(--shadow-2);
-  }
+:root[data-glass='off'] .glass {
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .raised {
   background: var(--raised);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-3);
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim),
+    var(--shadow-3);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .glass {
+    background: var(--surface);
+  }
 }
 
 /* --------------------------------------------------------------------------
  * Shell layout
  * mobile  (<600)   : single column + bottom nav
  * tablet  (600-1023): collapsed rail + drawers
- * desktop (>=1024) : sidebar + two/three panes
- * wide    (>=1440) : docking / three panes
+ * desktop (>=1024) : sidebar + workspace
+ * wide    (>=1440) : max-width 1440 content
  * ------------------------------------------------------------------------ */
 
 .shell {
@@ -179,7 +219,10 @@ pre {
     'rail main'
     'rail status';
   min-height: 100dvh;
-  background: var(--canvas);
+  background: transparent;
+  padding: 12px;
+  gap: 12px;
+  grid-template-rows: var(--header-h) minmax(0, 1fr) var(--statusbar-h);
 }
 
 .shell--collapsed {
@@ -200,6 +243,7 @@ pre {
   grid-area: main;
   min-width: 0;
   overflow: auto;
+  outline: none;
 }
 
 .shell__status {
@@ -209,52 +253,83 @@ pre {
 
 .workspace {
   min-width: 0;
-  padding: var(--space-4);
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 14px 12px 26px;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 12px;
 }
 
-@media (min-width: 1440px) {
-  .workspace {
-    padding: var(--space-6);
-    gap: var(--space-6);
-  }
+/* --------------------------------------------------------------------------
+ * Page heading — compact, no hero
+ * ------------------------------------------------------------------------ */
+
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
-@media (max-width: 1023px) {
-  .workspace {
-    padding: var(--space-3);
-    gap: var(--space-3);
-  }
+.page-head__title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
-/* Mobile: no rail at all, bottom navigation instead. */
-@media (max-width: 599px) {
-  .shell,
-  .shell--collapsed {
-    display: block;
-    min-height: 100dvh;
-    padding-bottom: 0;
-  }
-
-  .shell__rail {
-    display: none;
-  }
-
-  .shell__main {
-    min-height: calc(100dvh - var(--header-h) - var(--bottomnav-h) - var(--statusbar-h));
-    padding-bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom, 0px));
-  }
-
-  .workspace {
-    padding: var(--space-3);
-    gap: var(--space-3);
-  }
+.page-head__eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
-:root {
-  --bottomnav-h: 60px;
+.page-head__lead {
+  color: var(--muted);
+  font-size: var(--font-14);
+  max-width: 78ch;
+  line-height: 1.5;
+}
+
+.page-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* --------------------------------------------------------------------------
+ * Stats strip (Overview)
+ * ------------------------------------------------------------------------ */
+
+.stats-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 1px 0 var(--glass-rim);
+  overflow: hidden;
+}
+
+.stats-strip > * {
+  min-width: 0;
+  padding: 16px 20px;
+}
+
+.stats-strip > * + * {
+  border-left: 1px solid var(--border);
+}
+
+@media (max-width: 767px) {
+  .stats-strip > * + * {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -264,14 +339,14 @@ pre {
 .panes-2 {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
-  gap: var(--space-4);
+  gap: 12px;
   min-width: 0;
 }
 
 .panes-3 {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr) 320px;
-  gap: var(--space-3);
+  gap: 12px;
   min-width: 0;
 }
 
@@ -285,6 +360,9 @@ pre {
   .panes-2,
   .panes-3 {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace {
+    padding: 12px 8px 24px;
   }
 }
 
@@ -385,35 +463,424 @@ pre {
 }
 
 /* --------------------------------------------------------------------------
- * PrimeVue bridge — keep the library on the same token scale
+ * Page sections — small caps labels as in the prototype
  * ------------------------------------------------------------------------ */
 
-.p-datatable,
-.p-datatable-table {
-  font-variant-numeric: tabular-nums;
-}
-
-.p-datatable .p-datatable-tbody > tr > td {
-  padding-block: var(--space-2);
-}
-
-.p-datatable .p-datatable-thead > tr > th {
-  font-size: var(--font-12);
+.section-label {
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
   color: var(--muted);
 }
 
+/* --------------------------------------------------------------------------
+ * PrimeVue bridge — Obsidian Pro tokens over Aura
+ * The theme lives in a CSS layer, so unlayered overrides here win.
+ * ------------------------------------------------------------------------ */
+
+:root {
+  --p-primary-color: #375b9e;
+  --p-primary-contrast-color: #ffffff;
+  --p-primary-hover-color: #2f4f8c;
+  --p-primary-active-color: #264379;
+  --p-primary-50: #eef2f9;
+  --p-primary-100: #dce5f3;
+  --p-primary-200: #b9cbe8;
+  --p-primary-300: #96b1dc;
+  --p-primary-400: #7397d0;
+  --p-primary-500: #375b9e;
+  --p-primary-600: #2f4f8c;
+  --p-primary-700: #264379;
+  --p-primary-800: #1e3561;
+  --p-primary-900: #162849;
+  --p-primary-950: #0e1a30;
+
+  --p-surface-0: #ffffff;
+  --p-surface-50: #fafbfc;
+  --p-surface-100: #f3f5f7;
+  --p-surface-200: #e7ebf1;
+  --p-surface-300: #d3dae4;
+  --p-surface-400: #aab4c2;
+  --p-surface-500: #606875;
+  --p-surface-600: #4b5361;
+  --p-surface-700: #3a414d;
+  --p-surface-800: #2a3039;
+  --p-surface-900: #20242c;
+  --p-surface-950: #14171c;
+
+  --p-content-background: #fafbfc;
+  --p-content-border-color: #19233319;
+  --p-content-hover-background: #e7ebf1;
+  --p-content-color: #20242c;
+  --p-text-color: #20242c;
+  --p-text-muted-color: #606875;
+  --p-text-hover-color: #20242c;
+
+  --p-form-field-background: #ffffff;
+  --p-form-field-color: #20242c;
+  --p-form-field-border-color: #1923332e;
+  --p-form-field-hover-border-color: #375b9e;
+  --p-form-field-focus-border-color: #375b9e;
+  --p-form-field-placeholder-color: #8b93a0;
+  --p-form-field-border-radius: 8px;
+
+  --p-button-border-radius: 8px;
+  --p-button-primary-background: #375b9e;
+  --p-button-primary-hover-background: #2f4f8c;
+  --p-button-primary-active-background: #264379;
+  --p-button-primary-border-color: #375b9e;
+  --p-button-primary-hover-border-color: #2f4f8c;
+  --p-button-primary-active-border-color: #264379;
+  --p-button-primary-color: #ffffff;
+  --p-button-secondary-background: #ffffff80;
+  --p-button-secondary-hover-background: #e7ebf1;
+  --p-button-secondary-active-background: #dae3f3;
+  --p-button-secondary-border-color: #19233319;
+  --p-button-secondary-color: #20242c;
+  --p-button-text-primary-color: #375b9e;
+  --p-button-text-secondary-color: #606875;
+  --p-button-padding-x: 0.85rem;
+  --p-button-padding-y: 0.5rem;
+  --p-button-sm-padding-x: 0.65rem;
+  --p-button-sm-padding-y: 0.35rem;
+
+  --p-border-radius: 8px;
+  --p-border-radius-sm: 6px;
+  --p-border-radius-md: 8px;
+  --p-border-radius-lg: 14px;
+  --p-border-radius-xl: 20px;
+
+  --p-focus-ring-color: #375b9e;
+  --p-focus-ring-width: 2px;
+  --p-focus-ring-style: solid;
+  --p-focus-ring-offset: 2px;
+
+  --p-datatable-header-background: transparent;
+  --p-datatable-header-color: #606875;
+  --p-datatable-header-cell-background: transparent;
+  --p-datatable-header-cell-color: #606875;
+  --p-datatable-header-cell-border-color: #19233319;
+  --p-datatable-body-cell-border-color: #19233319;
+  --p-datatable-row-background: transparent;
+  --p-datatable-row-hover-background: #e7ebf1;
+  --p-datatable-row-selected-background: #dae3f3;
+  --p-datatable-row-color: #20242c;
+
+  --p-tabs-tab-background: transparent;
+  --p-tabs-tab-active-background: transparent;
+  --p-tabs-tab-color: #606875;
+  --p-tabs-tab-active-color: #20242c;
+  --p-tabs-tab-border-color: transparent;
+  --p-tabs-tab-active-border-color: #375b9e;
+  --p-tabs-tablist-background: transparent;
+  --p-tabs-tablist-border-color: #19233319;
+  --p-tabs-tabpanel-background: transparent;
+  --p-tabs-tabpanel-color: #20242c;
+
+  --p-dialog-background: #fafbfc;
+  --p-dialog-color: #20242c;
+  --p-dialog-border-color: #19233319;
+  --p-dialog-border-radius: 20px;
+  --p-dialog-shadow: 0 18px 48px #1824381a;
+
+  --p-overlay-select-background: #ffffff;
+  --p-overlay-select-border-color: #19233319;
+  --p-overlay-select-color: #20242c;
+  --p-overlay-popover-background: #ffffff;
+  --p-overlay-popover-border-color: #19233319;
+
+  --p-message-info-background: #eef2f9;
+  --p-message-info-border-color: #375b9e;
+  --p-message-info-color: #264379;
+  --p-message-success-background: #e2f4ec;
+  --p-message-success-border-color: #087c58;
+  --p-message-success-color: #065c42;
+  --p-message-warn-background: #f7efdd;
+  --p-message-warn-border-color: #8a5a12;
+  --p-message-warn-color: #6d4710;
+  --p-message-error-background: #fbe7e5;
+  --p-message-error-border-color: #b3261e;
+  --p-message-error-color: #8b1d17;
+  --p-message-content-background: transparent;
+  --p-message-content-border-radius: 8px;
+
+  --p-tag-secondary-background: #e7ebf1;
+  --p-tag-secondary-color: #4b5361;
+  --p-tag-success-background: #e2f4ec;
+  --p-tag-success-color: #065c42;
+  --p-tag-info-background: #eef2f9;
+  --p-tag-info-color: #264379;
+  --p-tag-warn-background: #f7efdd;
+  --p-tag-warn-color: #6d4710;
+  --p-tag-danger-background: #fbe7e5;
+  --p-tag-danger-color: #8b1d17;
+
+  --p-progressbar-background: #e7ebf1;
+  --p-progressbar-value-background: #375b9e;
+
+  --p-togglebutton-background: #ffffff80;
+  --p-togglebutton-checked-background: #dae3f3;
+  --p-togglebutton-checked-color: #20242c;
+  --p-togglebutton-border-color: #19233319;
+  --p-togglebutton-color: #606875;
+
+  --p-selectbutton-background: #ffffff80;
+  --p-selectbutton-border-color: #19233319;
+  --p-selectbutton-color: #606875;
+  --p-selectbutton-checked-background: #dae3f3;
+  --p-selectbutton-checked-color: #20242c;
+
+  --p-drawer-background: #fafbfc;
+  --p-drawer-color: #20242c;
+  --p-drawer-border-color: #19233319;
+
+  --p-toast-background: #ffffff;
+  --p-toast-border-color: #19233319;
+  --p-toast-color: #20242c;
+}
+
+:root[data-theme='dark'] {
+  --p-primary-color: #b5c8ed;
+  --p-primary-contrast-color: #14161b;
+  --p-primary-hover-color: #c9d8f5;
+  --p-primary-active-color: #dbe6fb;
+  --p-primary-50: #14161b;
+  --p-primary-100: #1d2230;
+  --p-primary-200: #2a3347;
+  --p-primary-300: #3d4a66;
+  --p-primary-400: #6d80a6;
+  --p-primary-500: #b5c8ed;
+  --p-primary-600: #c9d8f5;
+  --p-primary-700: #dbe6fb;
+  --p-primary-800: #edf3fd;
+  --p-primary-900: #f7faff;
+  --p-primary-950: #ffffff;
+
+  --p-surface-0: #ffffff;
+  --p-surface-50: #f5f6f8;
+  --p-surface-100: #e9eaed;
+  --p-surface-200: #c9ccd3;
+  --p-surface-300: #a9adb6;
+  --p-surface-400: #969ba6;
+  --p-surface-500: #6b7078;
+  --p-surface-600: #3a3e47;
+  --p-surface-700: #2a2d34;
+  --p-surface-800: #1d2028;
+  --p-surface-900: #14161b;
+  --p-surface-950: #090a0d;
+
+  --p-content-background: #14161b;
+  --p-content-border-color: #ffffff12;
+  --p-content-hover-background: #ffffff0d;
+  --p-content-color: #e9eaed;
+  --p-text-color: #e9eaed;
+  --p-text-muted-color: #969ba6;
+  --p-text-hover-color: #ffffff;
+
+  --p-form-field-background: #ffffff08;
+  --p-form-field-color: #e9eaed;
+  --p-form-field-border-color: #ffffff26;
+  --p-form-field-hover-border-color: #b5c8ed;
+  --p-form-field-focus-border-color: #b5c8ed;
+  --p-form-field-placeholder-color: #6b7280;
+
+  --p-button-primary-background: #b5c8ed;
+  --p-button-primary-hover-background: #c9d8f5;
+  --p-button-primary-active-background: #dbe6fb;
+  --p-button-primary-border-color: #b5c8ed;
+  --p-button-primary-hover-border-color: #c9d8f5;
+  --p-button-primary-active-border-color: #dbe6fb;
+  --p-button-primary-color: #14161b;
+  --p-button-secondary-background: #ffffff08;
+  --p-button-secondary-hover-background: #ffffff14;
+  --p-button-secondary-active-background: #ffffff1f;
+  --p-button-secondary-border-color: #ffffff1f;
+  --p-button-secondary-color: #e9eaed;
+  --p-button-text-primary-color: #b5c8ed;
+  --p-button-text-secondary-color: #969ba6;
+
+  --p-datatable-header-color: #969ba6;
+  --p-datatable-header-cell-color: #969ba6;
+  --p-datatable-header-cell-border-color: #ffffff12;
+  --p-datatable-body-cell-border-color: #ffffff12;
+  --p-datatable-row-hover-background: #ffffff0d;
+  --p-datatable-row-selected-background: #a5bde619;
+  --p-datatable-row-color: #e9eaed;
+
+  --p-tabs-tab-color: #969ba6;
+  --p-tabs-tab-active-color: #e9eaed;
+  --p-tabs-tab-active-border-color: #b5c8ed;
+  --p-tabs-tablist-border-color: #ffffff12;
+  --p-tabs-tabpanel-color: #e9eaed;
+
+  --p-dialog-background: #14161b;
+  --p-dialog-color: #e9eaed;
+  --p-dialog-border-color: #ffffff12;
+  --p-dialog-shadow: 0 18px 48px #0006;
+
+  --p-overlay-select-background: #17191f;
+  --p-overlay-select-border-color: #ffffff1f;
+  --p-overlay-select-color: #e9eaed;
+  --p-overlay-popover-background: #17191f;
+  --p-overlay-popover-border-color: #ffffff1f;
+
+  --p-message-info-background: #1a2233;
+  --p-message-info-border-color: #b5c8ed;
+  --p-message-info-color: #c9d8f5;
+  --p-message-success-background: #142b22;
+  --p-message-success-border-color: #7ed9ad;
+  --p-message-success-color: #a7e8c9;
+  --p-message-warn-background: #32291a;
+  --p-message-warn-border-color: #e2b566;
+  --p-message-warn-color: #f0d39e;
+  --p-message-error-background: #33201f;
+  --p-message-error-border-color: #f08e8a;
+  --p-message-error-color: #f7b6b3;
+
+  --p-tag-secondary-background: #ffffff0d;
+  --p-tag-secondary-color: #c9ccd3;
+  --p-tag-success-background: #142b22;
+  --p-tag-success-color: #a7e8c9;
+  --p-tag-info-background: #1a2233;
+  --p-tag-info-color: #c9d8f5;
+  --p-tag-warn-background: #32291a;
+  --p-tag-warn-color: #f0d39e;
+  --p-tag-danger-background: #33201f;
+  --p-tag-danger-color: #f7b6b3;
+
+  --p-progressbar-background: #ffffff12;
+  --p-progressbar-value-background: #b5c8ed;
+
+  --p-togglebutton-background: #ffffff08;
+  --p-togglebutton-checked-background: #a5bde619;
+  --p-togglebutton-checked-color: #e9eaed;
+  --p-togglebutton-border-color: #ffffff1f;
+  --p-togglebutton-color: #969ba6;
+
+  --p-selectbutton-background: #ffffff08;
+  --p-selectbutton-border-color: #ffffff1f;
+  --p-selectbutton-color: #969ba6;
+  --p-selectbutton-checked-background: #a5bde619;
+  --p-selectbutton-checked-color: #e9eaed;
+
+  --p-drawer-background: #14161b;
+  --p-drawer-color: #e9eaed;
+  --p-drawer-border-color: #ffffff12;
+
+  --p-toast-background: #17191f;
+  --p-toast-border-color: #ffffff1f;
+  --p-toast-color: #e9eaed;
+}
+
+/* PrimeVue component-level tuning to match Obsidian Pro geometry. */
+.p-datatable,
+.p-datatable-table {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-12);
+}
+
+.p-datatable .p-datatable-thead > tr > th {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 10px 12px;
+  background: transparent;
+}
+
+.p-datatable .p-datatable-tbody > tr > td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.p-datatable .p-datatable-tbody > tr:last-child > td {
+  border-bottom: 0;
+}
+
 .p-button {
+  border-radius: var(--radius-sm);
   transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease),
-    color var(--dur) var(--ease);
+    color var(--dur) var(--ease), transform var(--dur-fast) var(--ease);
+}
+
+.p-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Primary action: silver-blue gradient from the Obsidian Pro prototype. */
+.p-button:not(.p-button-secondary):not(.p-button-text):not(.p-button-outlined):not(.p-button-danger):not(.p-button-success):not(.p-button-info):not(.p-button-warn):not(.p-button-contrast):not(.p-button-link) {
+  background: var(--accent-gradient);
+  color: var(--accent-ink);
+  border: 1px solid var(--accent-border);
+  font-weight: 650;
+  box-shadow:
+    inset 0 1px 0 #ffffffcc,
+    0 4px 14px var(--shade);
+}
+
+.p-button:not(.p-button-secondary):not(.p-button-text):not(.p-button-outlined):not(.p-button-danger):not(.p-button-success):not(.p-button-info):not(.p-button-warn):not(.p-button-contrast):not(.p-button-link):hover:not(:disabled) {
+  filter: brightness(1.03);
 }
 
 .p-dialog,
 .p-drawer,
 .p-popover,
-.p-select-overlay {
+.p-select-overlay,
+.p-toast {
   font-variant-numeric: tabular-nums;
+}
+
+.p-dialog {
+  border: 1px solid var(--border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim),
+    var(--shadow-3);
+  backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
+}
+
+.p-dialog-title {
+  font-size: var(--font-16);
+  font-weight: 600;
+}
+
+.p-tabs-tab {
+  font-size: var(--font-14);
+  padding: 10px 2px;
+  gap: 6px;
+}
+
+.p-message {
+  border-radius: var(--radius-sm);
+  font-size: var(--font-12);
+  border: 1px solid;
+}
+
+.p-inputtext,
+.p-select,
+.p-inputnumber-input,
+.p-textarea,
+.p-multiselect {
+  border-radius: var(--radius-sm);
+  font-size: var(--font-14);
+}
+
+.p-tag {
+  border-radius: 6px;
+  font-size: 11px;
+  padding: 3px 7px;
+}
+
+.p-progressbar {
+  border-radius: 999px;
+  overflow: hidden;
+  height: 6px;
+}
+
+.p-selectbutton .p-togglebutton {
+  border-radius: var(--radius-sm);
+  font-size: var(--font-12);
 }
 
 /* Charts are opaque and never blurred. */

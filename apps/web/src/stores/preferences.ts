@@ -61,7 +61,8 @@ function prefersReducedMotion(): boolean {
 
 export const usePreferencesStore = defineStore('preferences', () => {
   /* -------- state ------------------------------------------------------- */
-  const themeMode = ref<ThemeMode>(readString(KEYS.themeMode, ['light', 'dark', 'system'] as const, 'system'))
+  // Obsidian Pro: dark is the primary theme for a new user.
+  const themeMode = ref<ThemeMode>(readString(KEYS.themeMode, ['light', 'dark', 'system'] as const, 'dark'))
   const density = ref<Density>(readString(KEYS.density, ['compact', 'comfortable'] as const, 'comfortable'))
   const glass = ref<boolean>(readBoolean(KEYS.glass, true))
   const sidebarCollapsed = ref<boolean>(readBoolean(KEYS.sidebarCollapsed, false))

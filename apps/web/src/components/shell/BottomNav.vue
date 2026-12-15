@@ -1,13 +1,25 @@
 <script setup lang="ts">
 /**
- * Mobile bottom navigation: Обзор / Скринер / Лаборатория / Терминал / Ещё.
- *
- * "Ещё" opens a sheet with the remaining destinations rather than cramming ten
- * items into a 360px bar. Touch targets are 44px minimum.
+ * Мобильная нижняя навигация (Obsidian Pro): стеклянная «пилюля» внизу.
+ * Обзор / Терминал / Скринер / Лаборатория / Ещё. Touch-target ≥ 44px.
+ * «Ещё» открывает лист с остальными разделами.
  */
 import { computed, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { House, Funnel, FlaskConical, ChartCandlestick, Ellipsis, X } from 'lucide-vue-next'
+import {
+  House,
+  Funnel,
+  FlaskConical,
+  ChartCandlestick,
+  Ellipsis,
+  X,
+  Layers,
+  CirclePlay,
+  Wallet,
+  Database,
+  ListChecks,
+  Settings,
+} from 'lucide-vue-next'
 
 interface Tab {
   name: string
@@ -17,18 +29,18 @@ interface Tab {
 
 const PRIMARY: Tab[] = [
   { name: 'overview', label: 'Обзор', icon: House },
+  { name: 'terminal', label: 'Терминал', icon: ChartCandlestick },
   { name: 'screener', label: 'Скринер', icon: Funnel },
   { name: 'lab', label: 'Лаборатория', icon: FlaskConical },
-  { name: 'terminal', label: 'Терминал', icon: ChartCandlestick },
 ]
 
 const MORE: Tab[] = [
-  { name: 'models', label: 'Модели', icon: House },
-  { name: 'simulations', label: 'Симуляции', icon: House },
-  { name: 'accounts', label: 'Счета', icon: House },
-  { name: 'data', label: 'Данные', icon: House },
-  { name: 'jobs', label: 'Задачи', icon: House },
-  { name: 'settings', label: 'Настройки', icon: House },
+  { name: 'models', label: 'Модели', icon: Layers },
+  { name: 'simulations', label: 'Симуляции', icon: CirclePlay },
+  { name: 'accounts', label: 'Счета', icon: Wallet },
+  { name: 'data', label: 'Данные', icon: Database },
+  { name: 'jobs', label: 'Задачи', icon: ListChecks },
+  { name: 'settings', label: 'Настройки', icon: Settings },
 ]
 
 const route = useRoute()
@@ -43,7 +55,7 @@ function close(): void {
 </script>
 
 <template>
-  <nav class="bottomnav" aria-label="Навигация (мобильная)">
+  <nav class="bottomnav glass" aria-label="Навигация (мобильная)">
     <ul class="bottomnav__list">
       <li v-for="tab in PRIMARY" :key="tab.name">
         <RouterLink
@@ -51,7 +63,7 @@ function close(): void {
           :class="['bottomnav__link', { 'bottomnav__link--active': activeName === tab.name }]"
           :aria-current="activeName === tab.name ? 'page' : undefined"
         >
-          <component :is="tab.icon" :size="20" aria-hidden="true" />
+          <component :is="tab.icon" :size="19" aria-hidden="true" />
           <span class="bottomnav__label">{{ tab.label }}</span>
         </RouterLink>
       </li>
@@ -63,7 +75,7 @@ function close(): void {
           aria-controls="bottomnav-sheet"
           @click="sheetOpen = !sheetOpen"
         >
-          <Ellipsis :size="20" aria-hidden="true" />
+          <Ellipsis :size="19" aria-hidden="true" />
           <span class="bottomnav__label">Ещё</span>
         </button>
       </li>
@@ -90,6 +102,7 @@ function close(): void {
             :aria-current="activeName === item.name ? 'page' : undefined"
             @click="close"
           >
+            <component :is="item.icon" :size="17" aria-hidden="true" />
             {{ item.label }}
           </RouterLink>
         </li>
@@ -107,12 +120,11 @@ function close(): void {
   .bottomnav {
     display: block;
     position: fixed;
-    inset-inline: 0;
-    bottom: 0;
+    inset-inline: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
     z-index: 30;
-    background: var(--surface);
-    border-top: 1px solid var(--border);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-radius: 20px;
+    padding: 4px;
   }
 
   .bottomnav__list {
@@ -128,8 +140,8 @@ function close(): void {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
-    min-height: var(--touch-target);
+    gap: 3px;
+    min-height: 48px;
     padding: var(--space-1);
     color: var(--muted);
     text-decoration: none;
@@ -137,21 +149,14 @@ function close(): void {
     border: 0;
     width: 100%;
     font-size: 10px;
+    border-radius: 14px;
+    position: relative;
   }
 
   .bottomnav__link--active {
     color: var(--primary);
-  }
-
-  /* Active state also thickens the icon stroke via a top bar, not colour alone. */
-  .bottomnav__link--active::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    width: 24px;
-    height: 2px;
-    border-radius: 0 0 2px 2px;
-    background: var(--primary);
+    background: var(--selected);
+    font-weight: 600;
   }
 
   .bottomnav__label {
@@ -160,13 +165,13 @@ function close(): void {
 
   .bottomnav__sheet {
     position: fixed;
-    inset-inline: 0;
-    bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom, 0px));
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    border-bottom: 0;
+    inset-inline: 8px;
+    bottom: calc(var(--bottomnav-h) + 16px + env(safe-area-inset-bottom, 0px));
+    border-radius: 16px;
     padding: var(--space-3);
     max-height: 60dvh;
     overflow-y: auto;
+    background: var(--glass-strong);
   }
 
   .bottomnav__sheet-head {
@@ -183,7 +188,8 @@ function close(): void {
     min-height: var(--touch-target);
     display: grid;
     place-items: center;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
+    color: var(--text);
   }
 
   .bottomnav__sheet-list {
@@ -195,9 +201,10 @@ function close(): void {
   .bottomnav__sheet-link {
     display: flex;
     align-items: center;
+    gap: 10px;
     min-height: var(--touch-target);
     padding-inline: var(--space-2);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     color: var(--text);
     text-decoration: none;
     font-size: var(--font-14);
@@ -205,7 +212,7 @@ function close(): void {
 
   .bottomnav__sheet-link[aria-current='page'] {
     background: var(--selected);
-    color: var(--primary);
+    color: var(--text);
     font-weight: 600;
   }
 }

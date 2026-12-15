@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /**
- * Bottom status bar (28px). Shows the persistent, ambient facts a trading UI must
- * never hide: selected account, dataset, market clock, stream health, mode.
- *
- * It only reads; every value is a link to the screen where it can be changed.
+ * Нижняя строка состояния (Obsidian Pro): тонкая стеклянная полоса 28px.
+ * Показывает постоянные факты, которые трейдеру нельзя прятать: выбранный счёт,
+ * набор данных, режим, статус MOEX, время последнего бара, задачи и соединение.
  */
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -27,7 +26,7 @@ const account = computed(() => {
 const accountLabel = computed(() => {
   if (accounts.isPending.value) return 'загрузка…'
   if (account.value) return account.value.name
-  return 'счёт не выбран'
+  return 'не выбран'
 })
 
 const accountKind = computed(() => {
@@ -42,8 +41,8 @@ const accountKind = computed(() => {
 const marketStatusLabel = computed(() => {
   const status = market.data.value?.status
   if (!status) return 'статус неизвестен'
-  if (status === 'ok') return 'данные актуальны'
-  if (status === 'stale') return 'данные устарели'
+  if (status === 'ok') return 'актуальны'
+  if (status === 'stale') return 'устарели'
   return status
 })
 
@@ -54,46 +53,44 @@ const marketStatusTitle = computed(() => {
   return `Статус рыночных данных: ${value.status}${reasons}`
 })
 
-const catalogTag = computed(() => {
-  const catalog = market.data.value?.catalog
-  if (!catalog) return ''
-  const pieces: string[] = []
-  if (typeof catalog.instruments === 'number') pieces.push(`${catalog.instruments} инстр.`)
-  if (catalog.updated_at) pieces.push(`обн. ${formatShortTime(catalog.updated_at)}`)
-  return pieces.join(' · ')
-})
-
 const marketClock = computed(
   () => market.data.value?.last_closed_bar_at ?? market.data.value?.catalog.updated_at ?? null,
 )
 
 const marketClockLabel = computed(() =>
-  market.data.value?.last_closed_bar_at ? 'последний закрытый бар' : 'каталог обновлён',
+  market.data.value?.last_closed_bar_at ? 'Последний закрытый бар' : 'Каталог обновлён',
 )
 
 const datasetLabel = computed(() => {
   const id = context.manifestId
-  return id ? `набор ${id.slice(0, 8)}` : 'набор не выбран'
+  return id ? id.slice(0, 8) : 'не выбран'
 })
+
+const datasetTitle = computed(() =>
+  context.manifestId ? `Набор данных: ${context.manifestId}` : 'Набор данных не выбран',
+)
 
 const modeLabel = computed(() => (context.mode === 'replay' ? 'replay' : 'paper'))
 const runningLabel = computed(() =>
-  tasks.runningCount > 0 ? `${tasks.runningCount} задач` : 'нет активных задач',
+  tasks.runningCount > 0 ? `${tasks.runningCount}` : 'нет',
+)
+const runningTitle = computed(() =>
+  tasks.runningCount > 0 ? `Активных задач: ${tasks.runningCount}` : 'Активных задач нет',
 )
 </script>
 
 <template>
   <footer class="statusbar" aria-label="Строка состояния">
     <div class="statusbar__group">
-      <RouterLink :to="{ name: 'accounts' }" class="statusbar__item" :title="'Выбрать счёт'">
+      <RouterLink :to="{ name: 'accounts' }" class="statusbar__item" title="Выбрать счёт">
         <span class="statusbar__key">счёт</span>
         <span class="statusbar__value">{{ accountLabel }}</span>
         <span v-if="accountKind" class="statusbar__tag">{{ accountKind }}</span>
       </RouterLink>
 
-      <RouterLink :to="{ name: 'data' }" class="statusbar__item" title="Выбрать набор данных">
-        <span class="statusbar__key">данные</span>
-        <span class="statusbar__value">{{ datasetLabel }}</span>
+      <RouterLink :to="{ name: 'data' }" class="statusbar__item" :title="datasetTitle">
+        <span class="statusbar__key">набор</span>
+        <span class="statusbar__value u-mono">{{ datasetLabel }}</span>
       </RouterLink>
 
       <RouterLink :to="{ name: 'terminal' }" class="statusbar__item" title="Режим торговли">
@@ -106,7 +103,6 @@ const runningLabel = computed(() =>
       <span class="statusbar__item" :title="marketStatusTitle">
         <span class="statusbar__key">MOEX</span>
         <span class="statusbar__value">{{ marketStatusLabel }}</span>
-        <span v-if="catalogTag" class="statusbar__tag">{{ catalogTag }}</span>
       </span>
 
       <span v-if="marketClock" class="statusbar__item" :title="marketClockLabel">
@@ -115,14 +111,12 @@ const runningLabel = computed(() =>
         <span class="statusbar__key">{{ formatMsckZoneLabel() }}</span>
       </span>
 
-      <RouterLink :to="{ name: 'jobs' }" class="statusbar__item" title="Открыть очередь задач">
+      <RouterLink :to="{ name: 'jobs' }" class="statusbar__item" :title="runningTitle">
         <span class="statusbar__key">задачи</span>
         <span class="statusbar__value">{{ runningLabel }}</span>
       </RouterLink>
 
       <ConnectionStatus />
-
-      <span class="statusbar__env u-muted">локально · live-торговля выключена</span>
     </div>
   </footer>
 </template>
@@ -131,26 +125,38 @@ const runningLabel = computed(() =>
 .statusbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  gap: 10px;
   height: var(--statusbar-h);
-  padding-inline: var(--space-3);
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-  font-size: 11px;
+  padding-inline: 12px;
+  font-size: 10.5px;
   color: var(--muted);
   overflow: hidden;
+  border-radius: 10px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--glass-rim);
+  backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
+}
+
+:root[data-glass='off'] .statusbar {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .statusbar__group {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: 12px;
   min-width: 0;
+  flex: 0 1 auto;
   overflow: hidden;
 }
 
 .statusbar__group--right {
+  margin-inline-start: auto;
+  flex: 1 1 auto;
   justify-content: flex-end;
 }
 
@@ -177,33 +183,30 @@ a.statusbar__item:hover .statusbar__value {
 .statusbar__value {
   color: var(--text);
   font-weight: 500;
-  max-width: 22ch;
+  max-width: 18ch;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .statusbar__tag {
-  padding: 0 4px;
-  border-radius: 3px;
+  padding: 0 5px;
+  border-radius: 5px;
   background: var(--hover);
   font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  flex-shrink: 0;
 }
 
-.statusbar__env {
-  white-space: nowrap;
-}
-
-@media (max-width: 1199px) {
-  .statusbar__env {
+@media (max-width: 1100px) {
+  .statusbar__tag {
     display: none;
   }
 }
 
-@media (max-width: 1023px) {
-  .statusbar__item:nth-child(2),
-  .statusbar__item:nth-child(3) {
+@media (max-width: 900px) {
+  .statusbar__group:first-child .statusbar__item:nth-child(2),
+  .statusbar__group:first-child .statusbar__item:nth-child(3) {
     display: none;
   }
 }

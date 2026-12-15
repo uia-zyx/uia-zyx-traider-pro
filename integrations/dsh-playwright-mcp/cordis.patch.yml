@@ -1,0 +1,26 @@
+# Playwright MCP for Traider Pro UI review.
+# Raw stdio transport: the server is launched by the harness per connection.
+- insert:
+    - id: playwright-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: playwright
+        transport: stdio
+        command: 'C:\Program Files\nodejs\node.exe'
+        args:
+          - 'C:\Users\ivan6\AppData\Local\npm-cache\_npx\e8e34d7a33c5edf0\node_modules\@playwright\mcp\cli.js'
+          - '--headless'
+          - '--isolated'
+          - '--browser'
+          - 'chrome'
+          - '--executable-path'
+          - 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+          - '--viewport-size'
+          - '1440x900'
+          - '--output-dir'
+          - 'C:\Users\ivan6\OneDrive\Рабочий стол\диплом\traider-pro\.ui-review'
+          - '--image-responses'
+          - 'allow'
+        startupTimeoutMs: 60000
+        toolCallTimeoutMs: 120000
+        failOnStartupError: true

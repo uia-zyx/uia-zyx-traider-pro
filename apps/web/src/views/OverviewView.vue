@@ -22,7 +22,6 @@ import {
   CircleCheck,
 } from 'lucide-vue-next'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
-import GlassCard from '@/components/ui/GlassCard.vue'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import StatusIndicator from '@/components/ui/StatusIndicator.vue'
 import RetryPanel from '@/components/ui/RetryPanel.vue'
@@ -213,10 +212,14 @@ const anyPending = computed(
 
 <template>
   <div class="workspace">
-    <!-- ------------------------------------------------ top action bar -->
-    <div class="overview__bar">
-      <div class="overview__bar-left">
-        <h2 class="overview__heading">Сводка</h2>
+    <!-- ------------------------------------------------------- page head -->
+    <div class="page-head">
+      <div class="page-head__title">
+        <p class="page-head__eyebrow">Рабочее пространство</p>
+        <h1>Обзор</h1>
+        <p class="page-head__lead">Рынок, исследования и капитал.</p>
+      </div>
+      <div class="page-head__actions">
         <FreshnessIndicator
           v-if="catalogUpdatedAt"
           :at="catalogUpdatedAt"
@@ -224,8 +227,6 @@ const anyPending = computed(
           :warm-sec="300"
           :stale-sec="1800"
         />
-      </div>
-      <div class="overview__bar-right">
         <Button
           label="Обновить"
           severity="secondary"
@@ -235,15 +236,15 @@ const anyPending = computed(
         >
           <template #icon><RefreshCw :size="14" aria-hidden="true" /></template>
         </Button>
-        <Button label="Обучить модель" size="small" @click="goToLab">
+        <Button label="Новый эксперимент" size="small" @click="goToLab">
           <template #icon><FlaskConical :size="15" aria-hidden="true" /></template>
         </Button>
       </div>
     </div>
 
-    <!-- --------------------------------------------------------- KPI row -->
-    <div class="overview__kpis">
-      <GlassCard compact>
+    <!-- ----------------------------------------------------- stats strip -->
+    <div class="stats-strip">
+      <div class="overview__stat">
         <MetricCard
           label="Капитал paper-счетов"
           :value="primaryEquity === null ? null : formatMoney(primaryEquity.total, primaryEquity.currency)"
@@ -261,9 +262,9 @@ const anyPending = computed(
             {{ bucket.currency }}: {{ formatMoney(bucket.total, bucket.currency) }}
           </span>
         </div>
-      </GlassCard>
+      </div>
 
-      <GlassCard compact>
+      <div class="overview__stat">
         <MetricCard
           label="Активные задачи"
           :value="String(runningJobs.length)"
@@ -271,9 +272,9 @@ const anyPending = computed(
           :unavailable-reason="jobs.isError.value ? 'Очередь недоступна' : undefined"
           :hint="runningJobs.length > 0 ? 'Идёт выполнение' : 'Очередь пуста'"
         />
-      </GlassCard>
+      </div>
 
-      <GlassCard compact>
+      <div class="overview__stat">
         <MetricCard
           label="Модели"
           :value="String(modelItems.length)"
@@ -282,9 +283,9 @@ const anyPending = computed(
           :secondary="`допущено к paper: ${approvedModels.length}`"
           secondary-label="из них"
         />
-      </GlassCard>
+      </div>
 
-      <GlassCard compact>
+      <div class="overview__stat">
         <MetricCard
           label="Кэш артефактов"
           :value="cacheTotal === null ? null : formatBytes(cacheTotal)"
@@ -293,11 +294,12 @@ const anyPending = computed(
           :secondary="cacheHitRate === null ? undefined : formatRatio(cacheHitRate)"
           secondary-label="попаданий"
         />
-      </GlassCard>    </div>
+      </div>
+    </div>
 
-    <div class="overview__grid">
-      <!-- ------------------------------------------------- market status -->
-      <GlassPanel label="Состояние рынка">
+    <!-- ------------------------------------------ market + quick actions -->
+    <div class="overview__layout">
+      <GlassPanel glass label="Состояние рынка">
         <div class="widget__head">
           <h2>Рынок MOEX</h2>
           <StatusIndicator
@@ -357,6 +359,44 @@ const anyPending = computed(
         </Button>
       </GlassPanel>
 
+      <GlassPanel glass label="Быстрые действия">
+        <div class="widget__head">
+          <h2>Быстрые действия</h2>
+        </div>
+        <div class="quick">
+          <button type="button" class="quick__item" @click="goToScreener">
+            <Funnel :size="16" aria-hidden="true" />
+            <span class="quick__label">Найти акции</span>
+            <span class="quick__hint u-muted">Отбор по ожидаемой доходности</span>
+            <ArrowRight :size="14" aria-hidden="true" class="quick__arrow" />
+          </button>
+          <button type="button" class="quick__item" @click="goToLab">
+            <FlaskConical :size="16" aria-hidden="true" />
+            <span class="quick__label">Обучить модель</span>
+            <span class="quick__hint u-muted">Walk-forward с проверкой на независимом периоде</span>
+            <ArrowRight :size="14" aria-hidden="true" class="quick__arrow" />
+          </button>
+          <button type="button" class="quick__item" @click="goToTerminal">
+            <ChartCandlestick :size="16" aria-hidden="true" />
+            <span class="quick__label">Открыть терминал</span>
+            <span class="quick__hint u-muted">График и виртуальные заявки</span>
+            <ArrowRight :size="14" aria-hidden="true" class="quick__arrow" />
+          </button>
+          <button type="button" class="quick__item" @click="goToData">
+            <Database :size="16" aria-hidden="true" />
+            <span class="quick__label">Подготовить рынок</span>
+            <span class="quick__hint u-muted">MOEX ISS: свечи и справочник</span>
+            <ArrowRight :size="14" aria-hidden="true" class="quick__arrow" />
+          </button>
+        </div>
+        <p class="quick__foot u-muted">
+          <Clock :size="12" aria-hidden="true" />
+          Все фоновые задачи выполняются локально. Реальная торговля отключена.
+        </p>
+      </GlassPanel>
+    </div>
+
+    <div class="overview__grid">
       <!-- ------------------------------------------------------- jobs ---- -->
       <GlassPanel label="Активные задачи">
         <div class="widget__head">
@@ -616,76 +656,10 @@ const anyPending = computed(
         </Button>
       </GlassPanel>
     </div>
-
-    <!-- ----------------------------------------------------- quick actions -->
-    <GlassPanel label="Быстрые действия">
-      <div class="quick">
-        <button type="button" class="quick__item" @click="goToScreener">
-          <Funnel :size="18" aria-hidden="true" />
-          <span class="quick__label">Найти акции</span>
-          <span class="quick__hint u-muted">Отбор по ожидаемой доходности</span>
-          <ArrowRight :size="14" aria-hidden="true" class="quick__arrow" />
-        </button>
-        <button type="button" class="quick__item" @click="goToLab">
-          <FlaskConical :size="18" aria-hidden="true" />
-          <span class="quick__label">Обучить модель</span>
-          <span class="quick__hint u-muted">Walk-forward с проверкой на независимом периоде</span>
-          <ArrowRight :size="14" aria-hidden="true" class="quick__arrow" />
-        </button>
-        <button type="button" class="quick__item" @click="goToTerminal">
-          <ChartCandlestick :size="18" aria-hidden="true" />
-          <span class="quick__label">Открыть терминал</span>
-          <span class="quick__hint u-muted">График и виртуальные заявки</span>
-          <ArrowRight :size="14" aria-hidden="true" class="quick__arrow" />
-        </button>
-        <button type="button" class="quick__item" @click="goToData">
-          <Database :size="18" aria-hidden="true" />
-          <span class="quick__label">Загрузить данные</span>
-          <span class="quick__hint u-muted">MOEX ISS: свечи и справочник</span>
-          <ArrowRight :size="14" aria-hidden="true" class="quick__arrow" />
-        </button>
-      </div>
-
-      <p class="quick__foot u-muted">
-        <Clock :size="12" aria-hidden="true" />
-        Все фоновые задачи выполняются локально. Реальная торговля отключена.
-      </p>
-    </GlassPanel>
   </div>
 </template>
 
 <style scoped>
-.overview__bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
-.overview__bar-left {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.overview__heading {
-  font-size: var(--font-20);
-}
-
-.overview__bar-right {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.overview__kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
 .overview__equity-extra {
   display: flex;
   flex-direction: column;
@@ -695,10 +669,17 @@ const anyPending = computed(
   margin-top: 2px;
 }
 
+.overview__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
 .overview__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-4);
+  gap: 12px;
   align-items: start;
 }
 
@@ -919,50 +900,62 @@ const anyPending = computed(
 }
 
 .quick {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2);
+  display: flex;
+  flex-direction: column;
 }
 
 .quick__item {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: 18px minmax(0, 1fr) 16px;
   grid-template-rows: auto auto;
+  grid-template-areas:
+    'icon label arrow'
+    'icon hint arrow';
   align-items: center;
-  gap: 2px var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
+  gap: 1px 10px;
+  padding: 12px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
   cursor: pointer;
   text-align: left;
   min-width: 0;
   color: var(--text);
+  transition: background-color var(--dur) var(--ease);
+}
+
+.quick__item:last-child {
+  border-bottom: 0;
 }
 
 .quick__item:hover {
   background: var(--hover);
-  border-color: var(--primary);
 }
 
 .quick__item > svg:first-child {
-  grid-row: 1 / span 2;
-  color: var(--primary);
+  grid-area: icon;
+  align-self: center;
+  color: var(--muted);
 }
 
 .quick__label {
+  grid-area: label;
   font-size: var(--font-14);
   font-weight: 600;
+  min-width: 0;
 }
 
 .quick__hint {
+  grid-area: hint;
   font-size: 11px;
-  grid-column: 2 / span 1;
   line-height: 1.35;
+  min-width: 0;
 }
 
 .quick__arrow {
-  grid-row: 1 / span 2;
+  grid-area: arrow;
+  align-self: center;
   color: var(--muted);
 }
 
@@ -971,29 +964,21 @@ const anyPending = computed(
   align-items: center;
   gap: 5px;
   font-size: 11px;
-  margin-top: var(--space-2);
-}
-
-@media (max-width: 1439px) {
-  .overview__kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .quick {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
 }
 
 @media (max-width: 1023px) {
+  .overview__layout,
   .overview__grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 599px) {
-  .overview__kpis,
-  .quick {
-    grid-template-columns: minmax(0, 1fr);
+  .overview__grid {
+    gap: 10px;
   }
 }
 </style>

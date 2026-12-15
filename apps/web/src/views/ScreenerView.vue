@@ -78,6 +78,12 @@ const HORIZONS = ([5, 15, 30, 60, 120, 180, 360] as ScreenerHorizon[]).map((valu
   value,
 }))
 
+/** Human-readable preset name for run metadata (API returns the code). */
+function presetLabel(value: string | null | undefined): string {
+  const found = PRESETS.find((item) => item.value === value)
+  return found?.label ?? value ?? '—'
+}
+
 const preset = ref<ScreenerPreset>('balanced')
 const horizon = ref<ScreenerHorizon>(30)
 const topN = ref<number | null>(20)
@@ -304,6 +310,16 @@ const launchBlockReason = computed(() => {
 
 <template>
   <div class="workspace">
+    <div class="page-head">
+      <div class="page-head__title">
+        <p class="page-head__eyebrow">Исследования</p>
+        <h1>Скринер MOEX</h1>
+        <p class="page-head__lead">
+          Автоматический отбор по исторической результативности после издержек.
+        </p>
+      </div>
+    </div>
+
     <!-- ---------------------------------------------------------- toolbar -->
     <GlassToolbar sticky>
       <template #default>
@@ -421,7 +437,7 @@ const launchBlockReason = computed(() => {
         <div class="screener__run-head">
           <div class="screener__run-meta">
             <StatusIndicator :status="runSummary.status" />
-            <Tag :value="`пресет: ${runSummary.preset ?? '—'}`" severity="secondary" />
+            <Tag :value="`пресет: ${presetLabel(runSummary.preset)}`" severity="secondary" />
             <Tag :value="`горизонт: ${runSummary.horizon_min ?? '—'} мин`" severity="secondary" />
             <FreshnessIndicator :at="runSummary.finished_at" label="завершён" />
           </div>
@@ -494,50 +510,50 @@ const launchBlockReason = computed(() => {
         @row-click="(event) => openDetails(event.data)"
         @update:selection="(value) => (selected = value)"
       >
-        <Column field="secid" header="Тикер" sortable frozen style="min-width: 92px">
+        <Column field="secid" header="Тикер" sortable frozen style="min-width: 76px">
           <template #body="{ data }">
             <span class="screener__symbol u-mono">{{ tickerOf(data) }}</span>
           </template>
         </Column>
 
-        <Column field="score" header="Оценка" sortable style="min-width: 88px">
+        <Column field="score" header="Оценка" sortable style="min-width: 74px">
           <template #body="{ data }">
             <span class="u-tabular">{{ formatNumber(data.score, 2) }}</span>
           </template>
         </Column>
 
-        <Column field="net_expectancy" header="Net ожидание" sortable style="min-width: 120px">
+        <Column field="net_expectancy" header="Ожидание" sortable style="min-width: 104px">
           <template #body="{ data }">
             <PercentText :value="data.net_expectancy ?? null" size="sm" signed :decimals="3" />
           </template>
         </Column>
 
-        <Column field="trade_count" header="Сделок" sortable style="min-width: 84px">
+        <Column field="trade_count" header="Сделок" sortable style="min-width: 72px">
           <template #body="{ data }">
             <span class="u-tabular">{{ formatInteger(data.trade_count ?? null) }}</span>
           </template>
         </Column>
 
-        <Column field="max_drawdown" header="Просадка" sortable style="min-width: 100px">
+        <Column field="max_drawdown" header="Просадка" sortable style="min-width: 88px">
           <template #body="{ data }">
             <PercentText :value="data.max_drawdown ?? null" size="sm" />
           </template>
         </Column>
 
-        <Column field="turnover" header="Оборот" sortable style="min-width: 100px">
+        <Column field="turnover" header="Оборот" sortable style="min-width: 88px">
           <template #body="{ data }">
             <MoneyText :value="data.turnover ?? null" size="sm" compact :tone="false" />
           </template>
         </Column>
 
-        <Column field="share_positive_windows" header="Стабильность" sortable style="min-width: 112px">
+        <Column field="share_positive_windows" header="Стабильность" sortable style="min-width: 96px">
           <template #body="{ data }">
             <span v-if="stabilityOf(data) === null" class="u-muted">—</span>
             <span v-else class="u-tabular">{{ formatRatio(stabilityOf(data)) }}</span>
           </template>
         </Column>
 
-        <Column field="freshness" header="Свежесть" style="min-width: 120px">
+        <Column field="freshness" header="Свежесть" style="min-width: 104px">
           <template #body="{ data }">
             <FreshnessIndicator
               :at="data.freshness?.last_available_at ?? data.freshness?.last_ts ?? null"
@@ -546,13 +562,13 @@ const launchBlockReason = computed(() => {
           </template>
         </Column>
 
-        <Column header="Причина отбора" style="min-width: 220px">
+        <Column header="Причина отбора" style="min-width: 150px">
           <template #body="{ data }">
             <span class="screener__reason" :title="reasonOf(data)">{{ reasonOf(data) }}</span>
           </template>
         </Column>
 
-        <Column header="" style="min-width: 44px">
+        <Column header="" style="min-width: 40px">
           <template #body="{ data }">
             <Button
               aria-label="Открыть детали"
@@ -622,7 +638,7 @@ const launchBlockReason = computed(() => {
             <dd class="u-tabular">{{ formatNumber(selected.score, 2) }}</dd>
           </div>
           <div class="details__item">
-            <dt>Net ожидание</dt>
+            <dt>Ожидание за сделку</dt>
             <dd><PercentText :value="selected.net_expectancy ?? null" size="sm" signed :decimals="3" /></dd>
           </div>
           <div class="details__item">
@@ -817,6 +833,15 @@ const launchBlockReason = computed(() => {
 
 .screener__table {
   font-size: var(--font-12);
+}
+
+.screener__table :deep(.p-datatable-table) {
+  width: 100%;
+  min-width: 860px;
+}
+
+.screener__table :deep(.p-datatable-header-cell) {
+  white-space: nowrap;
 }
 
 .screener__table :deep(.p-datatable-tbody > tr) {

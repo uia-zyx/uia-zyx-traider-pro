@@ -70,6 +70,21 @@ const STATUS_FILTERS = [
 
 const statusFilter = ref<string | null>(null)
 
+/** Human-readable names for the server job kinds. */
+const JOB_KIND_LABELS: Record<string, string> = {
+  train_experiment: 'Обучение модели',
+  screener_run: 'Скрининг',
+  data_sync: 'Синхронизация данных',
+  market_discovery: 'Обновление справочника',
+  replay_session: 'Воспроизведение',
+  feature_warmup: 'Прогрев признаков',
+  backtest: 'Бэктест',
+}
+
+function jobKindLabel(kind: string): string {
+  return JOB_KIND_LABELS[kind] ?? kind
+}
+
 const filteredJobs = computed(() => {
   const items = jobs.data.value?.items ?? []
   if (!statusFilter.value) return items
@@ -331,15 +346,16 @@ const logLevelClass = (level: string | undefined): string => {
 
 <template>
   <div class="workspace">
-    <div class="jobs__head">
-      <div>
-        <h2 class="jobs__title">Задачи</h2>
-        <p class="jobs__subtitle u-muted">
+    <div class="page-head">
+      <div class="page-head__title">
+        <p class="page-head__eyebrow">Система</p>
+        <h1>Задачи</h1>
+        <p class="page-head__lead">
           Очередь фоновых задач: обучение, скрининг, загрузка данных и прогрев признаков.
-          Журналы и статусы обновляются автоматически, пока задача выполняется.
+          Журналы и статусы обновляются автоматически.
         </p>
       </div>
-      <div class="jobs__head-actions">
+      <div class="page-head__actions">
         <Select
           v-model="statusFilter"
           :options="STATUS_FILTERS"
@@ -397,22 +413,22 @@ const logLevelClass = (level: string | undefined): string => {
           :selection="currentJob"
           @update:selection="(value) => value && selectJob(value)"
         >
-          <Column frozen header="Задача" style="min-width: 190px">
+          <Column frozen header="Задача" style="min-width: 128px">
             <template #body="{ data }">
               <div class="jobs__job-cell">
-                <strong class="jobs__kind">{{ data.kind }}</strong>
+                <strong class="jobs__kind">{{ jobKindLabel(data.kind) }}</strong>
                 <span class="u-mono jobs__id">{{ data.job_id.slice(0, 10) }}</span>
               </div>
             </template>
           </Column>
 
-          <Column header="Статус" style="min-width: 120px">
+          <Column header="Статус" style="min-width: 84px">
             <template #body="{ data }">
               <StatusIndicator :status="data.status" size="sm" />
             </template>
           </Column>
 
-          <Column header="Прогресс" style="min-width: 130px">
+          <Column header="Прогресс" style="min-width: 78px">
             <template #body="{ data }">
               <div class="jobs__progress">
                 <div class="jobs__bar" role="presentation">
@@ -426,19 +442,19 @@ const logLevelClass = (level: string | undefined): string => {
             </template>
           </Column>
 
-          <Column header="Этап" style="min-width: 130px">
+          <Column header="Этап" style="min-width: 68px">
             <template #body="{ data }">
               <span class="jobs__stage">{{ data.stage || '—' }}</span>
             </template>
           </Column>
 
-          <Column header="Создана" style="min-width: 120px">
+          <Column header="Создана" style="min-width: 76px">
             <template #body="{ data }">
               <FreshnessIndicator :at="data.created_at" compact />
             </template>
           </Column>
 
-          <Column header="Попытки" style="min-width: 80px">
+          <Column header="Попытки" style="min-width: 56px">
             <template #body="{ data }">
               <span class="u-tabular">{{ data.attempts ?? 1 }}</span>
             </template>
@@ -452,7 +468,7 @@ const logLevelClass = (level: string | undefined): string => {
           <template v-if="currentJob">
             <div class="jd__head">
               <div class="jd__title">
-                <h2>{{ currentJob.kind }}</h2>
+                <h2>{{ jobKindLabel(currentJob.kind) }}</h2>
                 <div class="jd__id-row">
                   <code class="u-mono jd__id">{{ currentJob.job_id }}</code>
                   <Button
@@ -488,7 +504,7 @@ const logLevelClass = (level: string | undefined): string => {
                 <dd>{{ formatDateTime(currentJob.finished_at) }}</dd>
               </div>
               <div class="jd__kv-row">
-                <dt>Heartbeat</dt>
+                <dt>Последний сигнал задачи</dt>
                 <dd>{{ formatDateTime(currentJob.heartbeat_at) }}</dd>
               </div>
               <div class="jd__kv-row">
@@ -705,6 +721,11 @@ const logLevelClass = (level: string | undefined): string => {
 
 .jobs__table {
   font-size: var(--font-12);
+}
+
+.jobs__table :deep(.p-datatable-tbody > tr > td),
+.jobs__table :deep(.p-datatable-thead > tr > th) {
+  padding-inline: 8px;
 }
 
 .jobs__table :deep(.p-datatable-tbody > tr) {
