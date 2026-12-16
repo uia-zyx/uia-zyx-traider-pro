@@ -98,7 +98,7 @@ function goToJobs(): void {
         v-if="apiDegraded"
         type="button"
         class="header__btn header__btn--danger"
-        aria-label="API недоступен, открыть состояние"
+        aria-label="Сервер недоступен, открыть состояние"
         @click="goToJobs"
       >
         <CircleAlert :size="16" aria-hidden="true" />

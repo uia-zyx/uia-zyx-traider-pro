@@ -6,7 +6,7 @@
  * `vite.config.ts`.
  */
 import { use } from 'echarts/core'
-import { LineChart, BarChart, CandlestickChart, ScatterChart } from 'echarts/charts'
+import { LineChart, BarChart, CandlestickChart, ScatterChart, PieChart } from 'echarts/charts'
 import {
   GridComponent,
   TooltipComponent,
@@ -26,6 +26,7 @@ use([
   BarChart,
   CandlestickChart,
   ScatterChart,
+  PieChart,
   GridComponent,
   TooltipComponent,
   LegendComponent,

@@ -28,19 +28,19 @@ const streamHealth = computed(() => tasks.streamHealth)
 
 const descriptor = computed(() => {
   if (apiReachable.value === false) {
-    return { icon: WifiOff, label: 'API недоступен', tone: 'negative' as const }
+    return { icon: WifiOff, label: 'Сервер недоступен', tone: 'negative' as const }
   }
   if (streamHealth.value === 'polling') {
-    return { icon: RefreshCw, label: 'Поток → опрос', tone: 'warning' as const }
+    return { icon: RefreshCw, label: 'Обновления с задержкой', tone: 'warning' as const }
   }
   if (streamHealth.value === 'reconnecting') {
     return { icon: RefreshCw, label: 'Переподключение', tone: 'warning' as const }
   }
   if (streamHealth.value === 'open') {
-    return { icon: Radio, label: 'Поток активен', tone: 'positive' as const }
+    return { icon: Radio, label: 'Обновления в реальном времени', tone: 'positive' as const }
   }
   if (apiReachable.value === true) {
-    return { icon: Wifi, label: 'API доступен', tone: 'positive' as const }
+    return { icon: Wifi, label: 'Сервер доступен', tone: 'positive' as const }
   }
   return { icon: Wifi, label: 'Состояние неизвестно', tone: 'neutral' as const }
 })

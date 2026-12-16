@@ -52,7 +52,7 @@ const GROUPS: NavGroup[] = [
       { name: 'screener', label: 'Скринер', icon: Funnel, hint: 'Отбор акций MOEX' },
       { name: 'lab', label: 'Лаборатория', icon: FlaskConical, hint: 'Обучение моделей' },
       { name: 'models', label: 'Модели', icon: Layers, hint: 'Сравнение и допуск' },
-      { name: 'simulations', label: 'Симуляции', icon: CirclePlay, hint: 'Replay без будущего' },
+      { name: 'simulations', label: 'Симуляции', icon: CirclePlay, hint: 'Повтор истории без будущего' },
     ],
   },
   {
@@ -60,7 +60,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { name: 'data', label: 'Данные', icon: Database, hint: 'Загрузка и покрытие' },
       { name: 'jobs', label: 'Задачи', icon: ListChecks, hint: 'Очередь и журналы' },
-      { name: 'settings', label: 'Настройки', icon: Settings, hint: 'Тема и окружение' },
+      { name: 'settings', label: 'Настройки', icon: Settings, hint: 'Тема и хранение данных' },
     ],
   },
 ]
@@ -129,7 +129,7 @@ function badgeFor(item: NavItem): string {
 
     <div class="rail__footer">
       <p v-if="!collapsed" class="rail__note u-muted">
-        Локальное пространство<br />MOEX · paper · live выключен
+        Локальное пространство<br />MOEX · виртуальная торговля
       </p>
     </div>
   </nav>

@@ -60,7 +60,9 @@ watch(
     const current = context.accountId
     const found = paperAccounts.find((account) => account.account_id === current)
     if (found) return
-    const fallback = paperAccounts[0]
+    // One working account: prefer the canonical «Виртуальный счёт».
+    const fallback =
+      paperAccounts.find((account) => account.name === 'Виртуальный счёт') ?? paperAccounts[0]
     if (fallback) {
       context.setAccountId(fallback.account_id)
       return

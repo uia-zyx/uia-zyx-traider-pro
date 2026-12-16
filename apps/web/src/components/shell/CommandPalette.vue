@@ -13,6 +13,7 @@ import { Search, CornerDownRight, ArrowUp, ArrowDown } from 'lucide-vue-next'
 import { useAccounts, useModels, useDatasets } from '@/api/queries'
 import { useContextStore } from '@/stores/context'
 import { usePreferencesStore } from '@/stores/preferences'
+import { formatDateTime } from '@/lib/format'
 import type { RouteLocationRaw } from 'vue-router'
 
 interface Command {
@@ -43,12 +44,12 @@ const NAV_COMMANDS: Command[] = [
   { id: 'nav-screener', label: 'Скринер', hint: 'Отбор акций MOEX', group: 'Экраны', to: { name: 'screener' } },
   { id: 'nav-lab', label: 'Лаборатория', hint: 'Обучение моделей', group: 'Экраны', to: { name: 'lab' } },
   { id: 'nav-models', label: 'Модели', hint: 'Сравнение и допуск', group: 'Экраны', to: { name: 'models' } },
-  { id: 'nav-simulations', label: 'Симуляции', hint: 'Replay без будущего', group: 'Экраны', to: { name: 'simulations' } },
+  { id: 'nav-simulations', label: 'Симуляции', hint: 'Повтор истории без будущего', group: 'Экраны', to: { name: 'simulations' } },
   { id: 'nav-terminal', label: 'Терминал', hint: 'График и заявки', group: 'Экраны', to: { name: 'terminal' } },
   { id: 'nav-accounts', label: 'Счета', hint: 'Виртуальные счета', group: 'Экраны', to: { name: 'accounts' } },
   { id: 'nav-data', label: 'Данные', hint: 'Загрузка и покрытие', group: 'Экраны', to: { name: 'data' } },
   { id: 'nav-jobs', label: 'Задачи', hint: 'Очередь и журналы', group: 'Экраны', to: { name: 'jobs' } },
-  { id: 'nav-settings', label: 'Настройки', hint: 'Тема и окружение', group: 'Экраны', to: { name: 'settings' } },
+  { id: 'nav-settings', label: 'Настройки', hint: 'Тема и хранение данных', group: 'Экраны', to: { name: 'settings' } },
 ]
 
 const PREFERENCE_COMMANDS: Command[] = [
@@ -94,14 +95,32 @@ const PREFERENCE_COMMANDS: Command[] = [
   },
 ]
 
-const dynamicCommands = computed<Command[]>(() => {
-  const items: Command[] = []
+/** Russian names for model statuses shown in the command hint. */
+const STATUS_TEXT: Record<string, string> = {
+  candidate: 'кандидат',
+  validated: 'проверена',
+  rejected: 'отклонена',
+  approved_paper: 'допущена к виртуальной торговле',
+  paper_champion: 'ведущая модель',
+  suspended: 'приостановлена',
+}
 
-  // Only paper (virtual) accounts may become the trading context. A registry /
-  // broker account is read-only and separate: selecting it here would silently
-  // point every trading screen at the wrong entity.
-  for (const account of accounts.data.value?.items ?? []) {
-    if (account.kind !== 'paper' || account.status === 'closed') continue
+function statusText(status: string): string {
+  return STATUS_TEXT[status] ?? status
+}
+
+const dynamicCommands = computed<Command[]>(() => {  const items: Command[] = []
+
+  // Only the single working virtual account may become the trading context.
+  // A registry / broker account is read-only and separate.
+  const paperAccounts = (accounts.data.value?.items ?? []).filter(
+    (account) => account.kind === 'paper' && account.status !== 'closed',
+  )
+  const primaryPaper =
+    paperAccounts.find((account) => account.name === 'Виртуальный счёт') ??
+    paperAccounts[0] ??
+    null
+  for (const account of primaryPaper ? [primaryPaper] : []) {
     items.push({
       id: `account-${account.account_id}`,
       label: `Счёт: ${account.name}`,
@@ -116,7 +135,7 @@ const dynamicCommands = computed<Command[]>(() => {
     items.push({
       id: `model-${model.model_id}`,
       label: `Модель: ${model.name}`,
-      hint: `${model.algorithm} · ${model.status}`,
+      hint: `${model.algorithm} · ${statusText(model.status)}`,
       group: 'Модели',
       to: { name: 'models', query: { model: model.model_id } },
     })
@@ -125,7 +144,7 @@ const dynamicCommands = computed<Command[]>(() => {
   for (const dataset of datasets.data.value ?? []) {
     items.push({
       id: `dataset-${dataset.manifest_id}`,
-      label: `Набор: ${dataset.name || dataset.manifest_id.slice(0, 12)}`,
+      label: `Набор: ${dataset.name || `${formatDateTime(dataset.updated_at)} · ${dataset.interval_min} мин`}`,
       hint: `${dataset.bar_count} баров · ${dataset.interval_min} мин`,
       group: 'Данные',
       to: { name: 'data' },

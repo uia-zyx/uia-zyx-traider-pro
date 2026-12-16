@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 /**
  * Simulations (Симуляции).
  *
@@ -49,6 +49,8 @@ import {
   Info,
 } from 'lucide-vue-next'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
+import DonutChart from '@/components/charts/DonutChart.vue'
+import BarChart from '@/components/charts/BarChart.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import RetryPanel from '@/components/ui/RetryPanel.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
@@ -123,7 +125,7 @@ const models = useModels()
 
 const datasetOptions = computed(() =>
   (datasets.data.value ?? []).map((dataset) => ({
-    label: dataset.name || dataset.manifest_id.slice(0, 16),
+    label: dataset.name || `${formatDateTime(dataset.updated_at)} · ${dataset.interval_min} мин`,
     value: dataset.manifest_id,
   })),
 )
@@ -265,7 +267,7 @@ function submitCreate(): void {
       controlError.value = null
       queryClient.setQueryData(queryKeys.replaySession(created.session_id), created)
       tasks.notifySuccess(
-        'Сессия воспроизведения создана',
+        'Повтор истории создан',
         'Часы стоят в начале окна: будущие бары скрыты до сдвига виртуального времени.',
       )
       void replaySessions.refetch()
@@ -294,6 +296,10 @@ const selectedSessionRow = computed<ReplaySession | null>(
     replaySessions.data.value?.items.find((item) => item.session_id === selectedSessionId.value) ??
     null,
 )
+
+/** Instruments of the open replay's dataset, used to show tickers of visible bars. */
+const sessionManifestRef = computed(() => selectedSessionRow.value?.manifest_id ?? null)
+const sessionInstruments = useInstruments(sessionManifestRef)
 
 function openSession(id: string): void {
   if (selectedSessionId.value === id) return
@@ -337,13 +343,13 @@ const canStop = computed(
 )
 
 function controlBlockReason(action: ReplayAction): string {
-  if (!selectedSessionRow.value) return 'Сессия не выбрана'
+  if (!selectedSessionRow.value) return 'Повтор не выбран'
   if (replayControl.isPending.value) return 'Выполняется управляющее действие'
-  if (action === 'play' && isFinished.value) return 'Воспроизведение завершено — сбросьте сессию'
-  if (action === 'play' && isPlaying.value) return 'Уже воспроизводится'
-  if (action === 'pause' && !isPlaying.value) return 'Пауза доступна только во время воспроизведения'
+  if (action === 'play' && isFinished.value) return 'Повтор истории завершён — вернитесь к началу'
+  if (action === 'play' && isPlaying.value) return 'Уже выполняется'
+  if (action === 'pause' && !isPlaying.value) return 'Пауза доступна только во время повтора'
   if (action === 'step' && isPlaying.value) return 'Сначала поставьте на паузу'
-  if (action === 'step' && isFinished.value) return 'Воспроизведение завершено — сбросьте сессию'
+  if (action === 'step' && isFinished.value) return 'Повтор истории завершён — вернитесь к началу'
   if (action === 'stop' && isStopped.value) return 'Уже остановлено'
   return ''
 }
@@ -446,8 +452,8 @@ async function playbackLoop(token: number): Promise<void> {
       if (!done || done.status !== 'succeeded') {
         tickError.value =
           done?.status === 'failed'
-            ? 'Тик replay завершился ошибкой — воспроизведение остановлено.'
-            : 'Не удалось получить тик replay — воспроизведение остановлено.'
+            ? 'Очередной шаг повтора завершился ошибкой — повтор остановлен.'
+            : 'Не удалось выполнить шаг повтора — повтор остановлен.'
         break
       }
       const result = (done.result ?? {}) as TickResult
@@ -498,8 +504,8 @@ async function playbackLoop(token: number): Promise<void> {
       if (token === loopSeq) {
         tickError.value =
           error instanceof ApiError
-            ? `Тик replay не выполнен: ${error.message}`
-            : 'Тик replay не выполнен.'
+            ? `Шаг повтора не выполнен: ${error.message}`
+            : 'Шаг повтора не выполнен.'
       }
       break
     }
@@ -563,12 +569,23 @@ const timelinePercent = computed(() => {
 const lastBars = computed(() => lastControl.value?.bars.rows ?? [])
 const lastBarsCount = computed(() => lastControl.value?.bars.count ?? null)
 const lastBarsWithheld = computed(() => lastControl.value?.bars.withheld ?? null)
-const lastBarsRule = computed(() => lastControl.value?.rule ?? 'available_at <= virtual_clock')
 
 function barCell(row: Record<string, unknown>, key: string): string {
   const value = row[key]
   if (value === null || value === undefined || value === '') return '—'
   return typeof value === 'number' ? String(value) : String(value)
+}
+
+/** Ticker of a visible bar row, never the internal instrument key. */
+function barInstrumentLabel(row: Record<string, unknown>): string {
+  const id = row.instrument_id
+  const found = (sessionInstruments.data.value ?? []).find(
+    (instrument) => instrument.instrument_id === id,
+  )
+  if (found) return found.symbol ?? found.secid ?? '—'
+  const ticker = row.symbol ?? row.secid
+  if (ticker !== null && ticker !== undefined && ticker !== '') return String(ticker)
+  return '—'
 }
 
 /* ========================================================================= */
@@ -588,6 +605,8 @@ const simInstrumentOptions = computed(() =>
     value: instrument.instrument_id,
   })),
 )
+
+
 
 watch(
   () => datasets.data.value,
@@ -641,6 +660,15 @@ const runSimulation = useRunSimulation()
 const simResult = ref<SimulationResponse | null>(null)
 const simError = ref<ApiError | null>(null)
 
+/** Ticker for the run result — never the internal instrument key. */
+const simInstrumentLabel = computed(() => {
+  const found = (simInstruments.data.value ?? []).find(
+    (instrument) => instrument.instrument_id === simResult.value?.instrument_id,
+  )
+  if (found) return found.symbol ?? found.secid ?? found.short_name ?? '—'
+  return '—'
+})
+
 function simulationRequest(): SimulationRequest | null {
   if (simBlockReason.value || !simInstrumentId.value) return null
   return {
@@ -666,7 +694,7 @@ function submitSimulation(): void {
       simResult.value = result
       tasks.notifySuccess(
         'Симуляция выполнена',
-        `Инструмент ${result.instrument_id}: ${result.bars} баров, ${result.trades.length} сделок.`,
+        `${result.bars} баров, ${result.trades.length} сделок.`,
       )
     },
     onError: (error) => {
@@ -762,6 +790,32 @@ const simDrawdownPoints = computed<EquityPoint[]>(() => {
 
 const simTradeCount = computed(() => simResult.value?.trades.length ?? 0)
 
+/** Buys vs sells among executed trades. */
+const simSideSegments = computed(() => {
+  let buys = 0
+  let sells = 0
+  for (const trade of simResult.value?.trades ?? []) {
+    if (trade.side === 'buy') buys += 1
+    else if (trade.side === 'sell') sells += 1
+  }
+  return [
+    { label: 'Покупки', value: buys },
+    { label: 'Продажи', value: sells },
+  ].filter((segment) => segment.value > 0)
+})
+
+/** Cost items as a bar chart (numeric ones only). */
+const simCostBars = computed(() => {
+  const costs = simResult.value?.costs
+  if (!costs) return []
+  return SIM_COST_KEYS.flatMap((item) => {
+    const raw = costs[item.key]
+    const numeric = typeof raw === 'number' ? raw : Number(raw)
+    if (!Number.isFinite(numeric)) return []
+    return [{ label: item.label, value: numeric, tone: 'neutral' as const }]
+  })
+})
+
 function tradeSideLabel(side: string): string {
   if (side === 'buy') return 'Покупка'
   if (side === 'sell') return 'Продажа'
@@ -810,7 +864,7 @@ onBeforeUnmount(() => {
         <p class="page-head__eyebrow">Исследования</p>
         <h1>Симуляции</h1>
         <p class="page-head__lead">
-          Воспроизведение истории с виртуальными часами, которые не видят будущих баров, и
+          Повтор истории с виртуальными часами, которые не видят будущих баров, и
           быстрый прогон одного инструмента с реальными издержками.
         </p>
       </div>
@@ -818,7 +872,7 @@ onBeforeUnmount(() => {
 
     <Tabs v-model:value="activeTab">
       <TabList>
-        <Tab value="replay">Воспроизведение</Tab>
+        <Tab value="replay">Повтор истории</Tab>
         <Tab value="quick">Быстрый прогон</Tab>
       </TabList>
 
@@ -828,11 +882,11 @@ onBeforeUnmount(() => {
           <div class="sims__grid">
             <!-- sessions -->
             <div class="u-stack">
-              <GlassPanel label="Сессии воспроизведения">
+              <GlassPanel label="Повторы истории">
                 <div class="u-row u-row--nowrap">
-                  <h2 class="u-grow">Сессии воспроизведения</h2>
+                  <h2 class="u-grow">Повторы истории</h2>
                   <Button
-                    aria-label="Обновить список сессий"
+                    aria-label="Обновить список повторов"
                     severity="secondary"
                     text
                     size="small"
@@ -847,14 +901,14 @@ onBeforeUnmount(() => {
                   v-if="replaySessions.isError.value"
                   :error="replaySessions.error.value"
                   compact
-                  title="Сессии воспроизведения недоступны"
+                  title="Повторы истории недоступны"
                   @retry="replaySessions.refetch()"
                 />
                 <SkeletonBlock v-else-if="replaySessions.isPending.value" :lines="4" />
                 <EmptyState
                   v-else-if="(replaySessions.data.value?.items ?? []).length === 0"
-                  title="Сессий воспроизведения ещё нет"
-                  description="Создайте сессию справа: виртуальные часы начнутся с выбранного момента и не откроют будущие бары."
+                  title="Повторов истории ещё нет"
+                  description="Создайте повтор справа: виртуальные часы начнутся с выбранного момента и не откроют будущие бары."
                   compact
                 />
                 <DataTable
@@ -865,11 +919,13 @@ onBeforeUnmount(() => {
                   class="sims__table"
                   responsive-layout="scroll"
                 >
-                  <Column header="Сессия" style="min-width: 150px">
+                  <Column header="Повтор" style="min-width: 150px">
                     <template #body="{ data }">
                       <div class="sims__cell">
-                        <code class="u-mono">{{ data.session_id.slice(0, 12) }}</code>
-                        <span class="u-muted sims__cell-sub">{{ data.manifest_id.slice(0, 14) }}</span>
+                        <span>с {{ formatDateTime(data.start) }}</span>
+                        <span class="u-muted sims__cell-sub">
+                          по {{ formatDateTime(data.end) }}
+                        </span>
                       </div>
                     </template>
                   </Column>
@@ -908,9 +964,9 @@ onBeforeUnmount(() => {
               </GlassPanel>
 
               <!-- create -->
-              <GlassPanel label="Новая сессия воспроизведения">
+              <GlassPanel label="Новый повтор истории">
                 <div class="u-row u-row--nowrap">
-                  <h2 class="u-grow">Открыть сессию</h2>
+                  <h2 class="u-grow">Создать повтор</h2>
                   <CirclePlay :size="15" aria-hidden="true" class="u-muted" />
                 </div>
 
@@ -1024,7 +1080,7 @@ onBeforeUnmount(() => {
                 </div>
 
                 <Message v-if="createError" severity="error" :closable="false">
-                  Не удалось создать сессию: {{ createError.message }}
+                  Не удалось создать повтор: {{ createError.message }}
                   <ul v-if="createError.fieldErrors.length" class="sims__field-errors">
                     <li v-for="field in createError.fieldErrors" :key="field.field">
                       <code>{{ field.field }}</code> — {{ field.message }}
@@ -1036,7 +1092,7 @@ onBeforeUnmount(() => {
 
                 <div class="sims__actions">
                   <Button
-                    label="Создать сессию"
+                    label="Создать повтор"
                     :loading="createReplay.isPending.value"
                     :disabled="Boolean(createBlockReason) || createReplay.isPending.value"
                     @click="submitCreate"
@@ -1049,7 +1105,7 @@ onBeforeUnmount(() => {
 
             <!-- active session -->
             <div class="u-stack">
-              <GlassPanel label="Управление воспроизведением">
+              <GlassPanel label="Управление повтором">
                 <div class="u-row u-row--nowrap">
                   <h2 class="u-grow">Виртуальные часы</h2>
                   <Clock :size="15" aria-hidden="true" class="u-muted" />
@@ -1059,15 +1115,15 @@ onBeforeUnmount(() => {
                   v-if="session.isError.value"
                   :error="session.error.value"
                   compact
-                  title="Сессия недоступна"
+                  title="Повтор недоступен"
                   @retry="session.refetch()"
                 />
                 <SkeletonBlock v-else-if="session.isPending.value && selectedSessionId" :lines="5" />
 
                 <EmptyState
                   v-else-if="!selectedSessionRow"
-                  title="Сессия не выбрана"
-                  description="Создайте сессию воспроизведения или откройте существующую из списка слева."
+                  title="Повтор не выбран"
+                  description="Создайте повтор истории или откройте существующий из списка слева."
                   compact
                 />
 
@@ -1079,7 +1135,6 @@ onBeforeUnmount(() => {
                       <Tag :value="`${selectedSessionRow.interval_min} мин`" severity="secondary" />
                       <FreshnessIndicator :at="selectedSessionRow.updated_at" label="обновлено" />
                     </div>
-                    <code class="u-mono u-muted">{{ selectedSessionRow.session_id }}</code>
                   </div>
 
                   <dl class="replay__kv">
@@ -1126,7 +1181,7 @@ onBeforeUnmount(() => {
                   <div class="replay__controls">
                     <Button
                       v-if="!isPlaying"
-                      label="Воспроизвести"
+                      label="Запустить повтор"
                       :loading="replayControl.isPending.value"
                       :disabled="!canPlay"
                       :aria-describedby="controlBlockReason('play') ? 'replay-play-reason' : undefined"
@@ -1155,7 +1210,7 @@ onBeforeUnmount(() => {
                       <template #icon><SkipForward :size="15" aria-hidden="true" /></template>
                     </Button>
                     <Button
-                      label="Сброс"
+                      label="Вернуть к началу"
                       severity="secondary"
                       :loading="replayControl.isPending.value"
                       :disabled="!canReset"
@@ -1183,13 +1238,12 @@ onBeforeUnmount(() => {
                       option-label="label"
                       option-value="value"
                       :disabled="replayControl.isPending.value || isFinished"
-                      aria-label="Скорость воспроизведения"
+                      aria-label="Скорость повтора"
                       class="replay__speed-select"
                       @update:model-value="(value) => changeSpeed(Number(value))"
                     />
                     <p class="u-muted replay__speed-hint">
-                      Пока сессия воспроизводится, экран запрашивает реальные тики
-                      <code class="u-mono">replay_session</code>; часы двигаются только вперёд.
+                      Пока повтор идёт, часы двигаются только вперёд — по одному шагу за раз.
                     </p>
                   </div>
 
@@ -1207,7 +1261,7 @@ onBeforeUnmount(() => {
                 <div class="replay__bars-head">
                   <h2>Видимые бары</h2>
                   <Tag
-                    :value="`правило: ${lastBarsRule}`"
+                    :value="'только уже доступные данные'"
                     severity="secondary"
                     class="replay__rule-tag"
                   />
@@ -1239,35 +1293,35 @@ onBeforeUnmount(() => {
                   :paginator="lastBars.length > 15"
                   :rows="15"
                 >
-                  <Column header="Бар (ts)" style="min-width: 150px">
+                  <Column header="Бар" style="min-width: 150px">
                     <template #body="{ data }">
                       <span class="u-tabular">{{ formatDateTime(barCell(data, 'ts')) }}</span>
                     </template>
                   </Column>
-                  <Column header="Доступен" style="min-width: 150px">
+                  <Column header="Стал доступен" style="min-width: 150px">
                     <template #body="{ data }">
                       <span class="u-tabular">{{ formatDateTime(barCell(data, 'available_at')) }}</span>
                     </template>
                   </Column>
                   <Column header="Инструмент" style="min-width: 120px">
                     <template #body="{ data }">
-                      <span class="u-mono">{{ barCell(data, 'instrument_id') }}</span>
+                      <span class="u-mono">{{ barInstrumentLabel(data) }}</span>
                     </template>
                   </Column>
-                  <Column header="Close" style="min-width: 90px">
+                  <Column header="Цена закрытия" style="min-width: 90px">
                     <template #body="{ data }">
                       <span class="u-tabular">{{ barCell(data, 'close') }}</span>
                     </template>
                   </Column>
-                  <Column header="Volume" style="min-width: 90px">
+                  <Column header="Объём" style="min-width: 90px">
                     <template #body="{ data }">
                       <span class="u-tabular">{{ barCell(data, 'volume') }}</span>
                     </template>
                   </Column>
                 </DataTable>
                 <p v-else class="replay__bars-empty u-muted">
-                  Бары появятся после шага или воспроизведения: экран показывает только то, что
-                  вернул сервер в ответе на управляющее действие.
+                  Бары появятся после шага или запуска повтора: экран показывает только то, что
+                  вернул сервер.
                 </p>
                 <p v-if="lastControl?.bars.truncated" class="replay__bars-empty u-muted">
                   Сервер вернул сокращённую выборку (до 500 строк).
@@ -1275,14 +1329,14 @@ onBeforeUnmount(() => {
               </GlassPanel>
 
               <!-- trades unavailable -->
-              <GlassPanel label="Сделки воспроизведения">
+              <GlassPanel label="Сделки при повторе">
                 <div class="u-row u-row--nowrap">
                   <h2 class="u-grow">Сделки и исполнения</h2>
                   <CircleAlert :size="15" aria-hidden="true" class="u-muted" />
                 </div>
                 <EmptyState
-                  title="Воспроизведение не отдаёт сделки"
-                  description="Сессия replay хранит виртуальные часы и видимые бары; журнала сделок и исполнений у неё нет. Экран не придумывает сделки: для исполнений используйте paper-счёт в «Терминале» или быстрый прогон."
+                  title="Повтор истории не показывает сделки"
+                  description="Повтор хранит виртуальные часы и видимые бары; журнала сделок и исполнений у него нет. Экран не придумывает сделки: для исполнений используйте виртуальный счёт в «Терминале» или быстрый прогон."
                   tone="warning"
                   compact
                 >
@@ -1457,10 +1511,9 @@ onBeforeUnmount(() => {
                 </div>
 
                 <p class="u-muted sims__hint">
-                  Сигнал по умолчанию — причинный моментум: знак предыдущего изменения цены
-                  сравнивается с порогом. Сделки исполняются по следующей доступной цене
-                  (<code class="u-mono">next_available_quote</code>) с явными комиссией и
-                  проскальзыванием. Короткие позиции не открываются.
+                  Сигнал по умолчанию — следование за предыдущим движением цены: его знак
+                  сравнивается с порогом. Сделки исполняются по следующей доступной цене,
+                  с явными комиссией и проскальзыванием. Короткие позиции не открываются.
                 </p>
 
                 <Message v-if="simError" severity="error" :closable="false">
@@ -1479,7 +1532,7 @@ onBeforeUnmount(() => {
                     <template #icon><Activity :size="15" aria-hidden="true" /></template>
                   </Button>
                   <Button
-                    label="В фоне (job simulate)"
+                    label="Запустить в фоне"
                     severity="secondary"
                     :loading="submitJob.isPending.value || Boolean(backgroundJobId)"
                     :disabled="Boolean(simBlockReason) || Boolean(backgroundJobId) || submitJob.isPending.value"
@@ -1502,17 +1555,14 @@ onBeforeUnmount(() => {
                   <Info :size="15" aria-hidden="true" class="u-muted" />
                 </div>
                 <p class="u-muted sims__hint">
-                  Поддерживается <strong>{{ simulationScope.data.value.supported_instruments }}</strong>
-                  инструмент за прогон
-                  (<code class="u-mono">{{ simulationScope.data.value.scope }}</code>).
-                  Мульти-инструментальная портфельная симуляция:
+                  За один прогон проверяется <strong>{{ simulationScope.data.value.supported_instruments }}</strong>
+                  инструмент. Портфельная симуляция по нескольким инструментам:
                   <strong>{{ simulationScope.data.value.multi_instrument.supported ? 'да' : 'нет' }}</strong>.
                   {{ simulationScope.data.value.multi_instrument.reason }}
                 </p>
                 <p class="u-muted sims__hint">
-                  Исполнение: <code class="u-mono">{{ simulationScope.data.value.execution_model }}</code>;
-                  при одновременном стопе и тейке срабатывает
-                  <code class="u-mono">{{ simulationScope.data.value.tie_break }}</code>.
+                  Если стоп-лосс и тейк-профит срабатывают одновременно, приоритет задан
+                  правилом сервера.
                 </p>
               </GlassPanel>
             </div>
@@ -1538,11 +1588,10 @@ onBeforeUnmount(() => {
                   <div class="sims__result-head">
                     <div class="sims__result-meta">
                       <StatusIndicator status="ok" label="прогон выполнен" size="sm" />
-                      <Tag :value="simResult.instrument_id" severity="secondary" />
+                      <Tag :value="simInstrumentLabel" severity="secondary" />
                       <Tag :value="`${simResult.bars} баров`" severity="secondary" />
                       <FreshnessIndicator :at="simResult.generated_at" label="расчёт" />
                     </div>
-                    <Tag :value="`scope: ${simResult.scope}`" severity="info" />
                   </div>
 
                   <div class="sims__kpis">
@@ -1557,7 +1606,7 @@ onBeforeUnmount(() => {
                       size="sm"
                     />
                     <MetricCard
-                      label="Net P&L"
+                      label="Чистый результат"
                       :value="formatMoney(simResult.metrics.net_pnl)"
                       :delta="formatPercent(simResult.metrics.net_pnl_pct)"
                       :delta-tone="simResult.metrics.net_pnl_pct > 0 ? 'positive' : simResult.metrics.net_pnl_pct < 0 ? 'negative' : 'neutral'"
@@ -1699,6 +1748,27 @@ onBeforeUnmount(() => {
                       <dd class="u-tabular">{{ costValue(item.key) }}</dd>
                     </div>
                   </dl>
+                  <div v-if="simSideSegments.length > 0 || simCostBars.length > 0" class="sims__visuals">
+                    <div v-if="simSideSegments.length > 0" class="sims__visual">
+                      <h3>Сделки по сторонам</h3>
+                      <DonutChart
+                        :segments="simSideSegments"
+                        :center-value="String(simTradeCount)"
+                        center-label="сделок"
+                        :description="'Покупки и продажи в прогоне'"
+                        :height="120"
+                        legend-position="bottom"
+                      />
+                    </div>
+                    <div v-if="simCostBars.length > 0" class="sims__visual">
+                      <h3>Параметры издержек</h3>
+                      <BarChart
+                        :items="simCostBars"
+                        :description="'Параметры издержек прогона'"
+                        :height="140"
+                      />
+                    </div>
+                  </div>
                   <p v-if="simResult.skipped.length > 0" class="u-muted sims__hint">
                     Пропущено сигналов: {{ simResult.skipped.length }} (причины — в ответе
                     сервера; экран не выдумывает исполнения).
@@ -1714,6 +1784,33 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.sims__visuals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  margin-top: var(--space-2);
+}
+
+.sims__visual {
+  min-width: 0;
+}
+
+.sims__visual h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+@media (max-width: 767px) {
+  .sims__visuals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .sims__head {
   display: flex;
   align-items: flex-start;

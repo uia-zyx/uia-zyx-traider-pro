@@ -48,9 +48,12 @@ export const useContextStore = defineStore('context', () => {
   const intervalMin = ref<number>(Number(read(KEYS.intervalMin)) || 60)
   const instrumentId = ref<string | null>(null)
   const symbol = ref<string | null>(read(KEYS.symbol))
-  /** Hand-off channel between views: screener row → lab, model → terminal. */
+  /** Hand-off channel between views: screener → lab, screener → data, model → terminal. */
   const pendingUniverse = ref<string[]>([])
   const pendingModelId = ref<string | null>(null)
+  /** Instruments picked in the screener and waiting to be downloaded on the Data screen. */
+  const pendingDataInstrumentIds = ref<string[]>([])
+  const pendingDataInstrumentLabels = ref<Record<string, string>>({})
 
   /* -------- derived ----------------------------------------------------- */
   const hasAccount = computed(() => Boolean(accountId.value))
@@ -103,6 +106,27 @@ export const useContextStore = defineStore('context', () => {
     return value
   }
 
+  /** Hand instruments from the screener to the Data screen's download form. */
+  function setPendingDataInstruments(ids: string[], labels: Record<string, string> = {}): void {
+    pendingDataInstrumentIds.value = [...ids]
+    pendingDataInstrumentLabels.value = { ...labels }
+  }
+
+  function consumePendingDataInstruments(): { ids: string[]; labels: Record<string, string> } {
+    const value = {
+      ids: [...pendingDataInstrumentIds.value],
+      labels: { ...pendingDataInstrumentLabels.value },
+    }
+    pendingDataInstrumentIds.value = []
+    pendingDataInstrumentLabels.value = {}
+    return value
+  }
+
+  function clearPendingDataInstruments(): void {
+    pendingDataInstrumentIds.value = []
+    pendingDataInstrumentLabels.value = {}
+  }
+
   function reset(): void {
     accountId.value = null
     manifestId.value = null
@@ -110,6 +134,8 @@ export const useContextStore = defineStore('context', () => {
     symbol.value = null
     pendingUniverse.value = []
     pendingModelId.value = null
+    pendingDataInstrumentIds.value = []
+    pendingDataInstrumentLabels.value = {}
     mode.value = 'paper'
     intervalMin.value = 60
   }
@@ -130,6 +156,8 @@ export const useContextStore = defineStore('context', () => {
     symbol,
     pendingUniverse,
     pendingModelId,
+    pendingDataInstrumentIds,
+    pendingDataInstrumentLabels,
     // derived
     hasAccount,
     hasDataset,
@@ -144,6 +172,9 @@ export const useContextStore = defineStore('context', () => {
     consumePendingUniverse,
     setPendingModel,
     consumePendingModel,
+    setPendingDataInstruments,
+    consumePendingDataInstruments,
+    clearPendingDataInstruments,
     reset,
   }
 })

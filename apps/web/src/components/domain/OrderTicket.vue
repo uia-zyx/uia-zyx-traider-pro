@@ -56,6 +56,25 @@ const emit = defineEmits<{
   reconcile: []
 }>()
 
+/** Russian names for the order statuses the server returns. */
+const ORDER_STATUS_TEXT: Record<string, string> = {
+  new: 'новая',
+  pending: 'в обработке',
+  working: 'в работе',
+  accepted: 'принята',
+  partially_filled: 'исполнена частично',
+  filled: 'исполнена',
+  cancelled: 'отменена',
+  canceled: 'отменена',
+  rejected: 'отклонена',
+  expired: 'истекла',
+  unknown: 'статус уточняется',
+}
+
+function orderStatusText(status: string): string {
+  return ORDER_STATUS_TEXT[status] ?? 'статус уточняется'
+}
+
 /* ------------------------------------------------------------------ state */
 
 type Side = 'buy' | 'sell'
@@ -271,7 +290,10 @@ function submit(): void {
         // different logical action and must not be deduped against this one.
         resetSubmissionIdentity()
         resetPreview()
-        tasks.notifySuccess('Заявка принята', `${order.side} ${order.quantity} · ${order.status}`)
+        tasks.notifySuccess(
+          'Заявка принята',
+          `${order.side === 'sell' ? 'Продажа' : 'Покупка'} ${order.quantity} шт. · ${orderStatusText(order.status)}`,
+        )
         emit('submitted')
       },
       onError: (error) => {
@@ -499,7 +521,7 @@ const TYPE_OPTIONS: Array<{ label: string; value: OrderType }> = [
     <!-- Market: no price; the server needs a reference price for risk maths. -->
     <div v-else class="ticket__field">
       <label class="ticket__label" for="ticket-reference-price">
-        Ориентир цены (reference_price), ₽
+        Ориентир цены, ₽
       </label>
       <InputNumber
         id="ticket-reference-price"
@@ -627,7 +649,7 @@ const TYPE_OPTIONS: Array<{ label: string; value: OrderType }> = [
       <CircleCheck :size="15" aria-hidden="true" />
       <div>
         <p class="ticket__alert-title">Заявка принята</p>
-        <p class="ticket__alert-text u-mono">{{ lastOrderId }}</p>
+        <p class="ticket__alert-text">Она появилась в списке заявок.</p>
       </div>
     </div>
 

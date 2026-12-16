@@ -58,9 +58,9 @@ const tone = computed(() => {
 })
 
 const hint = computed(() => {
-  if (isNetwork.value) return 'Проверьте, что локальный API запущен, и повторите запрос.'
+  if (isNetwork.value) return 'Проверьте, что сервер запущен, и повторите запрос.'
   if (isForbidden.value) return 'Для этого действия нужен административный доступ.'
-  if (isContractGap.value) return 'Этот контракт ещё не опубликован в текущей сборке backend.'
+  if (isContractGap.value) return 'Эта возможность пока недоступна в текущей сборке.'
   return ''
 })
 
@@ -107,12 +107,6 @@ async function copyDiagnostics(): Promise<void> {
           <span class="u-muted"> — {{ item.message }}</span>
         </li>
       </ul>
-
-      <div class="error__meta">
-        <code v-if="code" class="u-mono">{{ code }}</code>
-        <code v-if="status" class="u-mono">HTTP {{ status }}</code>
-        <code v-if="requestId" class="u-mono">id: {{ requestId }}</code>
-      </div>
 
       <div class="error__actions">
         <Button

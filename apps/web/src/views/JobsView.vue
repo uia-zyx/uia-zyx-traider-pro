@@ -12,11 +12,6 @@ import Button from 'primevue/button'
 import Select from 'primevue/select'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
-import Tabs from 'primevue/tabs'
-import TabList from 'primevue/tablist'
-import Tab from 'primevue/tab'
-import TabPanels from 'primevue/tabpanels'
-import TabPanel from 'primevue/tabpanel'
 import Message from 'primevue/message'
 import { useConfirm } from 'primevue/useconfirm'
 import {
@@ -25,11 +20,10 @@ import {
   RotateCcw,
   Trash2,
   Clock,
-  Copy,
-  Check,
   Activity,
 } from 'lucide-vue-next'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
+import DonutChart from '@/components/charts/DonutChart.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import RetryPanel from '@/components/ui/RetryPanel.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
@@ -40,7 +34,6 @@ import { useJob, useJobLogs, useJobs } from '@/api/queries'
 import { useCancelJob, useDeleteJob, useResumeJob } from '@/api/mutations'
 import { useTasksStore, isTerminal } from '@/stores/tasks'
 import { ApiError } from '@/api/client'
-import { activeSubscriptions } from '@/api/sse'
 import {
   durationBetween,
   formatDateTime,
@@ -76,6 +69,23 @@ const filteredJobs = computed(() => {
   const items = jobs.data.value?.items ?? []
   if (!statusFilter.value) return items
   return items.filter((job) => job.status === statusFilter.value)
+})
+
+const jobStatusSegments = computed(() => {
+  const counts = new Map<string, number>()
+  for (const job of jobs.data.value?.items ?? []) {
+    const status = job.status || 'unknown'
+    counts.set(status, (counts.get(status) ?? 0) + 1)
+  }
+  const labels: Record<string, string> = {
+    queued: 'В очереди',
+    running: 'Выполняются',
+    succeeded: 'Успешно',
+    failed: 'Ошибка',
+    cancelled: 'Отменены',
+    interrupted: 'Прерваны',
+  }
+  return [...counts.entries()].map(([status, value]) => ({ label: labels[status] ?? status, value }))
 })
 
 /* --------------------------------------------------------------- selection */
@@ -128,7 +138,7 @@ function requestCancel(): void {
   if (!job) return
   confirm.require({
     header: 'Отменить задачу',
-    message: `Отменить задачу ${job.kind}? Уже выполненные шаги останутся в журнале.`,
+    message: `Отменить задачу «${jobKindLabel(job.kind)}»? Уже выполненные шаги останутся в журнале.`,
     icon: 'pi pi-exclamation-triangle',
     rejectLabel: 'Оставить',
     acceptLabel: 'Отменить задачу',
@@ -158,7 +168,7 @@ function requestResume(): void {
     header: 'Повторить задачу',
     message:
       'Повтор — это новый запуск с теми же параметрами, а не продолжение с точки остановки. ' +
-      'Уже посчитанные артефакты будут переиспользованы из кэша.',
+      'Уже посчитанные результаты будут взяты из кэша.',
     icon: 'pi pi-replay',
     rejectLabel: 'Отмена',
     acceptLabel: 'Запустить заново',
@@ -168,7 +178,7 @@ function requestResume(): void {
         { jobId: job.job_id },
         {
           onSuccess: (result) => {
-            actionNotice.value = `Создана новая задача ${result.job.job_id}. ${result.note}`.trim()
+            actionNotice.value = 'Задача запущена заново.'
             selectedId.value = result.job.job_id
             void jobs.refetch()
           },
@@ -187,7 +197,7 @@ function requestDelete(): void {
   confirm.require({
     header: 'Удалить задачу',
     message:
-      'Запись о задаче и её журнал будут удалены. Результаты (модель, эксперимент) останутся.',
+      'Запись о задаче и её журнал будут удалены. Результаты (модель, обучение) останутся.',
     icon: 'pi pi-trash',
     rejectLabel: 'Отмена',
     acceptLabel: 'Удалить',
@@ -234,16 +244,7 @@ function refresh(): void {
 /* --------------------------------------------------------------- derived */
 
 const logEntries = computed(() => selectedLogs.data.value?.items ?? [])
-const logCount = computed(() => logEntries.value.length)
 
-const sseCursor = computed(() => {
-  // The task store keeps the last seen event sequence per tracked job.
-  const entry = selectedId.value ? tasks.getJob(selectedId.value) : undefined
-  if (!entry || entry.lastSeq <= 0) return null
-  return entry.lastSeq
-})
-
-const subscriptions = computed(() => activeSubscriptions())
 const isTracked = computed(
   () => Boolean(selectedId.value) && tasks.activeJobIds.includes(selectedId.value ?? ''),
 )
@@ -271,42 +272,7 @@ const canDelete = computed(
   () => Boolean(currentJob.value) && isTerminal(currentJob.value?.status ?? '') && !deleteJob.isPending.value,
 )
 
-/* -------------------------------------------------------- copy to clipboard */
-
-const copied = ref(false)
-
-async function copyJobId(): Promise<void> {
-  if (!currentJob.value) return
-  try {
-    await navigator.clipboard.writeText(currentJob.value.job_id)
-    copied.value = true
-    window.setTimeout(() => {
-      copied.value = false
-    }, 1500)
-  } catch {
-    // Clipboard may be blocked; the id is selectable on screen anyway.
-  }
-}
-
-/* --------------------------------------------------------- request/result */
-
-const requestJson = computed(() => {
-  const request = currentJob.value?.request
-  if (!request || Object.keys(request).length === 0) return null
-  return JSON.stringify(request, null, 2)
-})
-
-const resultJson = computed(() => {
-  const result = currentJob.value?.result
-  if (!result || Object.keys(result).length === 0) return null
-  return JSON.stringify(result, null, 2)
-})
-
-const errorJson = computed(() => {
-  const error = currentJob.value?.error
-  if (!error || Object.keys(error).length === 0) return null
-  return JSON.stringify(error, null, 2)
-})
+/* --------------------------------------------------------- messages */
 
 const errorMessage = computed(() => {
   const error = currentJob.value?.error
@@ -315,7 +281,17 @@ const errorMessage = computed(() => {
   return typeof message === 'string' ? message : ''
 })
 
-const activeTab = ref('logs')
+const LOG_LEVEL_LABELS: Record<string, string> = {
+  info: 'сообщение',
+  warning: 'предупреждение',
+  warn: 'предупреждение',
+  error: 'ошибка',
+  debug: 'подробно',
+}
+
+function logLevelLabel(level: string | undefined): string {
+  return LOG_LEVEL_LABELS[(level ?? '').toLowerCase()] ?? 'сообщение'
+}
 
 watch(selectedId, () => {
   actionError.value = null
@@ -338,7 +314,7 @@ const logLevelClass = (level: string | undefined): string => {
         <p class="page-head__eyebrow">Система</p>
         <h1>Задачи</h1>
         <p class="page-head__lead">
-          Очередь фоновых задач: обучение, скрининг, загрузка данных и прогрев признаков.
+          Очередь фоновых задач: обучение, скрининг, загрузка данных и подготовка признаков.
           Журналы и статусы обновляются автоматически.
         </p>
       </div>
@@ -349,11 +325,11 @@ const logLevelClass = (level: string | undefined): string => {
           option-label="label"
           option-value="value"
           placeholder="Статус"
-          aria-label="Фильтр по статусу"
+          :aria-label="'Фильтр по статусу'"
           class="jobs__filter"
         />
         <Button
-          aria-label="Обновить список задач"
+          :aria-label="'Обновить список задач'"
           severity="secondary"
           size="small"
           :loading="jobs.isFetching.value"
@@ -376,7 +352,7 @@ const logLevelClass = (level: string | undefined): string => {
     <EmptyState
       v-else-if="filteredJobs.length === 0"
       :title="statusFilter ? 'Задач с таким статусом нет' : 'Задач пока нет'"
-      :description="
+      :aria-label="
         statusFilter
           ? 'Попробуйте снять фильтр или выбрать другой статус.'
           : 'Задачи появляются при обучении модели, сканировании рынка и загрузке данных.'
@@ -386,7 +362,20 @@ const logLevelClass = (level: string | undefined): string => {
       @action="statusFilter = null"
     />
 
-    <div v-else class="jobs__body">
+    <template v-else>
+      <!-- -------------------------------------------------- infographics -->
+      <GlassPanel label="Статусы задач">
+        <DonutChart
+          :segments="jobStatusSegments"
+          :center-value="String(jobs.data.value?.items?.length ?? 0)"
+          center-label="задач"
+          :description="'Распределение задач по статусам'"
+          :height="132"
+          legend-position="bottom"
+        />
+      </GlassPanel>
+
+      <div class="jobs__body">
       <!-- ------------------------------------------------------- list -->
       <GlassPanel label="Очередь" flush>
         <DataTable
@@ -404,7 +393,6 @@ const logLevelClass = (level: string | undefined): string => {
             <template #body="{ data }">
               <div class="jobs__job-cell">
                 <strong class="jobs__kind">{{ jobKindLabel(data.kind) }}</strong>
-                <span class="u-mono jobs__id">{{ data.job_id.slice(0, 10) }}</span>
               </div>
             </template>
           </Column>
@@ -456,21 +444,6 @@ const logLevelClass = (level: string | undefined): string => {
             <div class="jd__head">
               <div class="jd__title">
                 <h2>{{ jobKindLabel(currentJob.kind) }}</h2>
-                <div class="jd__id-row">
-                  <code class="u-mono jd__id">{{ currentJob.job_id }}</code>
-                  <Button
-                    :aria-label="copied ? 'Идентификатор скопирован' : 'Скопировать идентификатор'"
-                    severity="secondary"
-                    text
-                    size="small"
-                    @click="copyJobId"
-                  >
-                    <template #icon>
-                      <Check v-if="copied" :size="13" aria-hidden="true" />
-                      <Copy v-else :size="13" aria-hidden="true" />
-                    </template>
-                  </Button>
-                </div>
               </div>
               <StatusIndicator :status="currentJob.status" />
             </div>
@@ -503,8 +476,7 @@ const logLevelClass = (level: string | undefined): string => {
               <div class="jd__kv-row">
                 <dt>Вес / приоритет</dt>
                 <dd>{{ currentJob.weight }} · {{ currentJob.priority }}</dd>
-              </div>
-            </dl>
+              </div>            </dl>
 
             <Message v-if="errorMessage" severity="error" :closable="false" class="jd__error">
               <strong>Задача завершилась ошибкой.</strong> {{ errorMessage }}
@@ -564,29 +536,9 @@ const logLevelClass = (level: string | undefined): string => {
             </div>
 
             <p v-if="!isTerminal(currentJob.status) && !isTracked" class="jd__hint u-muted">
-              Задача не отслеживается: прогресс обновляется опросом. «Отслеживать» откроет
-              поток SSE и панель задач.
+              Задача не отслеживается: прогресс обновляется с задержкой. «Отслеживать» включит
+              обновления в реальном времени и добавит задачу в панель задач.
             </p>
-
-            <dl class="jd__cursor">
-              <div class="jd__kv-row">
-                <dt>SSE-курсор</dt>
-                <dd>
-                  <span v-if="sseCursor !== null" class="u-tabular">seq {{ sseCursor }}</span>
-                  <span v-else class="u-muted">
-                    {{ isTracked ? 'ожидание событий' : 'не отслеживается' }}
-                  </span>
-                </dd>
-              </div>
-              <div class="jd__kv-row">
-                <dt>Открытые потоки</dt>
-                <dd class="u-tabular">{{ subscriptions.length }}</dd>
-              </div>
-              <div class="jd__kv-row">
-                <dt>URL событий</dt>
-                <dd class="u-mono jd__events-url">{{ currentJob.events_url }}</dd>
-              </div>
-            </dl>
           </template>
 
           <EmptyState
@@ -597,72 +549,43 @@ const logLevelClass = (level: string | undefined): string => {
           />
         </GlassPanel>
 
-        <!-- logs / payload tabs -->
-        <GlassPanel v-if="currentJob" label="Журнал и детали">
-          <Tabs v-model:value="activeTab">
-            <TabList>
-              <Tab value="logs">
-                Журнал <span class="jd__count">{{ logCount }}</span>
-              </Tab>
-              <Tab value="request">Запрос</Tab>
-              <Tab value="result">Результат</Tab>
-              <Tab value="error">Ошибка</Tab>
-            </TabList>
+        <!-- log -->
+        <GlassPanel v-if="currentJob" label="Журнал задачи">
+          <RetryPanel
+            v-if="selectedLogs.isError.value"
+            :error="selectedLogs.error.value"
+            compact
+            title="Журнал недоступен"
+            @retry="selectedLogs.refetch()"
+          />
+          <SkeletonBlock v-else-if="selectedLogs.isPending.value" :lines="6" />
 
-            <TabPanels>
-              <TabPanel value="logs">
-                <RetryPanel
-                  v-if="selectedLogs.isError.value"
-                  :error="selectedLogs.error.value"
-                  compact
-                  title="Журнал недоступен"
-                  @retry="selectedLogs.refetch()"
-                />
-                <SkeletonBlock v-else-if="selectedLogs.isPending.value" :lines="6" />
+          <EmptyState
+            v-else-if="logEntries.length === 0"
+            title="Журнал пуст"
+            description="Задача ещё не записала ни одной строки. Строки появятся по мере выполнения."
+            compact
+          />
 
-                <EmptyState
-                  v-else-if="logEntries.length === 0"
-                  title="Журнал пуст"
-                  description="Задача ещё не записала ни одной строки. Строки появятся по мере выполнения."
-                  compact
-                />
-
-                <div v-else class="log" role="log" aria-label="Журнал задачи">
-                  <div v-for="(entry, index) in logEntries" :key="`${index}-${entry.created_at}`" class="log__row">
-                    <span class="log__time u-tabular">{{ formatTime(entry.created_at) }}</span>
-                    <span :class="['log__level', logLevelClass(entry.level)]">{{ entry.level ?? 'info' }}</span>
-                    <span class="log__message">{{ entry.message }}</span>
-                  </div>
-                </div>
-              </TabPanel>
-
-              <TabPanel value="request">
-                <pre v-if="requestJson" class="jd__json">{{ requestJson }}</pre>
-                <p v-else class="u-muted jd__empty">Запрос не сохранён или пуст.</p>
-              </TabPanel>
-
-              <TabPanel value="result">
-                <pre v-if="resultJson" class="jd__json">{{ resultJson }}</pre>
-                <p v-else class="u-muted jd__empty">Результата пока нет.</p>
-              </TabPanel>
-
-              <TabPanel value="error">
-                <pre v-if="errorJson" class="jd__json">{{ errorJson }}</pre>
-                <p v-else class="u-muted jd__empty">Ошибок нет.</p>
-              </TabPanel>
-            </TabPanels>
-          </Tabs>
+          <div v-else class="log" role="log" aria-label="Журнал задачи">
+            <div v-for="(entry, index) in logEntries" :key="`${index}-${entry.created_at}`" class="log__row">
+              <span class="log__time u-tabular">{{ formatTime(entry.created_at) }}</span>
+              <span :class="['log__level', logLevelClass(entry.level)]">{{ logLevelLabel(entry.level) }}</span>
+              <span class="log__message">{{ entry.message }}</span>
+            </div>
+          </div>
         </GlassPanel>
       </div>
-    </div>
+      </div>
+    </template>
 
     <Message severity="info" :closable="false" class="jobs__note">
       <div class="jobs__note-body">
         <Clock :size="15" aria-hidden="true" />
         <div>
           <strong>Повтор — это новый запуск.</strong> «Повторить» создаёт новую задачу с теми
-          же параметрами. Промежуточные вычисления не восстанавливаются из контрольной
-          точки, но переиспользуются из кэша артефактов.
+          же параметрами. Промежуточные вычисления не восстанавливаются, но уже посчитанные
+          результаты берутся из кэша.
         </div>
       </div>
     </Message>
@@ -730,11 +653,6 @@ const logLevelClass = (level: string | undefined): string => {
   font-size: var(--font-12);
 }
 
-.jobs__id {
-  font-size: 9px;
-  color: var(--muted);
-}
-
 .jobs__progress {
   display: flex;
   align-items: center;
@@ -795,30 +713,11 @@ const logLevelClass = (level: string | undefined): string => {
   overflow-wrap: anywhere;
 }
 
-.jd__id-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.jd__id {
-  font-size: 10px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.jd__kv,
-.jd__cursor {
+.jd__kv {
   margin: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.jd__cursor {
-  margin-top: var(--space-3);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--border);
 }
 
 .jd__kv-row {
@@ -838,11 +737,6 @@ const logLevelClass = (level: string | undefined): string => {
   margin: 0;
   text-align: right;
   overflow-wrap: anywhere;
-}
-
-.jd__events-url {
-  font-size: 9px;
-  max-width: 60%;
 }
 
 .jd__error,
@@ -872,15 +766,6 @@ const logLevelClass = (level: string | undefined): string => {
   font-size: 10px;
   line-height: 1.4;
   margin-top: var(--space-2);
-}
-
-.jd__count {
-  font-size: 9px;
-  background: var(--canvas);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0 5px;
-  margin-inline-start: 4px;
 }
 
 .log {
@@ -935,26 +820,6 @@ const logLevelClass = (level: string | undefined): string => {
 .log__message {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-
-.jd__json {
-  margin: 0;
-  padding: var(--space-3);
-  background: var(--canvas);
-  border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 1.55;
-  max-height: 360px;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.jd__empty {
-  font-size: 11px;
-  padding: var(--space-4);
-  text-align: center;
 }
 
 .jobs__note {

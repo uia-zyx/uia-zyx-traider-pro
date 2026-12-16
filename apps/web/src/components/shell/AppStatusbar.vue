@@ -33,7 +33,7 @@ const accountKind = computed(() => {
   const kind = account.value?.kind
   if (kind === 'paper') return 'виртуальный'
   if (kind === 'registry') {
-    return account.value?.registry_kind === 'bcs' ? 'реестр БКС' : 'реестр'
+    return account.value?.registry_kind === 'bcs' ? 'счёт БКС' : 'реестр'
   }
   return ''
 })
@@ -50,7 +50,7 @@ const marketStatusTitle = computed(() => {
   const value = market.data.value
   if (!value) return 'Статус рыночных данных'
   const reasons = value.reasons?.length ? `; причины: ${value.reasons.join(', ')}` : ''
-  return `Статус рыночных данных: ${value.status}${reasons}`
+  return `Статус рыночных данных: ${marketStatusLabel.value}${reasons}`
 })
 
 const marketClock = computed(
@@ -61,16 +61,15 @@ const marketClockLabel = computed(() =>
   market.data.value?.last_closed_bar_at ? 'Последний закрытый бар' : 'Каталог обновлён',
 )
 
-const datasetLabel = computed(() => {
-  const id = context.manifestId
-  return id ? id.slice(0, 8) : 'не выбран'
-})
+const datasetLabel = computed(() => (context.manifestId ? 'выбран' : 'не выбран'))
 
 const datasetTitle = computed(() =>
-  context.manifestId ? `Набор данных: ${context.manifestId}` : 'Набор данных не выбран',
+  context.manifestId ? 'Открыть выбранный набор данных' : 'Набор данных не выбран',
 )
 
-const modeLabel = computed(() => (context.mode === 'replay' ? 'replay' : 'paper'))
+const modeLabel = computed(() =>
+  context.mode === 'replay' ? 'повтор истории' : 'виртуальная торговля',
+)
 const runningLabel = computed(() =>
   tasks.runningCount > 0 ? `${tasks.runningCount}` : 'нет',
 )
@@ -90,7 +89,7 @@ const runningTitle = computed(() =>
 
       <RouterLink :to="{ name: 'data' }" class="statusbar__item" :title="datasetTitle">
         <span class="statusbar__key">набор</span>
-        <span class="statusbar__value u-mono">{{ datasetLabel }}</span>
+        <span class="statusbar__value">{{ datasetLabel }}</span>
       </RouterLink>
 
       <RouterLink :to="{ name: 'terminal' }" class="statusbar__item" title="Режим торговли">

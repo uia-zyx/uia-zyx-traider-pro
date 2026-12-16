@@ -10,14 +10,9 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import Decimal from 'decimal.js'
 import Button from 'primevue/button'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
-import Dialog from 'primevue/dialog'
-import InputText from 'primevue/inputtext'
-import InputNumber from 'primevue/inputnumber'
-import Select from 'primevue/select'
 import Message from 'primevue/message'
 import Tag from 'primevue/tag'
 import {
@@ -28,14 +23,14 @@ import {
   History,
   Landmark,
   ListChecks,
-  Lock,
-  Plus,
+
   RefreshCw,
   Scale,
   ShieldCheck,
   Wallet,
 } from 'lucide-vue-next'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
+import DonutChart from '@/components/charts/DonutChart.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import RetryPanel from '@/components/ui/RetryPanel.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
@@ -52,7 +47,6 @@ import {
   useRiskProfiles,
 } from '@/api/queries'
 import {
-  useCreateAccount,
   useReconcileAccount,
   useVerifyLedger,
 } from '@/api/mutations'
@@ -61,9 +55,7 @@ import { useTasksStore } from '@/stores/tasks'
 import { toApiError, type ApiError } from '@/api/client'
 import {
   formatDateTime,
-  formatNumber,
-  formatPercent,
-  toDecimal,
+  formatMoney,
 } from '@/lib/format'
 import type {
   Account,
@@ -91,14 +83,34 @@ const ledger = useAccountLedger(accountId, { limit: 50 })
 
 const verifyLedger = useVerifyLedger()
 const reconcile = useReconcileAccount()
-const createAccount = useCreateAccount()
 
 /* ----------------------------------------------------------- split lists */
 
 const allAccounts = computed(() => accounts.data.value?.items ?? [])
 const paperAccounts = computed(() => allAccounts.value.filter((account) => account.kind === 'paper'))
-/** Registry records (and any unexpected non-paper kind) — read-only. */
-const otherAccounts = computed(() => allAccounts.value.filter((account) => account.kind !== 'paper'))
+
+/** The only working account: the canonical «Виртуальный счёт» when present,
+ * otherwise the context choice, otherwise the first virtual account. */
+const primaryPaperAccount = computed<Account | null>(() => {
+  const papers = paperAccounts.value
+  if (papers.length === 0) return null
+  return (
+    papers.find((account) => account.name === 'Виртуальный счёт') ??
+    papers.find((account) => account.account_id === accountId.value) ??
+    papers[0] ??
+    null
+  )
+})
+
+watch(
+  primaryPaperAccount,
+  (account) => {
+    if (account && account.account_id !== accountId.value) {
+      context.setAccountId(account.account_id)
+    }
+  },
+  { immediate: true },
+)
 
 const selectedAccount = computed<Account | null>(() => {
   const id = accountId.value
@@ -129,63 +141,12 @@ const summaryAsOf = computed<string | null>(() => {
   return latest
 })
 
-interface CurrencyBucket {
-  currency: string
-  total: Decimal
-  count: number
-}
-
-/**
- * Equity is grouped by currency: summing RUB and USD paper accounts into one
- * number would be a lie. The backend also refuses to mix currencies/modes.
- */
-const equityByCurrency = computed<CurrencyBucket[]>(() => {
-  const buckets = new Map<string, CurrencyBucket>()
-  for (const account of paperAccounts.value) {
-    const summary = summaryByAccount.value.get(account.account_id)
-    if (!summary) continue
-    const equity = toDecimal(summary.equity)
-    if (!equity) continue
-    const currency = summary.currency || account.currency || 'RUB'
-    const bucket = buckets.get(currency) ?? { currency, total: new Decimal(0), count: 0 }
-    bucket.total = bucket.total.plus(equity)
-    bucket.count += 1
-    buckets.set(currency, bucket)
-  }
-  return [...buckets.values()].sort((a, b) => {
-    if (a.currency === 'RUB') return -1
-    if (b.currency === 'RUB') return 1
-    return a.currency.localeCompare(b.currency)
-  })
-})
-
-const paperPositionsCount = computed<number | null>(() => {
-  if (paperAccounts.value.length === 0) return 0
-  let total = 0
-  for (const account of paperAccounts.value) {
-    const summary = summaryByAccount.value.get(account.account_id)
-    if (!summary) return null
-    total += summary.positions_count
-  }
-  return total
-})
-
 function summaryOf(id: string): AccountSummary | undefined {
   return summaryByAccount.value.get(id)
 }
 
-function accountEquity(account: Account): string | null {
-  return summaryOf(account.account_id)?.equity ?? null
-}
 
-function accountCash(account: Account): string {
-  return summaryOf(account.account_id)?.cash ?? account.cash
-}
 
-function positionsLabel(account: Account): string {
-  const summary = summaryOf(account.account_id)
-  return summary ? `позиций: ${summary.positions_count}` : 'позиции: —'
-}
 
 function riskProfileLabel(id: string | undefined): string {
   if (!id) return '—'
@@ -193,11 +154,6 @@ function riskProfileLabel(id: string | undefined): string {
 }
 
 /* ------------------------------------------------------------- selection */
-
-function selectAccount(account: Account): void {
-  if (account.kind !== 'paper') return
-  context.setAccountId(account.account_id)
-}
 
 function goToTerminal(account: Account): void {
   if (account.kind !== 'paper') return
@@ -215,171 +171,7 @@ function refreshAll(): void {
   void ledger.refetch()
 }
 
-/* ------------------------------------------------------------- creation */
-
-const LIMIT_FIELDS: Array<{
-  key: string
-  label: string
-  kind: 'fraction' | 'plain' | 'bool' | 'rounding' | 'bps'
-}> = [
-  { key: 'max_position_weight', label: 'доля одной позиции', kind: 'fraction' },
-  { key: 'max_gross_exposure', label: 'совокупная экспозиция', kind: 'fraction' },
-  { key: 'max_positions', label: 'позиций', kind: 'plain' },
-  { key: 'max_daily_loss', label: 'дневной убыток', kind: 'fraction' },
-  { key: 'max_order_value', label: 'сумма заявки', kind: 'plain' },
-]
-
-function limitValueText(kind: (typeof LIMIT_FIELDS)[number]['kind'], value: unknown): string {
-  if (kind === 'bool') return value ? 'да' : 'нет'
-  if (kind === 'rounding') return String(value) === 'exact' ? 'точно' : 'вниз'
-  if (kind === 'bps') return `${String(value)} б.п.`
-  const decimalLike = typeof value === 'string' || typeof value === 'number' ? value : null
-  if (kind === 'fraction') {
-    const parsed = toDecimal(decimalLike)
-    return parsed ? formatPercent(parsed, { decimals: 0 }) : '—'
-  }
-  return formatNumber(decimalLike, 0)
-}
-
-function profileHint(limits: Record<string, unknown> | undefined): string {
-  if (!limits) return ''
-  const parts: string[] = []
-  for (const field of LIMIT_FIELDS) {
-    if (!(field.key in limits)) continue
-    parts.push(`${field.label}: ${limitValueText(field.kind, limits[field.key])}`)
-  }
-  return parts.join(' · ')
-}
-
-const profileOptions = computed(() =>
-  (riskProfiles.data.value ?? []).map((profile) => ({
-    label: profile.name || profile.profile_id,
-    value: profile.profile_id,
-    hint: profileHint(profile.limits),
-  })),
-)
-
-function defaultProfileId(): string {
-  return (
-    profileOptions.value.find((profile) => profile.value === 'default')?.value ??
-    profileOptions.value[0]?.value ??
-    'default'
-  )
-}
-
-const createOpen = ref(false)
-const createSubmitted = ref(false)
-const newName = ref('')
-const newCapital = ref<number | null>(100_000)
-const newProfile = ref('default')
-const createError = ref<ApiError | null>(null)
-
-const capitalNumber = computed<number | null>(() => {
-  const value = newCapital.value
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
-})
-const nameValid = computed(() => {
-  const length = newName.value.trim().length
-  return length >= 2 && length <= 60
-})
-const capitalValid = computed(() => (capitalNumber.value ?? 0) >= 1000)
-
-const createBlockReason = computed(() => {
-  if (!nameValid.value) return 'Название счёта — от 2 до 60 символов'
-  if (!capitalValid.value) return 'Стартовый капитал — минимум 1 000 ₽'
-  if (riskProfiles.isError.value) return 'Профили риска недоступны — счёт создать нельзя'
-  if (riskProfiles.isPending.value && profileOptions.value.length === 0) return 'Загрузка профилей риска…'
-  if (!newProfile.value || !profileOptions.value.some((profile) => profile.value === newProfile.value)) {
-    return 'Выберите доступный профиль риска'
-  }
-  return ''
-})
-
-function serverFieldError(...keys: string[]): string {
-  const map = createError.value?.fieldErrorMap ?? {}
-  for (const key of keys) {
-    const message = map[key]
-    if (message) return message
-  }
-  return ''
-}
-
-const nameError = computed(() => {
-  const server = serverFieldError('name')
-  if (server) return server
-  if ((createSubmitted.value || newName.value.trim().length > 0) && !nameValid.value) {
-    return 'Название счёта — от 2 до 60 символов'
-  }
-  return ''
-})
-
-const capitalError = computed(() => {
-  const server = serverFieldError('initial_cash')
-  if (server) return server
-  if ((createSubmitted.value || newCapital.value === null) && !capitalValid.value) {
-    return 'Стартовый капитал — минимум 1 000 ₽'
-  }
-  return ''
-})
-
-const profileError = computed(() => {
-  if (riskProfiles.isError.value) {
-    return `Профили риска недоступны: ${riskProfiles.error.value?.displayMessage ?? 'ошибка запроса'}`
-  }
-  return serverFieldError('risk_profile_id')
-})
-
-const otherFieldErrors = computed(() =>
-  (createError.value?.fieldErrors ?? []).filter(
-    (field) => !['name', 'initial_cash', 'risk_profile_id', 'currency'].includes(field.field),
-  ),
-)
-
-watch([newName, newCapital, newProfile], () => {
-  if (createError.value) createError.value = null
-})
-
-function openCreate(): void {
-  newName.value = ''
-  newCapital.value = 100_000
-  newProfile.value = defaultProfileId()
-  createSubmitted.value = false
-  createError.value = null
-  createOpen.value = true
-}
-
-function submitCreate(): void {
-  createSubmitted.value = true
-  if (createBlockReason.value || createAccount.isPending.value) return
-  const capital = capitalNumber.value
-  if (capital === null) return
-  createError.value = null
-  createAccount.mutate(
-    {
-      name: newName.value.trim(),
-      initial_cash: capital.toFixed(2),
-      risk_profile_id: newProfile.value,
-      currency: 'RUB',
-    },
-    {
-      onSuccess: (account) => {
-        createOpen.value = false
-        createSubmitted.value = false
-        if (account.kind === 'paper') {
-          context.setAccountId(account.account_id)
-          tasks.notifySuccess('Счёт создан', `«${account.name}» выбран для работы.`)
-        } else {
-          tasks.notifySuccess('Счёт создан', `«${account.name}» — ${registryKindLabel(account)}.`)
-        }
-      },
-      onError: (error) => {
-        const apiError = toApiError(error)
-        createError.value = apiError
-        if (!createOpen.value) tasks.notifyError('Счёт не создан', apiError.displayMessage)
-      },
-    },
-  )
-}
+/* ------------------------------------------------------------- accounts */
 
 /* ---------------------------------------------------------- ledger checks */
 
@@ -521,6 +313,34 @@ const detailRealized = computed(
 )
 const detailBuyingPower = computed(() => selectedAccount.value?.buying_power ?? null)
 
+/** Capital structure: free cash vs book value of open positions. */
+const allocationSegments = computed(() => {
+  const cash = Number(detailCash.value ?? 0)
+  const positionsValue = Number(detailPositionsValue.value ?? 0)
+  const rows = [
+    { label: 'Свободные средства', value: Number.isFinite(cash) ? cash : 0 },
+    { label: 'Стоимость позиций', value: Number.isFinite(positionsValue) ? positionsValue : 0 },
+  ]
+  return rows.filter((row) => row.value > 0)
+})
+
+/** Book value per open position, largest first. */
+const positionBars = computed(() =>
+  positions.value
+    .map((position) => {
+      const value = Number(position.book_value ?? 0)
+      return {
+        label: position.symbol || position.instrument_id,
+        value: Number.isFinite(value) ? value : 0,
+        suffix: ' ₽',
+        tone: 'primary' as const,
+      }
+    })
+    .filter((row) => row.value > 0)
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 8),
+)
+
 const OPEN_STATUSES = new Set(['new', 'validated', 'submitted', 'partially_filled', 'unknown'])
 const orderItems = computed(() => orders.data.value?.items ?? [])
 const ordersTotal = computed(() => orders.data.value?.total ?? 0)
@@ -563,7 +383,7 @@ const ENTRY_TYPE_LABELS: Record<string, string> = {
   fee: 'Комиссия',
   trade_buy: 'Покупка',
   trade_sell: 'Продажа',
-  realized_pnl: 'P&L (справка)',
+  realized_pnl: 'Зафиксированная прибыль',
   adjustment: 'Корректировка',
 }
 
@@ -572,6 +392,13 @@ function entryTypeLabel(entryType: string): string {
 }
 
 /* -------------------------------------------------------- broker section */
+
+/** One read-only BCS record in this build — never tradable. */
+const otherAccounts = computed(() =>
+  allAccounts.value.filter(
+    (account) => account.kind === 'registry' && account.registry_kind === 'bcs',
+  ),
+)
 
 const brokerUnavailableReason =
   'Официальный API БКС не подтверждён в этой сборке: реальная торговля выключена, а подключение вернёт 503.'
@@ -583,19 +410,6 @@ function registryKindLabel(account: Account): string {
   }
   return account.kind || 'неизвестный тип'
 }
-
-function bindingText(account: Account): string {
-  const binding = account.paper_binding
-  if (!binding) return 'не привязан'
-  const paperId = binding.paper_account_id
-  if (typeof paperId !== 'string' || !paperId) return 'не привязан'
-  const linked = allAccounts.value.find((item) => item.account_id === paperId)
-  return linked ? `привязан к «${linked.name}»` : `привязан к ${paperId}`
-}
-
-function liveText(account: Account): string {
-  return account.live_enabled ? 'включён' : 'выключен'
-}
 </script>
 
 <template>
@@ -605,8 +419,7 @@ function liveText(account: Account): string {
         <p class="page-head__eyebrow">Торговля</p>
         <h1>Счета</h1>
         <p class="page-head__lead">
-          Виртуальные счета для учебной торговли. Брокерские записи доступны только для
-          чтения: реальные деньги не используются.
+          Один виртуальный счёт для учебной торговли. Реальные деньги не используются.
         </p>
       </div>
       <div class="page-head__actions">
@@ -618,9 +431,6 @@ function liveText(account: Account): string {
           @click="refreshAll"
         >
           <template #icon><RefreshCw :size="14" aria-hidden="true" /></template>
-        </Button>
-        <Button label="Создать виртуальный счёт" size="small" @click="openCreate">
-          <template #icon><Plus :size="15" aria-hidden="true" /></template>
         </Button>
       </div>
     </div>
@@ -636,35 +446,35 @@ function liveText(account: Account): string {
 
     <template v-else>
       <!-- ------------------------------------------------------ aggregate -->
-      <section class="accounts__aggregate" aria-label="Сводка по виртуальным счетам">
+      <section class="accounts__aggregate" aria-label="Сводка по виртуальному счёту">
         <div class="accounts__agg-item accounts__agg-item--wide">
-          <span class="u-muted">Капитал paper-счетов (раздельно по валютам)</span>
-          <div v-if="equityByCurrency.length > 0" class="accounts__agg-eq">
-            <span v-for="bucket in equityByCurrency" :key="bucket.currency" class="accounts__agg-eq-item">
-              <MoneyText :value="bucket.total.toFixed(2)" :currency="bucket.currency" size="lg" :tone="false" />
-              <span class="u-muted accounts__agg-eq-count">{{ bucket.count }} сч.</span>
-            </span>
+          <span class="u-muted">Капитал виртуального счёта</span>
+          <div v-if="detailEquity !== null" class="accounts__agg-eq">
+            <MoneyText :value="detailEquity" :currency="selectedCurrency" size="lg" :tone="false" />
           </div>
           <strong v-else class="accounts__agg-num u-muted">—</strong>
           <FreshnessIndicator v-if="summaryAsOf" :at="summaryAsOf" label="Сводка" compact />
         </div>
         <div class="accounts__agg-item">
-          <span class="u-muted">Виртуальных счетов</span>
-          <strong class="u-tabular accounts__agg-num">{{ paperAccounts.length }}</strong>
+          <span class="u-muted">Свободные средства</span>
+          <strong class="accounts__agg-num u-tabular">
+            <MoneyText v-if="detailCash !== null" :value="detailCash" :currency="selectedCurrency" size="sm" :tone="false" />
+            <template v-else>—</template>
+          </strong>
         </div>
         <div class="accounts__agg-item">
-          <span class="u-muted">Позиций во всех paper-счетах</span>
-          <strong class="u-tabular accounts__agg-num">{{ paperPositionsCount ?? '—' }}</strong>
+          <span class="u-muted">Позиций</span>
+          <strong class="u-tabular accounts__agg-num">{{ positionsCount }}</strong>
         </div>
         <div class="accounts__agg-item">
-          <span class="u-muted">Активных заявок текущего счёта</span>
+          <span class="u-muted">Активных заявок</span>
           <strong class="u-tabular accounts__agg-num">{{ selectedAccount ? (openOrdersCount ?? '—') : '—' }}</strong>
         </div>
         <p v-if="summaries.isError.value" class="accounts__agg-note" role="status">
           <CircleAlert :size="12" aria-hidden="true" />
           <span>
-            Сводка по счетам недоступна: {{ summaries.error.value?.displayMessage ?? 'ошибка запроса' }}.
-            Капитал, позиции и P&amp;L не рассчитаны.
+            Сводка по счёту недоступна: {{ summaries.error.value?.displayMessage ?? 'ошибка запроса' }}.
+            Капитал, позиции и прибыль не рассчитаны.
           </span>
           <Button
             label="Повторить"
@@ -676,104 +486,14 @@ function liveText(account: Account): string {
             <template #icon><RefreshCw :size="12" aria-hidden="true" /></template>
           </Button>
         </p>
-        <p v-else-if="summaryNote" class="accounts__agg-note u-muted">{{ summaryNote }}</p>
+        <p v-else-if="summaryNote" class="accounts__agg-note u-muted">
+          Оценка позиций — по цене приобретения; рыночные цены не подставляются.
+        </p>
       </section>
 
-      <!-- -------------------------------------------------- paper accounts -->
-      <GlassPanel label="Виртуальные счета">
-        <div class="u-row u-row--nowrap">
-          <span class="u-grow accounts__panel-title">Выберите активный счёт</span>
-          <Tag value="paper" severity="info" />
-        </div>
-
-        <EmptyState
-          v-if="paperAccounts.length === 0"
-          title="Виртуальных счетов нет"
-          description="Создайте счёт, чтобы открывать виртуальные позиции и проверять стратегии без риска."
-          action-label="Создать счёт"
-          compact
-          @action="openCreate"
-        />
-
-        <div v-else class="accounts__grid">
-          <article
-            v-for="account in paperAccounts"
-            :key="account.account_id"
-            :class="['acct', { 'acct--active': account.account_id === context.accountId }]"
-          >
-            <header class="acct__head">
-              <div class="acct__title">
-                <Wallet :size="16" aria-hidden="true" />
-                <h4>{{ account.name }}</h4>
-              </div>
-              <div class="acct__tags">
-                <Tag :value="positionsLabel(account)" severity="secondary" />
-                <StatusIndicator :status="account.status ?? 'unknown'" size="sm" />
-              </div>
-            </header>
-
-            <div class="acct__hero">
-              <span class="u-muted acct__hero-label">Капитал</span>
-              <MoneyText :value="accountEquity(account)" :currency="account.currency" size="xl" :tone="false" />
-            </div>
-            <div class="acct__caption">
-              <FreshnessIndicator
-                v-if="summaryOf(account.account_id)"
-                :at="summaryOf(account.account_id)?.as_of ?? null"
-                label="Сводка"
-                compact
-              />
-              <span v-else-if="summaries.isPending.value" class="u-muted">Загрузка сводки…</span>
-              <span v-else-if="summaries.isError.value" class="u-muted">Сводка недоступна</span>
-              <span v-else class="u-muted">Нет данных сводки</span>
-            </div>
-
-            <dl class="acct__facts">
-              <div>
-                <dt>Свободные средства</dt>
-                <dd><MoneyText :value="accountCash(account)" :currency="account.currency" size="sm" :tone="false" /></dd>
-              </div>
-              <div>
-                <dt>Начальный капитал</dt>
-                <dd><MoneyText :value="account.initial_cash" :currency="account.currency" size="sm" :tone="false" /></dd>
-              </div>
-              <div>
-                <dt>Профиль риска</dt>
-                <dd>{{ riskProfileLabel(account.risk_profile_id) }}</dd>
-              </div>
-              <div>
-                <dt>Открыт</dt>
-                <dd>{{ formatDateTime(account.created_at) }}</dd>
-              </div>
-            </dl>
-
-            <div class="acct__actions">
-              <Button
-                v-if="account.account_id !== context.accountId"
-                label="Выбрать"
-                size="small"
-                @click="selectAccount(account)"
-              />
-              <span v-else class="acct__selected">
-                <CircleCheck :size="13" aria-hidden="true" /> текущий счёт
-              </span>
-              <Button
-                label="В терминал"
-                severity="secondary"
-                text
-                size="small"
-                @click="goToTerminal(account)"
-              >
-                <template #icon><ArrowUpRight :size="13" aria-hidden="true" /></template>
-              </Button>
-            </div>
-          </article>
-        </div>
-      </GlassPanel>
-
-      <!-- --------------------------------------------- selected account -->
-      <template v-if="selectedAccount">
-        <GlassPanel v-if="selectedPaper" label="Текущий виртуальный счёт">
+      <!-- --------------------------------------------- virtual account -->
+      <template v-if="selectedPaper && selectedAccount">
+        <GlassPanel label="Виртуальный счёт">
           <div class="u-row u-row--nowrap detail__head">
             <div class="u-grow detail__title">
               <Wallet :size="16" aria-hidden="true" />
@@ -809,7 +529,7 @@ function liveText(account: Account): string {
               <dd><MoneyText :value="detailPositionsValue" :currency="selectedCurrency" size="sm" :tone="false" /></dd>
             </div>
             <div>
-              <dt>Реализованный P&amp;L</dt>
+                  <dt>Зафиксированная прибыль</dt>
               <dd><MoneyText :value="detailRealized" :currency="selectedCurrency" size="sm" signed /></dd>
             </div>
             <div>
@@ -826,7 +546,30 @@ function liveText(account: Account): string {
             <FreshnessIndicator v-if="detailAsOf" :at="detailAsOf" label="Данные" compact />
             <span class="u-muted detail__hint">
               Оценка позиций — по цене приобретения; рыночные цены не подставляются.
+              Рабочий счёт один: остальные виртуальные счета скрыты.
             </span>
+          </div>
+
+          <!-- allocation -->
+          <div v-if="allocationSegments.length > 1 || positionBars.length > 0" class="detail__visuals">
+            <div v-if="allocationSegments.length > 0" class="detail__visual">
+              <h4>Структура капитала</h4>
+              <DonutChart
+                :segments="allocationSegments"
+                :center-value="detailEquity === null ? '—' : formatMoney(detailEquity, selectedCurrency, 0)"
+                center-label="капитал"
+                :description="'Свободные средства и стоимость позиций'"
+                :height="136"
+              />
+            </div>
+            <div v-if="positionBars.length > 0" class="detail__visual">
+              <h4>Стоимость позиций</h4>
+              <BarChart
+                :items="positionBars"
+                :description="'Стоимость открытых позиций, ₽'"
+                :height="150"
+              />
+            </div>
           </div>
 
           <!-- positions -->
@@ -868,7 +611,7 @@ function liveText(account: Account): string {
                       <MoneyText :value="data.book_value" :currency="selectedCurrency" size="sm" :tone="false" />
                     </template>
                   </Column>
-                  <Column header="P&amp;L">
+                  <Column header="Прибыль">
                     <template #body="{ data }">
                       <MoneyText :value="data.realized_pnl ?? null" :currency="selectedCurrency" size="sm" signed />
                     </template>
@@ -987,9 +730,6 @@ function liveText(account: Account): string {
                   <Column header="Тип">
                     <template #body="{ data }">{{ entryTypeLabel(data.entry_type) }}</template>
                   </Column>
-                  <Column header="Инструмент">
-                    <template #body="{ data }">{{ data.instrument_id ?? '—' }}</template>
-                  </Column>
                   <Column header="Сумма">
                     <template #body="{ data }">
                       <MoneyText :value="data.amount" :currency="selectedCurrency" size="sm" signed />
@@ -1015,24 +755,7 @@ function liveText(account: Account): string {
           </div>
         </GlassPanel>
 
-        <GlassPanel v-else label="Текущий счёт">
-          <div class="u-row u-row--nowrap">
-            <h3 class="u-grow">{{ selectedAccount.name }}</h3>
-            <Lock :size="14" aria-hidden="true" class="u-muted" />
-          </div>
-          <Message severity="info" :closable="false">
-            {{ registryKindLabel(selectedAccount) }} — доступна только для чтения. Реальная
-            торговля через БКС не подключена; заявки и позиции по таким записям не
-            отправляются. Выберите виртуальный счёт для работы.
-          </Message>
-          <p class="u-muted detail__hint">
-            Привязка: {{ bindingText(selectedAccount) }} · Live: {{ liveText(selectedAccount) }} ·
-            Обновлён: {{ formatDateTime(selectedAccount.updated_at) }}
-          </p>
-        </GlassPanel>
-
-        <!-- ledger checks: only meaningful for virtual (paper) accounts -->
-        <div v-if="selectedPaper" class="panes-2">
+        <div class="panes-2">
           <GlassPanel label="Журнал операций">
             <div class="u-row u-row--nowrap">
               <h3 class="u-grow">Сверка журнала</h3>
@@ -1076,7 +799,7 @@ function liveText(account: Account): string {
                 <li v-if="ledgerResult.first_bad_seq != null">
                   <CircleX :size="12" aria-hidden="true" />
                   <span>
-                    Первое расхождение — seq {{ ledgerResult.first_bad_seq }}:
+                    Первое расхождение — запись {{ ledgerResult.first_bad_seq }}:
                     {{ ledgerResult.first_bad_reason || 'причина не указана' }}
                   </span>
                 </li>
@@ -1128,7 +851,7 @@ function liveText(account: Account): string {
           <GlassPanel label="Сверка со счётом">
             <div class="u-row u-row--nowrap">
               <h3 class="u-grow">Сверка</h3>
-              <Landmark :size="15" aria-hidden="true" class="u-muted" />
+              <Scale :size="15" aria-hidden="true" class="u-muted" />
             </div>
 
             <p class="check__hint u-muted">
@@ -1216,19 +939,19 @@ function liveText(account: Account): string {
         </div>
       </template>
 
-      <GlassPanel v-else label="Журнал операций">
+      <GlassPanel v-else label="Виртуальный счёт">
         <EmptyState
-          title="Счёт не выбран"
-          description="Выберите виртуальный счёт, чтобы проверить журнал операций и выполнить сверку."
+          title="Виртуального счёта нет"
+          description="Счёт создаётся сервером при первом запуске. Перезапустите приложение — сервер добавит один виртуальный счёт."
           compact
         />
       </GlassPanel>
 
       <!-- --------------------------------------------------- broker section -->
-      <GlassPanel label="Брокерские счета">
+      <GlassPanel label="Счёт БКС">
         <div class="u-row u-row--nowrap">
-          <h3 class="u-grow">Брокерские счета (БКС)</h3>
-          <Lock :size="14" aria-hidden="true" class="u-muted" />
+          <h3 class="u-grow">БКС</h3>
+          <ShieldCheck :size="14" aria-hidden="true" class="u-muted" />
         </div>
 
         <div class="broker">
@@ -1261,10 +984,7 @@ function liveText(account: Account): string {
             <DataTable :value="otherAccounts" data-key="account_id" size="small" class="accounts__table">
               <Column header="Счёт">
                 <template #body="{ data }">
-                  <div class="detail__registry-name">
-                    <span>{{ data.name }}</span>
-                    <span class="u-muted u-mono detail__registry-id">{{ data.account_id }}</span>
-                  </div>
+                  <span>{{ data.name }}</span>
                 </template>
               </Column>
               <Column header="Тип">
@@ -1274,12 +994,6 @@ function liveText(account: Account): string {
                 <template #body="{ data }">
                   <StatusIndicator :status="data.status ?? 'unknown'" size="sm" />
                 </template>
-              </Column>
-              <Column header="Привязка">
-                <template #body="{ data }">{{ bindingText(data) }}</template>
-              </Column>
-              <Column header="Live">
-                <template #body="{ data }">{{ liveText(data) }}</template>
               </Column>
               <Column header="Обновлён">
                 <template #body="{ data }">
@@ -1294,121 +1008,40 @@ function liveText(account: Account): string {
         </p>
       </GlassPanel>
     </template>
-
-    <!-- ----------------------------------------------------- create dialog -->
-    <Dialog
-      v-model:visible="createOpen"
-      modal
-      header="Новый виртуальный счёт"
-      :style="{ width: 'min(480px, 94vw)' }"
-    >
-      <div class="create">
-        <p class="u-muted create__hint">
-          Счёт виртуальный: деньги ненастоящие, заявки исполняются по историческим данным.
-          Валюта нового счёта — российский рубль (RUB). Реальный режим закрыт.
-        </p>
-
-        <div class="create__field">
-          <label class="create__label" for="new-account-name">Название</label>
-          <InputText
-            id="new-account-name"
-            v-model="newName"
-            maxlength="60"
-            placeholder="Например: Портфель стратегий"
-            autocomplete="off"
-            :invalid="Boolean(nameError)"
-            :disabled="createAccount.isPending.value"
-            :aria-describedby="nameError ? 'new-account-name-error' : undefined"
-            class="create__control"
-          />
-          <p v-if="nameError" id="new-account-name-error" class="create__error" role="alert">
-            {{ nameError }}
-          </p>
-        </div>
-
-        <div class="create__field">
-          <label class="create__label" for="new-account-capital">Стартовый капитал, ₽</label>
-          <InputNumber
-            input-id="new-account-capital"
-            v-model="newCapital"
-            :min="1000"
-            :step="10000"
-            :max-fraction-digits="2"
-            mode="decimal"
-            :invalid="Boolean(capitalError)"
-            :disabled="createAccount.isPending.value"
-            placeholder="100000"
-            class="create__control"
-            :pt="{ pcInputText: { 'aria-describedby': capitalError ? 'new-account-capital-error' : undefined } }"
-          />
-          <p v-if="capitalError" id="new-account-capital-error" class="create__error" role="alert">
-            {{ capitalError }}
-          </p>
-        </div>
-
-        <div class="create__field">
-          <label class="create__label" for="new-account-profile">Профиль риска</label>
-          <Select
-            label-id="new-account-profile"
-            v-model="newProfile"
-            :options="profileOptions"
-            option-label="label"
-            option-value="value"
-            aria-label="Профиль риска"
-            :loading="riskProfiles.isPending.value"
-            :disabled="riskProfiles.isError.value || profileOptions.length === 0 || createAccount.isPending.value"
-            :invalid="Boolean(profileError)"
-            class="create__control"
-          >
-            <template #option="slotProps">
-              <div class="create__option">
-                <span>{{ slotProps.option.label }}</span>
-                <span v-if="slotProps.option.hint" class="create__option-hint">
-                  {{ slotProps.option.hint }}
-                </span>
-              </div>
-            </template>
-            <template #empty>
-              <span class="create__option-hint">Профили риска не загружены.</span>
-            </template>
-          </Select>
-          <p v-if="profileError" class="create__error" role="alert">{{ profileError }}</p>
-        </div>
-
-        <Message v-if="createError" severity="error" :closable="false">
-          <strong>Счёт не создан.</strong> {{ createError.displayMessage }}
-          <ul v-if="otherFieldErrors.length" class="create__field-errors">
-            <li v-for="field in otherFieldErrors" :key="field.field">
-              <code>{{ field.field }}</code> — {{ field.message }}
-            </li>
-          </ul>
-        </Message>
-
-        <p v-if="createBlockReason" class="create__block-reason">{{ createBlockReason }}</p>
-      </div>
-
-      <template #footer>
-        <Button
-          label="Отмена"
-          severity="secondary"
-          text
-          :disabled="createAccount.isPending.value"
-          @click="createOpen = false"
-        />
-        <Button
-          label="Создать"
-          :loading="createAccount.isPending.value"
-          :disabled="Boolean(createBlockReason) || createAccount.isPending.value"
-          @click="submitCreate"
-        >
-          <template #icon><Plus :size="14" aria-hidden="true" /></template>
-        </Button>
-      </template>
-    </Dialog>
   </div>
 </template>
 
 <style scoped>
+.detail__visuals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.detail__visual {
+  min-width: 0;
+}
+
+.detail__visual h4 {
+  margin: 0 0 var(--space-2);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+@media (max-width: 1023px) {
+  .detail__visuals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .accounts__head {
   display: flex;
   align-items: flex-start;
@@ -1494,125 +1127,6 @@ function liveText(account: Account): string {
   color: var(--muted);
 }
 
-.accounts__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--space-3);
-}
-
-.acct {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  min-width: 0;
-}
-
-.acct--active {
-  border-color: var(--primary);
-  background: var(--selected);
-}
-
-.acct__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.acct__title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  color: var(--primary);
-}
-
-.acct__title h4 {
-  font-size: var(--font-14);
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.acct__tags {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.acct__hero {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  min-width: 0;
-}
-
-.acct__hero-label {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.acct__caption {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: 10px;
-  min-width: 0;
-}
-
-.acct__facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-  margin: 0;
-}
-
-.acct__facts > div {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  min-width: 0;
-}
-
-.acct__facts dt {
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
-
-.acct__facts dd {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.acct__actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  margin-top: auto;
-  padding-top: var(--space-1);
-}
-
-.acct__selected {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--primary);
-}
 
 .detail__head {
   flex-wrap: wrap;

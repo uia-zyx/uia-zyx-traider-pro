@@ -47,10 +47,10 @@ function optionLabel(account: Account): string {
   if (account.kind === 'paper') return account.name
   if (account.kind === 'registry') {
     return account.registry_kind === 'bcs'
-      ? `${account.name} (реестр БКС)`
+      ? `${account.name} (счёт БКС)`
       : `${account.name} (реестр)`
   }
-  return `${account.name} (${account.kind})`
+  return `${account.name} (недоступный счёт)`
 }
 
 function optionHint(account: Account): { disabled: boolean; hint: string } {
@@ -59,7 +59,7 @@ function optionHint(account: Account): { disabled: boolean; hint: string } {
     return {
       disabled: true,
       hint: isBcs
-        ? 'Счёт-реестр: только запись, реальная торговля недоступна'
+        ? 'Счёт БКС: только для просмотра, реальная торговля недоступна'
         : 'Для торговли доступны только виртуальные счета',
     }
   }
@@ -74,8 +74,22 @@ function optionHint(account: Account): { disabled: boolean; hint: string } {
 
 const options = computed<AccountOption[]>(() => {
   const items = accounts.data.value?.items ?? []
-  return items
-    .filter((account) => props.includeBroker || account.kind === 'paper')
+  const paperItems = items.filter(
+    (account) => account.kind === 'paper' && account.status !== 'closed',
+  )
+  /** Only the single working virtual account is offered; legacy extras stay hidden. */
+  const primaryPaper =
+    paperItems.find((account) => account.name === 'Виртуальный счёт') ?? paperItems[0] ?? null
+  const visible = props.includeBroker
+    ? items.filter(
+        (account) =>
+          account.account_id === primaryPaper?.account_id ||
+          (account.kind === 'registry' && account.registry_kind === 'bcs'),
+      )
+    : primaryPaper
+      ? [primaryPaper]
+      : []
+  return visible
     .map((account) => {
       const state = optionHint(account)
       return {

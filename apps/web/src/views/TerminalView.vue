@@ -49,6 +49,7 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import RetryPanel from '@/components/ui/RetryPanel.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
 import MoneyText from '@/components/ui/MoneyText.vue'
+import DonutChart from '@/components/charts/DonutChart.vue'
 
 import {
   useAccountOrders,
@@ -59,7 +60,7 @@ import {
 import { useCancelOrder, useKillSwitch } from '@/api/mutations'
 import { useContextStore } from '@/stores/context'
 import { useTasksStore } from '@/stores/tasks'
-import { formatDateTime, formatNumber } from '@/lib/format'
+import { formatDateTime, formatMoney, formatNumber } from '@/lib/format'
 import type { Order, Position } from '@/api/types'
 
 const context = useContextStore()
@@ -176,6 +177,16 @@ const portfolioPositionsValue = computed(
 )
 const portfolioRealizedPnl = computed(() => portfolio.data.value?.realized_pnl ?? null)
 
+/** Cash vs booked positions — a quick capital-structure read. */
+const portfolioSegments = computed(() => {
+  const cash = Number(portfolioCash.value ?? 0)
+  const positionsValue = Number(portfolioPositionsValue.value ?? 0)
+  return [
+    { label: 'Денежные средства', value: Number.isFinite(cash) ? cash : 0 },
+    { label: 'Стоимость позиций', value: Number.isFinite(positionsValue) ? positionsValue : 0 },
+  ].filter((segment) => segment.value > 0)
+})
+
 /** Order statuses from the backend state machine (`oms/orders.py`). */
 const ORDER_OPEN_STATUSES = new Set([
   'new',
@@ -275,7 +286,7 @@ function requestCancel(order: Order): void {
       cancelOrder.mutate(
         { orderId: order.order_id, accountId: order.account_id },
         {
-          onSuccess: () => tasks.notifySuccess('Заявка отменена', order.order_id),
+          onSuccess: () => tasks.notifySuccess('Заявка отменена', 'Отмена отправлена серверу.'),
           onError: (error) => tasks.notifyError('Не удалось отменить заявку', error.message),
         },
       )
@@ -545,7 +556,7 @@ function onReconcile(): void {
               >
                 <Column field="symbol" header="Инструмент" sortable>
                   <template #body="{ data }">
-                    <span class="u-mono">{{ data.symbol ?? data.instrument_id }}</span>
+                    <span class="u-mono">{{ data.symbol ?? '—' }}</span>
                   </template>
                 </Column>
                 <Column field="quantity" header="Кол-во" sortable>
@@ -619,7 +630,7 @@ function onReconcile(): void {
                 </Column>
                 <Column field="symbol" header="Инструмент">
                   <template #body="{ data }">
-                    <span class="u-mono">{{ data.symbol ?? data.instrument_id }}</span>
+                    <span class="u-mono">{{ data.symbol ?? '—' }}</span>
                   </template>
                 </Column>
                 <Column field="side" header="Сторона">
@@ -753,9 +764,18 @@ function onReconcile(): void {
                   <MoneyText :value="portfolioRealizedPnl" size="md" signed />
                 </div>
               </div>
+              <div v-if="portfolioSegments.length > 1" class="terminal__equity-chart">
+                <DonutChart
+                  :segments="portfolioSegments"
+                  :center-value="portfolioEquity === null ? '—' : formatMoney(portfolioEquity, 'RUB', 0)"
+                  center-label="капитал"
+                  :description="'Денежные средства и стоимость позиций'"
+                  :height="132"
+                />
+              </div>
               <p class="u-muted terminal__equity-note">
-                Кривая капитала и P&amp;L за день недоступны: в контракте этой сборки нет эндпоинта
-                снапшотов портфеля, а рыночные цены не подставляются. «Стоимость позиций» — оценка по
+                Кривая капитала и результат за день пока недоступны: история стоимости портфеля
+                не ведётся, а рыночные цены не подставляются. «Стоимость позиций» — оценка по
                 цене приобретения.
               </p>
             </div>
@@ -1122,6 +1142,11 @@ function onReconcile(): void {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
+}
+
+.terminal__equity-chart {
+  margin-top: var(--space-3);
+  max-width: 420px;
 }
 
 .terminal__equity-item {

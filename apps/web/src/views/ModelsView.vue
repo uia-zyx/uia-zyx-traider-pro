@@ -36,6 +36,8 @@ import {
   Info,
 } from 'lucide-vue-next'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
+import DonutChart from '@/components/charts/DonutChart.vue'
+import BarChart from '@/components/charts/BarChart.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import RetryPanel from '@/components/ui/RetryPanel.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
@@ -109,6 +111,43 @@ function selectModel(modelId: string): void {
   void router.replace({ name: 'models', query: { model: modelId } })
 }
 
+/* ---------------------------------------------------------- infographics */
+
+const statusSegments = computed(() => {
+  const counts = new Map<string, number>()
+  for (const model of modelRows.value) {
+    const status = model.status || 'unknown'
+    counts.set(status, (counts.get(status) ?? 0) + 1)
+  }
+  return [...counts.entries()].map(([status, value]) => ({
+    label: statusLabel(status),
+    value,
+  }))
+})
+
+/** Short chart label: the model name, without technical identifiers. */
+function modelShortName(name: string): string {
+  return name
+}
+
+/** Test net P&L per model, sorted best-first, for a quick quality read. */
+const pnlBars = computed(() =>
+  modelRows.value
+    .map((model) => {
+      const raw = metricMoney(model, 'net_pnl')
+      const numeric = raw === null ? null : Number(raw)
+      return {
+        label: modelShortName(model.name),
+        value: numeric !== null && Number.isFinite(numeric) ? numeric : null,
+        suffix: ' ₽',
+        tone: 'neutral' as const,
+      }
+    })
+    .filter((row): row is typeof row & { value: number } => row.value !== null && row.value !== 0)
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 8),
+)
+
 /* ---------------------------------------------------------------- filter */
 
 const STATUS_OPTIONS = [
@@ -116,8 +155,8 @@ const STATUS_OPTIONS = [
   { label: 'Кандидат', value: 'candidate' },
   { label: 'Проверена', value: 'validated' },
   { label: 'Отклонена', value: 'rejected' },
-  { label: 'Допущена (paper)', value: 'approved_paper' },
-  { label: 'Ведущая (paper)', value: 'paper_champion' },
+  { label: 'Допущена к виртуальной торговле', value: 'approved_paper' },
+  { label: 'Ведущая модель', value: 'paper_champion' },
   { label: 'Приостановлена', value: 'suspended' },
 ]
 
@@ -135,8 +174,8 @@ const STATUS_LABELS: Record<string, string> = {
   candidate: 'кандидат',
   validated: 'проверена',
   rejected: 'отклонена',
-  approved_paper: 'допущена к paper',
-  paper_champion: 'ведущая (paper)',
+  approved_paper: 'допущена к виртуальной торговле',
+  paper_champion: 'ведущая модель',
   suspended: 'приостановлена',
 }
 
@@ -152,6 +191,24 @@ const CHECKPOINT_LABELS: Record<string, string> = {
 
 function isChampion(model: Model | null): boolean {
   return model?.status === 'paper_champion'
+}
+
+/** Algorithm plus dataset name, unless the dataset is an internal code. */
+function modelMeta(model: Model): string {
+  const parts = [model.algorithm]
+  if (model.dataset && !/^(ds_|manifest_)/i.test(model.dataset)) parts.push(model.dataset)
+  return parts.filter(Boolean).join(' · ')
+}
+
+/** Russian names for approval log kinds. */
+const APPROVAL_KIND_LABELS: Record<string, string> = {
+  approve: 'допуск',
+  approval: 'допуск',
+  champion: 'ведущая модель',
+  paper_champion: 'ведущая модель',
+  suspend: 'приостановка',
+  reject: 'отклонение',
+  validate: 'проверка',
 }
 
 function isApproved(model: Model | null): boolean {
@@ -295,14 +352,14 @@ const COMPARE_METRICS: Array<{
 
 /* CV aggregate rows (cv_metrics has different names than test metrics). */
 const CV_ROWS: Array<{ key: string; label: string; kind: 'money' | 'percent' | 'number' }> = [
-  { key: 'net_pnl_total', label: 'Чистый P&L (сумма фолдов)', kind: 'money' },
+  { key: 'net_pnl_total', label: 'Чистый результат за проверки', kind: 'money' },
   { key: 'net_pnl_pct_mean', label: 'Доходность, среднее', kind: 'percent' },
-  { key: 'spearman_mean', label: 'Спирмен, среднее', kind: 'number' },
+  { key: 'spearman_mean', label: 'Корреляция Спирмена, среднее', kind: 'number' },
   { key: 'turnover_mean', label: 'Оборот, среднее', kind: 'percent' },
   { key: 'fill_rate_mean', label: 'Доля исполнения, среднее', kind: 'percent' },
   { key: 'max_drawdown', label: 'Макс. просадка', kind: 'percent' },
   { key: 'trade_count', label: 'Сделок', kind: 'number' },
-  { key: 'fold_count', label: 'Фолдов', kind: 'number' },
+  { key: 'fold_count', label: 'Проверок', kind: 'number' },
 ]
 
 const cvRows = computed(() => {
@@ -370,8 +427,8 @@ function runApprove(): void {
     },
     {
       onSuccess: () => {
-        actionNotice.value = 'Модель допущена к paper-торговле; запись добавлена в журнал допусков.'
-        tasks.notifySuccess('Модель допущена к paper-торговле', 'Запись добавлена в журнал допусков.')
+        actionNotice.value = 'Модель допущена к виртуальной торговле; запись добавлена в журнал решений.'
+        tasks.notifySuccess('Модель допущена к виртуальной торговле', 'Запись добавлена в журнал решений.')
       },
       onError: (error) => handleActionError(error),
     },
@@ -388,7 +445,7 @@ function runSetChampion(): void {
     {
       onSuccess: () => {
   actionNotice.value = 'Модель назначена ведущей; предыдущая ведущая снята с роли.'
-  tasks.notifySuccess('Модель назначена ведущей (paper)', 'Новые paper-заявки идут через неё.')
+  tasks.notifySuccess('Модель назначена ведущей', 'Новые виртуальные заявки идут через неё.')
       },
       onError: (error) => handleActionError(error),
     },
@@ -419,8 +476,8 @@ function confirmSuspend(): void {
     {
       onSuccess: () => {
         suspendOpen.value = false
-        actionNotice.value = 'Модель приостановлена; она больше не участвует в paper-торговле.'
-        tasks.notifyWarn('Модель приостановлена', 'Она больше не участвует в paper-торговле.')
+        actionNotice.value = 'Модель приостановлена; она больше не участвует в виртуальной торговле.'
+        tasks.notifyWarn('Модель приостановлена', 'Она больше не участвует в виртуальной торговле.')
       },
       onError: (error) => {
         handleActionError(error)
@@ -468,7 +525,7 @@ const approveBlockReason = computed(() => {
   const model = selectedRow.value
   if (!model) return 'Модель не выбрана'
   if (isSuspended(model)) return 'Приостановленную модель нельзя допустить повторно'
-    if (model.status === 'paper_champion') return 'Модель уже ведущая (paper)'
+    if (model.status === 'paper_champion') return 'Модель уже ведущая'
   return ''
 })
 
@@ -481,9 +538,9 @@ const validateBlockReason = computed(() => {
 const championBlockReason = computed(() => {
   const model = selectedRow.value
   if (!model) return 'Модель не выбрана'
-  if (isChampionSelected.value) return 'Модель уже является ведущей (paper)'
-  if (isSuspendedSelected.value) return 'Приостановленную модель нельзя назначить чемпионом'
-  if (!isApprovedSelected.value) return 'Сначала допустите модель к paper-торговле'
+  if (isChampionSelected.value) return 'Модель уже является ведущей'
+  if (isSuspendedSelected.value) return 'Приостановленную модель нельзя назначить ведущей'
+  if (!isApprovedSelected.value) return 'Сначала допустите модель к виртуальной торговле'
   return ''
 })
 
@@ -525,11 +582,11 @@ watch(selectedId, () => {
           :options="STATUS_OPTIONS"
           option-label="label"
           option-value="value"
-          aria-label="Фильтр по статусу модели"
+          :aria-label="'Фильтр по статусу модели'"
           class="models__filter"
         />
         <Button
-          aria-label="Обновить список моделей"
+          :aria-label="'Обновить список моделей'"
           severity="secondary"
           size="small"
           :loading="models.isFetching.value"
@@ -558,12 +615,38 @@ watch(selectedId, () => {
     />
 
     <template v-else>
+      <!-- ------------------------------------------------ infographics -->
+      <div class="models__visuals">
+        <GlassPanel label="Статусы моделей">
+          <DonutChart
+            :segments="statusSegments"
+            :center-value="String(modelRows.length)"
+            center-label="моделей"
+            :description="'Распределение моделей по статусам'"
+            :height="144"
+          />
+        </GlassPanel>
+        <GlassPanel label="Чистый P&amp;L по моделям">
+          <BarChart
+            v-if="pnlBars.length > 0"
+            :items="pnlBars"
+            :description="'Чистый результат моделей за контрольный период, ₽'"
+            :height="160"
+            :label-width="150"
+            signed
+          />
+          <p v-else class="u-muted models__visual-note">
+            Метрики P&amp;L пока не рассчитаны ни для одной модели.
+          </p>
+        </GlassPanel>
+      </div>
+
       <!-- -------------------------------------------------- comparison -->
       <GlassPanel label="Сравнение моделей" flush>
         <div class="models__table-head">
           <p class="u-muted models__table-caption">
-            Метрики — отложенная выборка (test), если она рассчитана; иначе средние по
-            фолдам (CV). Источник указан в карточке модели.
+            Метрики — контрольный период, если он рассчитан; иначе средние по проверкам.
+            Источник указан в карточке модели.
           </p>
           <Tag
             :value="`${filteredRows.length} из ${modelRows.length}`"
@@ -597,7 +680,7 @@ watch(selectedId, () => {
                   {{ data.name }}
                 </button>
                 <span class="u-muted models__algo">
-                  {{ data.algorithm }} · {{ data.model_id.slice(0, 10) }}
+                  {{ modelMeta(data) }}
                 </span>
               </div>
             </template>
@@ -607,7 +690,7 @@ watch(selectedId, () => {
             <template #body="{ data }">
               <div class="models__status">
                 <StatusIndicator :status="data.status" size="sm" />
-                <Tag v-if="isChampion(data)" value="champion" severity="success" />
+                <Tag v-if="isChampion(data)" value="ведущая" severity="success" />
               </div>
             </template>
           </Column>
@@ -663,8 +746,7 @@ watch(selectedId, () => {
                 <div>
                   <h2 class="detail__name">{{ selectedRow.name }}</h2>
                   <p class="u-muted detail__meta">
-                    {{ selectedRow.algorithm }} · {{ selectedRow.model_id.slice(0, 12) }}
-                    <template v-if="selectedRow.dataset"> · {{ selectedRow.dataset }}</template>
+                    {{ modelMeta(selectedRow) }}
                   </p>
                 </div>
                 <StatusIndicator
@@ -676,11 +758,11 @@ watch(selectedId, () => {
               <div class="detail__badges">
                 <Tag
                   v-if="selectedRow.checkpoint_kind"
-                  :value="`контрольная точка: ${CHECKPOINT_LABELS[selectedRow.checkpoint_kind] ?? selectedRow.checkpoint_kind}`"
+                  :value="`вид сохранения: ${CHECKPOINT_LABELS[selectedRow.checkpoint_kind] ?? 'обычное'}`"
                   severity="secondary"
                 />
                 <Tag
-                  :value="`метрики: ${metricPair.source === 'test' ? 'тест' : metricPair.source === 'cv' ? 'кросс-валидация' : 'нет'}`"
+                  :value="`метрики: ${metricPair.source === 'test' ? 'контрольный период' : metricPair.source === 'cv' ? 'среднее по проверкам' : 'нет'}`"
                   severity="secondary"
                 />
               </div>
@@ -693,7 +775,7 @@ watch(selectedId, () => {
               <div class="detail__kpis">
                 <div class="detail__kpi">
                   <span class="u-muted">
-                    Чистый P&amp;L ({{ metricPair.source === 'test' ? 'тест' : 'кросс-валидация' }})
+                    Чистый P&amp;L ({{ metricPair.source === 'test' ? 'контрольный период' : 'среднее по проверкам' }})
                   </span>
                   <MoneyText :value="metricMoney(selectedRow, 'net_pnl')" size="md" signed />
                 </div>
@@ -720,7 +802,7 @@ watch(selectedId, () => {
               </div>
 
               <div v-if="testEquity.length > 0" class="detail__chart">
-                <h3 class="detail__chart-title">Кривая капитала на отложенной выборке (test)</h3>
+                <h3 class="detail__chart-title">Кривая капитала за контрольный период</h3>
                 <EquityChart
                   :points="testEquity"
                   :height="220"
@@ -732,8 +814,8 @@ watch(selectedId, () => {
               </div>
 
               <Message v-if="!testAvailable(selectedRow)" severity="info" :closable="false">
-                Отложенная выборка (test) не рассчитана{{ metricPair.testReason ? `: ${metricPair.testReason}` : '' }}.
-                Показаны средние по фолдам (CV) — это менее строгая оценка, чем test.
+                Контрольный период не рассчитан{{ metricPair.testReason ? `: ${metricPair.testReason}` : '' }}.
+                Показаны средние по проверкам — это менее строгая оценка, чем контрольный период.
               </Message>
 
               <Message
@@ -747,7 +829,7 @@ watch(selectedId, () => {
 
               <dl class="detail__kv">
                 <div class="detail__kv-row">
-                  <dt>Создана</dt>
+                  <dt>Обучена</dt>
                   <dd>{{ formatDateTime(selectedRow.created_at) }}</dd>
                 </div>
                 <div class="detail__kv-row">
@@ -755,11 +837,7 @@ watch(selectedId, () => {
                   <dd>{{ formatDateTime(selectedRow.updated_at) }}</dd>
                 </div>
                 <div class="detail__kv-row">
-                  <dt>Эксперимент</dt>
-                  <dd class="u-mono">{{ selectedRow.experiment_id ?? '—' }}</dd>
-                </div>
-                <div class="detail__kv-row">
-                  <dt>Признаков в контрольной точке</dt>
+                  <dt>Признаков в сохранённой модели</dt>
                   <dd class="u-tabular">{{ selectedRow.checkpoint?.features?.length ?? 0 }}</dd>
                 </div>
                 <div class="detail__kv-row">
@@ -823,7 +901,7 @@ watch(selectedId, () => {
           </GlassPanel>
 
           <!-- CV aggregate -->
-          <GlassPanel v-if="cvRows.length > 0" label="Сводка по фолдам (CV)">
+          <GlassPanel v-if="cvRows.length > 0" label="Средние по проверкам">
             <dl class="cv">
               <div v-for="row in cvRows" :key="row.key" class="cv__row">
                 <dt>{{ row.label }}</dt>
@@ -845,8 +923,8 @@ watch(selectedId, () => {
               </div>
             </dl>
             <p class="u-muted detail__note">
-              CV — среднее по фолдам с embargo; max drawdown — худшая просадка среди фолдов.
-              Это не то же самое, что отложенная выборка test.
+              Средние по проверкам, худшая просадка — среди проверок. Это не то же
+              самое, что контрольный период.
             </p>
           </GlassPanel>
 
@@ -900,7 +978,7 @@ watch(selectedId, () => {
 
         <div class="u-stack">
           <!-- approval -->
-          <GlassPanel label="Допуск к paper-торговле">
+          <GlassPanel label="Допуск к виртуальной торговле">
             <p class="approve__hint u-muted">
               Допуск открывает модели виртуальную торговлю. Живая торговля этим
               действием не открывается.
@@ -926,7 +1004,7 @@ watch(selectedId, () => {
                 <ShieldAlert :size="14" aria-hidden="true" />
                 <span>
                   Модель отклонена проверкой: сервер не позволит допустить её без повторной
-                  валидации.
+                  проверки.
                 </span>
               </div>
 
@@ -941,7 +1019,7 @@ watch(selectedId, () => {
                   <template #icon><ShieldCheck :size="14" aria-hidden="true" /></template>
                 </Button>
                 <Button
-      label="Назначить ведущей (paper)"
+      label="Назначить ведущей"
                   severity="secondary"
                   :loading="setChampion.isPending.value"
                   :disabled="!canChampion"
@@ -1008,7 +1086,7 @@ watch(selectedId, () => {
                     "
                     size="sm"
                   />
-                  <Tag v-if="entry.kind" :value="entry.kind" severity="secondary" />
+                  <Tag v-if="entry.kind" :value="APPROVAL_KIND_LABELS[entry.kind] ?? 'решение'" severity="secondary" />
                   <span class="u-muted history__time">{{ formatDateTime(entry.created_at) }}</span>
                 </div>
               </li>
@@ -1027,7 +1105,7 @@ watch(selectedId, () => {
     >
       <div class="suspend">
         <p class="u-muted">
-          Модель перестанет участвовать в paper-торговле. Уже открытые позиции не
+          Модель перестанет участвовать в виртуальной торговле. Уже открытые позиции не
           закрываются автоматически — проверьте портфель в терминале.
         </p>
         <label class="approve__label" for="suspend-reason">Причина приостановки</label>
@@ -1064,6 +1142,24 @@ watch(selectedId, () => {
 </template>
 
 <style scoped>
+.models__visuals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.models__visual-note {
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+@media (max-width: 1023px) {
+  .models__visuals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .models__head {
   display: flex;
   align-items: flex-start;

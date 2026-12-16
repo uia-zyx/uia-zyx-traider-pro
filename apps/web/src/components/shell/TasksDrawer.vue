@@ -131,7 +131,7 @@ function isBusy(jobId: string): boolean {
 
     <div class="tasks-drawer__body">
       <Message v-if="streamDegraded" severity="warn" :closable="false" class="tasks-drawer__message">
-        Поток событий недоступен — прогресс обновляется опросом раз в несколько секунд.
+        Автоматические обновления недоступны — прогресс обновляется раз в несколько секунд.
       </Message>
 
       <Message v-if="activeJobs.isError.value" severity="error" :closable="false" class="tasks-drawer__message">
@@ -153,7 +153,6 @@ function isBusy(jobId: string): boolean {
           <div class="tasks-drawer__item-head">
             <div class="tasks-drawer__item-titles">
               <strong class="tasks-drawer__kind">{{ jobKindLabel(entry.job.kind) }}</strong>
-              <code class="tasks-drawer__id u-mono">{{ entry.job.job_id.slice(0, 8) }}</code>
             </div>
             <StatusIndicator :status="entry.job.status" size="sm" />
           </div>
@@ -165,7 +164,7 @@ function isBusy(jobId: string): boolean {
             <span>·</span>
             <span>{{ formatAge(entry.job.created_at) }}</span>
             <span v-if="entry.status === 'polling'" class="tasks-drawer__flag">
-              <CircleAlert :size="11" aria-hidden="true" /> опрос
+              <CircleAlert :size="11" aria-hidden="true" /> обновление с задержкой
             </span>
           </p>
 
@@ -194,20 +193,19 @@ function isBusy(jobId: string): boolean {
 
       <div v-if="orphanActive.length > 0" class="tasks-drawer__orphans">
         <p class="u-muted tasks-drawer__orphan-note">
-          Задачи на сервере, к которым не подключён поток:
+          Задачи, которые выполняются на сервере, но ещё не отслеживаются здесь:
         </p>
         <ul class="tasks-drawer__list">
           <li v-for="job in orphanActive" :key="job.job_id" class="tasks-drawer__item">
             <div class="tasks-drawer__item-head">
               <div class="tasks-drawer__item-titles">
                 <strong class="tasks-drawer__kind">{{ jobKindLabel(job.kind) }}</strong>
-                <code class="tasks-drawer__id u-mono">{{ job.job_id.slice(0, 8) }}</code>
               </div>
               <StatusIndicator :status="job.status" size="sm" />
             </div>
             <ProgressBar :value="Math.round(job.progress * 100)" :show-value="false" />
             <div class="tasks-drawer__actions">
-              <Button label="Подключить" severity="secondary" size="small" @click="tasks.track(job.job_id, job)">
+              <Button label="Отслеживать" severity="secondary" size="small" @click="tasks.track(job.job_id, job)">
                 <template #icon><RefreshCw :size="14" aria-hidden="true" /></template>
               </Button>
               <Button label="Открыть" text size="small" @click="openJob(job)" />

@@ -6,26 +6,19 @@
  * read-only diagnostic. The service has no authentication: there is no token
  * to enter or store anywhere.
  */
-import { computed, ref } from 'vue'
-import Button from 'primevue/button'
+import { computed } from 'vue'
 import SelectButton from 'primevue/selectbutton'
 import ToggleSwitch from 'primevue/toggleswitch'
-import Tag from 'primevue/tag'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
 import GlassCard from '@/components/ui/GlassCard.vue'
 import StatusIndicator from '@/components/ui/StatusIndicator.vue'
 import RetryPanel from '@/components/ui/RetryPanel.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
 import { usePreferencesStore, type Density, type ThemeMode } from '@/stores/preferences'
-import { useCapabilities, useHealth, useReady, useAlgorithms } from '@/api/queries'
-import { getRecentRequestIds, clearRecentRequestIds } from '@/api/client'
-import { activeSubscriptions } from '@/api/sse'
-import { formatDateTime } from '@/lib/format'
+import { useReady, useAlgorithms } from '@/api/queries'
 
 const preferences = usePreferencesStore()
-const health = useHealth({ refetchInterval: 30_000 })
 const ready = useReady()
-const capabilities = useCapabilities()
 const algorithms = useAlgorithms()
 
 const THEME_OPTIONS: Array<{ label: string; value: ThemeMode }> = [
@@ -48,43 +41,6 @@ const densityValue = computed({
   get: () => preferences.density,
   set: (value: Density) => preferences.setDensity(value),
 })
-
-/** Refreshed on demand so the list reflects the last actions, not a stale copy. */
-const requestIds = ref(getRecentRequestIds())
-
-function refreshDiagnostics(): void {
-  requestIds.value = getRecentRequestIds()
-  health.refetch()
-  ready.refetch()
-}
-
-function clearDiagnostics(): void {
-  clearRecentRequestIds()
-  requestIds.value = []
-}
-
-const subscriptions = computed(() => activeSubscriptions())
-
-const features = computed(() => {
-  const entries = Object.entries(capabilities.data.value?.features ?? {})
-  return entries.sort(([a], [b]) => a.localeCompare(b))
-})
-
-/** Russian labels for capability flags — no flag is displayed under a raw key. */
-const FEATURE_LABELS: Record<string, string> = {
-  paper_trading: 'Виртуальная торговля',
-  replay: 'Сессии воспроизведения',
-  screener: 'Скринер',
-  feature_graph: 'Графы признаков',
-  training: 'Обучение моделей',
-  bcs_live: 'Реальная торговля через БКС',
-  bcs_sandbox: 'Песочница БКС',
-  outbox: 'Очередь исходящих заявок',
-}
-
-function featureLabel(key: string): string {
-  return FEATURE_LABELS[key] ?? key
-}
 
 const schedules = [
   {
@@ -109,10 +65,6 @@ const READY_LABELS: Record<string, string> = {
 function readyLabel(name: string): string {
   return READY_LABELS[name] ?? name
 }
-
-const enabledFeatures = computed(() =>
-  features.value.filter(([, enabled]) => enabled).map(([key]) => featureLabel(key)),
-)
 </script>
 
 <template>
@@ -121,7 +73,7 @@ const enabledFeatures = computed(() =>
       <div class="page-head__title">
         <p class="page-head__eyebrow">Система</p>
         <h1>Настройки</h1>
-        <p class="page-head__lead">Оформление, плотность и локальное окружение.</p>
+        <p class="page-head__lead">Оформление, плотность и хранение данных.</p>
       </div>
     </div>
 
@@ -177,7 +129,7 @@ const enabledFeatures = computed(() =>
 
         <GlassPanel label="Расписание фоновых задач">
           <p class="u-muted">
-            Планировщик локального сервера, время МСК.
+            Что и как часто обновляется само, время московское.
           </p>
           <ul class="schedules">
             <li v-for="item in schedules" :key="item.name" class="schedules__item">
@@ -189,66 +141,21 @@ const enabledFeatures = computed(() =>
           </ul>
         </GlassPanel>
 
-        <GlassPanel label="Брокер">
+        <GlassPanel label="Реальная торговля">
           <div class="broker">
             <div class="broker__status">
-              <StatusIndicator status="unavailable" label="Не подключён" />
-              <p class="u-muted">Только виртуальные счета и история MOEX.</p>
+              <StatusIndicator status="unavailable" label="Недоступна" />
+              <p class="u-muted">
+                Реальная торговля через БКС пока недоступна. Доступны виртуальные счета
+                и история торгов MOEX.
+              </p>
             </div>
-            <Button
-              label="Подключить БКС"
-              severity="secondary"
-              disabled
-              aria-describedby="bcs-reason"
-            />
-            <p id="bcs-reason" class="broker__reason u-muted">
-              Недоступно: интеграция с БКС не реализована на сервере.
-            </p>
           </div>
         </GlassPanel>
       </div>
 
       <div class="u-stack">
-        <GlassPanel label="Состояние окружения">
-          <div class="u-row u-row--nowrap">
-            <p class="u-grow section-title">Окружение</p>
-            <Button
-              aria-label="Обновить диагностику"
-              severity="secondary"
-              text
-              size="small"
-              @click="refreshDiagnostics"
-            >
-              <template #icon><span class="pi pi-refresh" aria-hidden="true" /></template>
-            </Button>
-          </div>
-
-          <RetryPanel
-            v-if="health.isError.value"
-            :error="health.error.value"
-            compact
-            title="Health недоступен"
-            @retry="health.refetch()"
-          />
-
-          <SkeletonBlock v-else-if="health.isPending.value" :lines="3" />
-
-          <dl v-else class="kv">
-            <div class="kv__row">
-              <dt>Состояние</dt>
-              <dd><StatusIndicator :status="health.data.value?.status" /></dd>
-            </div>
-            <div class="kv__row">
-              <dt>Версия API</dt>
-              <dd class="u-mono">{{ health.data.value?.version ?? '—' }}</dd>
-            </div>
-            <div class="kv__row">
-              <dt>Время сервера</dt>
-              <dd class="u-tabular">{{ formatDateTime(health.data.value?.time) }}</dd>
-            </div>
-          </dl>
-
-          <h3 class="section-title">Готовность</h3>
+        <GlassPanel label="Готовность">
           <RetryPanel
             v-if="ready.isError.value"
             :error="ready.error.value"
@@ -261,44 +168,14 @@ const enabledFeatures = computed(() =>
             <li v-for="check in ready.data.value?.checks ?? []" :key="check.name" class="checks__item">
               <StatusIndicator :status="check.ok ? 'ok' : 'failed'" size="sm" :label="check.ok ? 'Норма' : 'Сбой'" />
               <span class="checks__name">{{ readyLabel(check.name) }}</span>
-              <span v-if="check.detail" class="checks__detail u-muted">{{ check.detail }}</span>
             </li>
             <li v-if="(ready.data.value?.checks ?? []).length === 0" class="u-muted">
-              Сервер не вернул ни одной проверки.
+              Проверки готовности не выполнились.
             </li>
           </ul>
-
-          <h3 class="section-title">Возможности</h3>
-          <RetryPanel
-            v-if="capabilities.isError.value"
-            :error="capabilities.error.value"
-            compact
-            title="Список возможностей недоступен"
-            @retry="capabilities.refetch()"
-          />
-          <SkeletonBlock v-else-if="capabilities.isPending.value" :lines="4" />
-          <p v-if="features.length === 0" class="u-muted">Флаги возможностей не опубликованы.</p>
-          <p v-else class="features-line">
-            <template v-for="(label, index) in enabledFeatures" :key="label">
-              <span>{{ label }}</span><span v-if="index < enabledFeatures.length - 1" class="u-muted"> · </span>
-            </template>
-          </p>
-
-          <div class="caps">
-            <Tag :value="`среда: ${capabilities.data.value?.environment ?? '—'}`" severity="secondary" />
-            <Tag :value="`рынок: ${capabilities.data.value?.market ?? '—'}`" severity="secondary" />
-            <Tag
-              :value="`live: ${capabilities.data.value?.live_trading ? 'вкл' : 'выкл'}`"
-              :severity="capabilities.data.value?.live_trading ? 'danger' : 'success'"
-            />
-          </div>
-
-          <p v-if="capabilities.data.value?.live_reason" class="broker__reason u-muted">
-            {{ capabilities.data.value.live_reason }}
-          </p>
         </GlassPanel>
 
-        <GlassCard title="Алгоритмы" subtitle="Из каталога research-движка">
+        <GlassCard title="Алгоритмы" subtitle="Из каталога алгоритмов">
           <RetryPanel
             v-if="algorithms.isError.value"
             :error="algorithms.error.value"
@@ -319,63 +196,19 @@ const enabledFeatures = computed(() =>
           </ul>
         </GlassCard>
 
-        <GlassCard title="Диагностика" subtitle="Идентификаторы последних запросов">
-          <p class="u-muted diag__hint">
-            Идентификаторы помогают сопоставить действие в интерфейсе с записью в журнале
-            сервера. Они не содержат секретов.
-          </p>
-
-          <div class="diag__actions">
-            <Button label="Обновить" severity="secondary" size="small" @click="refreshDiagnostics" />
-            <Button
-              label="Очистить"
-              severity="secondary"
-              text
-              size="small"
-              :disabled="requestIds.length === 0"
-              @click="clearDiagnostics"
-            />
-          </div>
-
-          <ul v-if="requestIds.length > 0" class="diag__list">
-            <li v-for="trace in requestIds.slice(0, 10)" :key="`${trace.at}-${trace.requestId}`" class="diag__item">
-              <code class="u-mono diag__method">{{ trace.method }}</code>
-              <span class="diag__path u-truncate">{{ trace.path }}</span>
-              <code class="u-mono diag__id">{{ trace.requestId.slice(0, 8) }}</code>
-            </li>
-          </ul>
-          <p v-else class="u-muted diag__empty">
-            Запросов пока не было или идентификаторы очищены.
-          </p>
-
-          <hr class="u-divider" />
-
-          <h3 class="section-title">Потоки событий</h3>
-          <p v-if="subscriptions.length === 0" class="u-muted diag__empty">
-            Нет открытых потоков событий (SSE).
-          </p>
-          <ul v-else class="diag__list">
-            <li v-for="id in subscriptions" :key="id" class="diag__item">
-              <code class="u-mono">{{ id }}</code>
-            </li>
-          </ul>
-        </GlassCard>
-
-        <GlassCard title="Безопасность" subtitle="Что и где хранится">
+        <GlassCard title="Хранение данных" subtitle="Всё остаётся на этом компьютере">
           <ul class="security">
             <li>
               <strong>Настройки интерфейса</strong> — тема, плотность, выбранный счёт —
-              хранятся в <code>localStorage</code> этого браузера.
+              сохраняются в этом браузере.
             </li>
             <li>
-              <strong>Секретов и входа нет.</strong> Сервис локальный и
-              однопользовательский: логин, пароль и токены не требуются. Доступ к API
-              ограничен привязкой к <code>127.0.0.1</code> и проверкой
-              <code>Origin</code> для изменяющих запросов.
+              <strong>Входа и паролей нет.</strong> Сервис работает только на этом
+              компьютере и не требует логина.
             </li>
             <li>
-              <strong>Данные не покидают машину.</strong> Сервер работает локально,
-              наружу уходят только запросы к MOEX ISS.
+              <strong>Данные не покидают компьютер.</strong> Наружу уходят только запросы
+              к MOEX.
             </li>
           </ul>
         </GlassCard>

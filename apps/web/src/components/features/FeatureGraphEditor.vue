@@ -104,13 +104,13 @@ const OBSERVATION_KINDS: FeatureGraphNodeKind[] = [
 ]
 
 const KIND_LABELS: Record<string, string> = {
-  Source: 'Источник баров',
-  Resample: 'Ресемплинг',
+  Source: 'Источник свечей',
+  Resample: 'Смена интервала',
   Indicators: 'Индикаторы',
   Normalize: 'Нормализация',
   Assemble: 'Сборка матрицы',
   ModelInput: 'Вход модели',
-  Label: 'Метка (изолированная ветка)',
+  Label: 'Метка (отдельная ветка)',
 }
 
 /** Canvas palette — only canonical backend kinds, never a UI-only vocabulary. */
@@ -139,12 +139,12 @@ const KIND_DEFAULTS: Record<string, KindDefaults> = {
 }
 
 const UNIT_OPTIONS = [
-  { label: 'bars — сырые бары', value: 'bars' },
-  { label: 'bars_resampled — ресемплированные бары', value: 'bars_resampled' },
-  { label: 'features — признаки', value: 'features' },
-  { label: 'features_normalized — нормализованные признаки', value: 'features_normalized' },
-  { label: 'matrix — матрица', value: 'matrix' },
-  { label: 'labels — метки', value: 'labels' },
+  { label: 'Сырые свечи', value: 'bars' },
+  { label: 'Свечи с изменённым интервалом', value: 'bars_resampled' },
+  { label: 'Признаки', value: 'features' },
+  { label: 'Нормализованные признаки', value: 'features_normalized' },
+  { label: 'Матрица', value: 'matrix' },
+  { label: 'Метки', value: 'labels' },
 ]
 
 /** Payload carried by each canvas node — kept separate from the wire DTO. */
@@ -338,7 +338,7 @@ onConnect((connection: Connection) => {
   }
   // Guard against an obvious cycle; the backend runs the full DAG validation.
   if (createsCycle(nodes.value, edges.value, source, target)) {
-    tasks.notifyWarn('Цикл запрещён', 'Граф признаков должен быть ациклическим.')
+    tasks.notifyWarn('Цикл запрещён', 'В графе признаков не должно быть замкнутых связей.')
     return
   }
   const edge: Edge = {
@@ -550,7 +550,7 @@ const lastSaved = ref<Pipeline | null>(null)
 function runSave(): void {
   const name = graphName.value.trim()
   if (!name) {
-    tasks.notifyWarn('Укажите название', 'Название конвейера не может быть пустым.')
+    tasks.notifyWarn('Укажите название', 'Название графа не может быть пустым.')
     return
   }
   if (nodes.value.length === 0) return
@@ -561,8 +561,8 @@ function runSave(): void {
       onSuccess: (saved) => {
         lastSaved.value = saved
         tasks.notifySuccess(
-          'Конвейер сохранён',
-          `Версия ${saved.version}, хэш ${saved.graph_hash.slice(0, 12)}…`,
+          'Граф сохранён',
+          `Версия ${saved.version}.`,
         )
       },
       onError: (error) => {
@@ -605,7 +605,7 @@ function runNow(): void {
         if (result.validation.ok) emit('validated', graph)
         tasks.notifySuccess(
           'Граф пересчитан',
-          `${formatInteger(result.rows)} строк, ${formatInteger(result.instruments)} инструментов, warmup ${result.warmup}.`,
+          `${formatInteger(result.rows)} строк, ${formatInteger(result.instruments)} инструментов, разгон ${result.warmup}.`,
         )
       },
       onError: (error) => {
@@ -688,7 +688,7 @@ function onPresetSelect(value: string | null): void {
   if (!value) return
   applyPresetGraph(value)
   clearValidation()
-  tasks.notifyInfo('Граф собран по пресету', 'Узлы и связи готовы — можно проверить и пересчитать.')
+  tasks.notifyInfo('Граф собран по шаблону', 'Узлы и связи готовы — можно проверить и пересчитать.')
 }
 
 /* ------------------------------------------------------------- pipelines */
@@ -709,7 +709,7 @@ function loadSelectedPipeline(): void {
   if (!pipeline) return
   applyWireGraph(pipeline.graph, pipeline.name)
   selectedPreset.value = pipeline.preset || null
-  tasks.notifyInfo('Конвейер загружен', `${pipeline.name} · версия ${pipeline.version}`)
+  tasks.notifyInfo('Сохранённый граф загружен', `${pipeline.name} · версия ${pipeline.version}`)
 }
 
 /* ---------------------------------------------------------------- derived */
@@ -729,14 +729,14 @@ defineExpose({ toGraph, runValidation })
   <div class="fge">
     <div class="fge__toolbar">
       <div class="fge__toolbar-left">
-        <label class="fge__label" for="fge-preset">Пресет</label>
+        <label class="fge__label" for="fge-preset">Шаблон</label>
         <Select
           id="fge-preset"
           :options="presetOptions"
           :model-value="selectedPreset"
           option-label="label"
           option-value="value"
-          placeholder="Выберите пресет"
+          placeholder="Выберите шаблон"
           :loading="presets.isPending.value"
           :disabled="presetOptions.length === 0"
           class="fge__preset-select"
@@ -790,7 +790,7 @@ defineExpose({ toGraph, runValidation })
       v-if="presets.isError.value && presetOptions.length === 0"
       :error="presets.error.value"
       compact
-      title="Пресеты графов недоступны"
+      title="Шаблоны графов недоступны"
       @retry="presets.refetch()"
     />
 
@@ -821,7 +821,6 @@ defineExpose({ toGraph, runValidation })
 
         <div v-if="selectedNode && selectedData" class="fge__inspector">
           <h3 class="fge__panel-title">Выбранный узел</h3>
-          <p class="fge__hint u-mono u-muted">{{ selectedNode.id }}</p>
 
           <label class="fge__label" for="fge-node-label">Название</label>
           <InputText
@@ -856,7 +855,7 @@ defineExpose({ toGraph, runValidation })
             @update:model-value="(value) => updateSelected({ units: String(value ?? '') })"
           />
 
-          <label class="fge__label" for="fge-node-warmup">Warmup, баров</label>
+          <label class="fge__label" for="fge-node-warmup">Разгон, свечей</label>
           <InputNumber
             id="fge-node-warmup"
             :model-value="selectedData.warmup"
@@ -870,8 +869,8 @@ defineExpose({ toGraph, runValidation })
             "
           />
           <p class="fge__hint u-muted">
-            Для узлов «Индикаторы» и «Метка» warmup обязателен: иначе модель увидит недогретые
-            значения.
+            Для узлов «Индикаторы» и «Метка» разгон обязателен: иначе модель увидит
+            недосчитанные значения.
           </p>
 
           <label class="fge__label" for="fge-node-params">Параметры (JSON)</label>
@@ -934,7 +933,7 @@ defineExpose({ toGraph, runValidation })
         <div v-if="nodes.length === 0" class="fge__canvas-empty">
           <EmptyState
             title="Граф пуст"
-            description="Добавьте узлы слева: Source → Resample → Indicators → Normalize → Assemble → ModelInput и, при необходимости, отдельную ветку Label от Source."
+            description="Добавьте узлы слева: «Источник свечей» → «Смена интервала» → «Индикаторы» → «Нормализация» → «Сборка матрицы» → «Вход модели» и при необходимости отдельную ветку «Метка» от источника."
             compact
           />
         </div>
@@ -970,7 +969,7 @@ defineExpose({ toGraph, runValidation })
                 {{ nodeProps.data?.units }}
               </span>
               <span v-if="nodeProps.data?.warmup !== null && nodeProps.data?.warmup !== undefined" class="fge-node__meta">
-                warmup {{ nodeProps.data.warmup }}
+                разгон {{ nodeProps.data.warmup }}
               </span>
               <Handle type="source" :position="Position.Right" />
             </div>
@@ -1005,10 +1004,7 @@ defineExpose({ toGraph, runValidation })
                 <component :is="isValid ? CircleCheck : CircleAlert" :size="15" aria-hidden="true" />
                 <span v-if="isValid">
                   Граф корректен — можно запускать пересчёт.
-                  <template v-if="validation.warmup"> Warmup: {{ validation.warmup }} бар.</template>
-                  <template v-if="validation.graph_hash">
-                    Хэш: <span class="u-mono">{{ validation.graph_hash.slice(0, 12) }}…</span>
-                  </template>
+                  <template v-if="validation.warmup"> Разгон: {{ validation.warmup }} свечей.</template>
                 </span>
                 <span v-else>
                   Ошибок: {{ errorCount }}<template v-if="warningCount">, предупреждений: {{ warningCount }}</template>.
@@ -1020,15 +1016,13 @@ defineExpose({ toGraph, runValidation })
             <ul v-if="generalIssues.length > 0" class="fge__issues">
               <li v-for="(issue, index) in generalIssues" :key="index">
                 <CircleAlert :size="11" aria-hidden="true" />
-                <span v-if="issue.node_id" class="u-mono">{{ issue.node_id }}</span>
                 <span>{{ issue.message }}</span>
                 <span v-if="issue.severity === 'warning'" class="fge__issue-kind">предупреждение</span>
               </li>
             </ul>
 
             <p v-if="validation.feature_ids.length > 0" class="fge__hint u-muted">
-              Признаки ({{ validation.feature_ids.length }}):
-              <span class="u-mono">{{ validation.feature_ids.join(', ') }}</span>
+              Признаков: {{ validation.feature_ids.length }}
             </p>
           </template>
         </div>
@@ -1036,13 +1030,13 @@ defineExpose({ toGraph, runValidation })
     </div>
 
     <!-- saved pipelines -->
-    <section class="fge__section" aria-label="Сохранённые конвейеры">
-      <h3 class="fge__panel-title">Сохранённые конвейеры</h3>
+    <section class="fge__section" aria-label="Сохранённые графы">
+      <h3 class="fge__panel-title">Сохранённые графы</h3>
       <RetryPanel
         v-if="pipelines.isError.value"
         :error="pipelines.error.value"
         compact
-        title="Список конвейеров недоступен"
+        title="Список графов недоступен"
         @retry="pipelines.refetch()"
       />
       <div v-else class="fge__row">
@@ -1051,11 +1045,11 @@ defineExpose({ toGraph, runValidation })
           :options="pipelineOptions"
           option-label="label"
           option-value="value"
-          placeholder="Выберите сохранённый конвейер"
+          placeholder="Выберите сохранённый граф"
           :loading="pipelines.isPending.value"
           :disabled="pipelineOptions.length === 0"
           class="fge__pipeline-select"
-          aria-label="Сохранённый конвейер"
+          aria-label="Сохранённый граф"
         />
         <Button
           label="Загрузить на холст"
@@ -1067,16 +1061,14 @@ defineExpose({ toGraph, runValidation })
           <template #icon><RefreshCw :size="14" aria-hidden="true" /></template>
         </Button>
         <span v-if="!pipelines.isPending.value && pipelineOptions.length === 0" class="fge__hint u-muted">
-          Сохранённых конвейеров пока нет — сохраните граф, чтобы он появился в списке.
+          Сохранённых графов пока нет — сохраните граф, чтобы он появился в списке.
         </span>
       </div>
     </section>
 
     <!-- last save -->
     <Message v-if="lastSaved" severity="success" :closable="false" class="fge__message">
-      Сохранено: «{{ lastSaved.name }}», версия {{ lastSaved.version }},
-      <span class="u-mono">{{ lastSaved.pipeline_id }}</span>, хэш
-      <span class="u-mono">{{ lastSaved.graph_hash.slice(0, 12) }}…</span>
+      Сохранено: «{{ lastSaved.name }}», версия {{ lastSaved.version }}.
     </Message>
 
     <!-- run result -->
@@ -1085,19 +1077,17 @@ defineExpose({ toGraph, runValidation })
       <div class="fge__result-meta">
         <Tag :value="`${formatInteger(runResult.rows)} строк`" severity="secondary" />
         <Tag :value="`${formatInteger(runResult.instruments)} инструментов`" severity="secondary" />
-        <Tag :value="`warmup ${runResult.warmup}`" severity="secondary" />
+        <Tag :value="`разгон ${runResult.warmup}`" severity="secondary" />
         <Tag :value="`${runResult.feature_ids.length} признаков`" severity="secondary" />
-        <Tag :value="runResult.preset" severity="secondary" />
         <Tag
-          :value="runResult.validation.label_isolated ? 'label-ветка изолирована' : 'label не изолирована'"
+          :value="runResult.validation.label_isolated ? 'ветка метки отделена' : 'ветка метки не отделена'"
           :severity="runResult.validation.label_isolated ? 'success' : 'warn'"
         />
       </div>
       <p class="fge__hint u-muted">
-        Хэш графа: <span class="u-mono">{{ runResult.graph_hash }}</span> ·
-        хэш набора: <span class="u-mono">{{ runResult.dataset_hash }}</span>
+        Признаки собраны и сохранены в кэше.
         <template v-if="cacheSummary">
-          · кэш: попаданий {{ cacheSummary.hits }}, промахов {{ cacheSummary.misses }}
+          Попаданий в кэш: {{ cacheSummary.hits }}, промахов: {{ cacheSummary.misses }}.
         </template>
       </p>
       <p v-if="runResult.labels" class="fge__hint u-muted">
@@ -1106,7 +1096,7 @@ defineExpose({ toGraph, runValidation })
       <div v-if="runResult.preview.length > 0" class="fge__table-wrap">
         <table class="fge__table">
           <caption class="u-visually-hidden">
-            Предпросмотр первых {{ runResult.preview.length }} строк материализованных признаков
+            Предпросмотр первых {{ runResult.preview.length }} строк рассчитанных признаков
           </caption>
           <thead>
             <tr>
@@ -1123,11 +1113,10 @@ defineExpose({ toGraph, runValidation })
         </table>
       </div>
       <p v-if="runResult.preview.length === 0" class="fge__hint u-muted">
-        Предпросмотр пуст: после warmup не осталось строк.
+        Предпросмотр пуст: после разгона не осталось строк.
       </p>
       <p v-if="runResult.columns.length > previewColumns.length" class="fge__hint u-muted">
-        Показаны первые {{ previewColumns.length }} из {{ runResult.columns.length }} колонок;
-        полный список: <span class="u-mono">{{ runResult.columns.join(', ') }}</span>.
+        Показаны первые {{ previewColumns.length }} из {{ runResult.columns.length }} колонок.
       </p>
     </section>
   </div>

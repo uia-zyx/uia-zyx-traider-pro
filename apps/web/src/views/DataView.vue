@@ -45,6 +45,8 @@ import {
   Search,
 } from 'lucide-vue-next'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
+import DonutChart from '@/components/charts/DonutChart.vue'
+import BarChart from '@/components/charts/BarChart.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import RetryPanel from '@/components/ui/RetryPanel.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
@@ -144,6 +146,11 @@ const autoRefreshLabel = computed(() =>
   marketStatus.value?.auto_refresh_enabled ? 'включено' : 'выключено',
 )
 
+/** Reasons and server warnings stay available as a tooltip, not as banner noise. */
+const marketDiagnostics = computed(() =>
+  [...marketReasons.value, ...marketWarnings.value].join('; ') || undefined,
+)
+
 /** The server's own plan for the next incremental sync (or null when none). */
 interface PendingSyncView {
   intervalMin: number
@@ -192,7 +199,7 @@ function runDiscovery(): void {
         tasks.track(job.job_id, job)
         tasks.notifyInfo(
           'Обновление справочника запущено',
-          `Задача ${job.job_id}. Прогресс — в панели задач.`,
+          'Прогресс — в панели задач.',
         )
       },
       onError: (error) => {
@@ -210,7 +217,7 @@ function runSync(): void {
       tasks.track(job.job_id, job)
       tasks.notifyInfo(
         'Догрузка истории запущена',
-        `Задача ${job.job_id}. Прогресс — в панели задач.`,
+        'Прогресс — в панели задач.',
       )
     },
     onError: (error) => {
@@ -225,7 +232,7 @@ const datasetRows = computed(() => datasets.data.value ?? [])
 
 const datasetOptions = computed(() =>
   datasetRows.value.map((dataset) => ({
-    label: dataset.name || dataset.manifest_id,
+    label: dataset.name || `${formatDateTime(dataset.updated_at)} · ${dataset.interval_min} мин`,
     value: dataset.manifest_id,
     hint: `${dataset.interval_min} мин · ${formatInteger(dataset.bar_count)} бар. · ${formatDateTime(dataset.updated_at)}`,
   })),
@@ -333,6 +340,19 @@ const qualityChecks = computed<QualityCheckRow[]>(() =>
 
 const instrumentsData = computed(() => instruments.data.value ?? null)
 
+/** Quality checks as a pass/fail donut — instantly readable at a glance. */
+const qualityPassedCount = computed(
+  () => qualityChecks.value.filter((check) => check.passed).length,
+)
+const qualitySegments = computed(() => {
+  const passed = qualityPassedCount.value
+  const failed = qualityChecks.value.length - passed
+  return [
+    { label: 'Пройдено', value: passed },
+    { label: 'Замечания', value: failed },
+  ].filter((segment) => segment.value > 0)
+})
+
 /* ----------------------------------------------------------- MOEX download */
 
 const downloadForm = ref({
@@ -388,15 +408,23 @@ const canDownload = computed(
   () => downloadBlockReason.value === '' && !moexDownload.isPending.value,
 )
 
+/** Labels carried over from the screener for instruments the catalogue may not know yet. */
+const instrumentLabels = ref<Record<string, string>>({})
+
 /** Optional restriction to any instrument of the discovered MOEX catalogue. */
-const instrumentOptions = computed(() =>
-  (catalogQuery.data.value?.items ?? []).map((instrument) => ({
+const instrumentOptions = computed(() => {
+  const options = (catalogQuery.data.value?.items ?? []).map((instrument) => ({
     label: instrument.short_name
       ? `${instrument.secid} · ${instrument.short_name}`
       : instrument.secid || instrument.instrument_id,
     value: instrument.instrument_id,
-  })),
-)
+  }))
+  const known = new Set(options.map((option) => option.value))
+  for (const [id, label] of Object.entries(instrumentLabels.value)) {
+    if (!known.has(id)) options.push({ label, value: id })
+  }
+  return options
+})
 
 const downloadError = ref<ApiError | null>(null)
 const downloadResult = ref<MoexDownloadResponse | null>(null)
@@ -421,7 +449,7 @@ function submitDownload(): void {
         tasks.track(result.job_id)
         tasks.notifyInfo(
           'Загрузка MOEX запущена',
-          `Набор ${result.manifest_id} · задача ${result.job_id}`,
+          'Набор данных создаётся, прогресс — в панели задач.',
         )
         // The manifest row already exists as `preparing`; make it the active set.
         context.setManifestId(result.manifest_id)
@@ -441,12 +469,12 @@ const artifactRows = computed(() => artifacts.data.value?.items ?? [])
 const artifactTotal = computed(() => artifacts.data.value?.total ?? artifactRows.value.length)
 
 const CACHE_LEVEL_LABELS: Record<string, string> = {
-  raw: 'raw — исходные данные',
-  bars: 'bars — бары',
-  feature: 'feature — признаки',
-  split: 'split — разбиения',
-  scaler: 'scaler — масштабирование',
-  tensor: 'tensor — тензоры',
+  raw: 'исходные данные',
+  bars: 'свечи',
+  feature: 'признаки',
+  split: 'разбиения',
+  scaler: 'масштабирование',
+  tensor: 'тензоры',
 }
 
 function cacheLevelLabel(level: string): string {
@@ -467,6 +495,18 @@ const cacheKindOptions = computed(() => [
 
 const byLevel = computed<Array<[string, number]>>(() =>
   Object.entries(cache.data.value?.by_level ?? {}).sort((a, b) => b[1] - a[1]),
+)
+
+/** Cache size by level in MiB; levels without bytes are omitted. */
+const cacheLevelBars = computed(() =>
+  byLevel.value
+    .filter(([, bytes]) => bytes > 0)
+    .map(([level, bytes]) => ({
+      label: cacheLevelLabel(level),
+      value: Math.round((bytes / (1024 * 1024)) * 100) / 100,
+      suffix: ' МБ',
+      tone: 'primary' as const,
+    })),
 )
 
 /* ---- cache verification ---- */
@@ -498,7 +538,7 @@ function runVerifyCache(): void {
       verifyResult.value = result
       void artifacts.refetch()
       if (result.ok) {
-        tasks.notifySuccess('Кэш цел', `Проверено артефактов: ${result.checked}`)
+        tasks.notifySuccess('Кэш цел', `Проверено файлов: ${result.checked}`)
       } else {
         tasks.notifyWarn(
           'Обнаружены проблемы кэша',
@@ -559,7 +599,7 @@ const gcBlockReason = computed(() => {
     return 'Сначала выполните предпросмотр: без него очистка недоступна.'
   }
   if (removableEntries.value.length === 0) {
-    return 'Удаляемых артефактов нет — все артефакты защищены.'
+    return 'Удаляемых файлов нет — все файлы защищены.'
   }
   return ''
 })
@@ -574,10 +614,10 @@ const gcResultMessage = computed(() => {
   const result = gcResult.value
   if (!result) return ''
   if (result.removed === 0) {
-    return `Ничего не удалено: запрошенные артефакты защищены или уже отсутствуют. Защищено сервером: ${result.protected}.`
+    return `Ничего не удалено: запрошенные файлы защищены или уже отсутствуют. Защищено сервером: ${result.protected}.`
   }
   const requested = result.requested > 0 ? ` из ${result.requested} запрошенных` : ''
-  return `Удалено артефактов: ${result.removed}${requested}. Защищённые артефакты не тронуты (${result.protected}).`
+  return `Удалено файлов: ${result.removed}${requested}. Защищённые файлы не тронуты (${result.protected}).`
 })
 
 function isSelected(artifactId: string): boolean {
@@ -642,11 +682,11 @@ function confirmGc(): void {
         gcResult.value = result
         gcDialogOpen.value = false
         if (result.removed > 0) {
-          tasks.notifySuccess('Кэш очищен', `Удалено артефактов: ${result.removed}`)
+          tasks.notifySuccess('Кэш очищен', `Удалено файлов: ${result.removed}`)
         } else {
           tasks.notifyWarn(
             'Ничего не удалено',
-            'Запрошенные артефакты защищены или уже отсутствуют.',
+            'Запрошенные файлы защищены или уже отсутствуют.',
           )
         }
         selectedIds.value = []
@@ -664,6 +704,20 @@ function confirmGc(): void {
 }
 
 /* ------------------------------------------------------------- lifecycle */
+
+/** Instruments handed over by the screener land in the download form. */
+function applyPendingDataInstruments(): void {
+  const pending = context.consumePendingDataInstruments()
+  if (pending.ids.length === 0) return
+  activeTab.value = 'download'
+  downloadForm.value.instrumentIds = pending.ids
+  const labels = pending.labels
+  for (const [id, label] of Object.entries(labels)) {
+    if (!instrumentLabels.value[id]) instrumentLabels.value[id] = label
+  }
+}
+
+applyPendingDataInstruments()
 
 /* Drop any selection on unmount. */
 onBeforeUnmount(() => {
@@ -701,7 +755,7 @@ function refresh(): void {
       </div>
       <div class="page-head__actions">
       <Button
-        aria-label="Обновить состояние данных"
+        :aria-label="'Обновить состояние данных'"
         severity="secondary"
         size="small"
         :loading="
@@ -730,27 +784,72 @@ function refresh(): void {
       <SkeletonBlock v-else-if="market.isPending.value" :lines="4" />
 
       <div v-else-if="marketStatus" class="sync">
-        <div class="sync__top">
-          <StatusIndicator :status="marketStatusKey" :label="marketStatusLabel" />
+        <div class="sync__head">
+          <StatusIndicator
+            :status="marketStatusKey"
+            :label="marketStatusLabel"
+            :title="marketDiagnostics"
+          />
           <FreshnessIndicator
             label="Последний закрытый бар"
             :at="marketStatus.last_closed_bar_at ?? null"
             :warm-sec="900"
             :stale-sec="3600"
           />
-          <span class="sync__meta u-muted">
+          <span class="sync__meta u-muted" :title="marketDiagnostics">
             Источник: <span class="u-mono">{{ marketStatus.source }}</span> · задержка
             {{ formatDuration(marketStatus.source_delay_seconds) }} · автообновление
             {{ autoRefreshLabel }}
           </span>
+          <span class="sync__actions">
+            <Button
+              label="Обновить справочник"
+              severity="secondary"
+              size="small"
+              :loading="marketDiscovery.isPending.value"
+              @click="runDiscovery"
+            >
+              <template #icon><RefreshCw :size="14" aria-hidden="true" /></template>
+            </Button>
+            <Button
+              label="Догрузить историю"
+              severity="secondary"
+              size="small"
+              :loading="marketSync.isPending.value"
+              :disabled="!canSync"
+              @click="runSync"
+            >
+              <template #icon><Download :size="14" aria-hidden="true" /></template>
+            </Button>
+          </span>
         </div>
 
-        <dl class="sync__grid">
-          <div class="sync__grid-item">
-            <dt>Инструментов в справочнике</dt>
+        <dl class="sync__stats">
+          <div class="sync__stat">
+            <dt>Инструментов</dt>
             <dd class="u-tabular">{{ formatInteger(catalogCount) }}</dd>
           </div>
-          <div class="sync__grid-item">
+          <div class="sync__stat">
+            <dt>Баров в покрытии</dt>
+            <dd class="u-tabular">{{ formatInteger(marketStatus.coverage.bars) }}</dd>
+          </div>
+          <div class="sync__stat">
+            <dt>Период покрытия</dt>
+            <dd class="u-tabular">
+              {{ formatDate(marketStatus.coverage.first_day) }} —
+              {{ formatDate(marketStatus.coverage.last_day) }}
+            </dd>
+          </div>
+          <div class="sync__stat">
+            <dt>Файлы данных</dt>
+            <dd class="u-tabular">
+              {{ formatInteger(marketStatus.coverage.partitions) }}
+              <span class="u-muted sync__sub">
+                · частей: {{ formatInteger(marketStatus.coverage.parquet_partitions) }}
+              </span>
+            </dd>
+          </div>
+          <div class="sync__stat">
             <dt>Справочник обновлён</dt>
             <dd>
               <FreshnessIndicator
@@ -761,106 +860,37 @@ function refresh(): void {
               />
             </dd>
           </div>
-          <div class="sync__grid-item">
+          <div class="sync__stat">
             <dt>Допустимый возраст справочника</dt>
             <dd class="u-tabular">{{ formatDuration(marketStatus.catalog.max_age_seconds) }}</dd>
           </div>
-          <div class="sync__grid-item">
-            <dt>Партиций покрытия</dt>
-            <dd class="u-tabular">{{ formatInteger(marketStatus.coverage.partitions) }}</dd>
-          </div>
-          <div class="sync__grid-item">
-            <dt>Баров в покрытии</dt>
-            <dd class="u-tabular">{{ formatInteger(marketStatus.coverage.bars) }}</dd>
-          </div>
-          <div class="sync__grid-item">
-            <dt>Период покрытия</dt>
-            <dd class="u-tabular">
-              {{ formatDate(marketStatus.coverage.first_day) }} —
-              {{ formatDate(marketStatus.coverage.last_day) }}
-            </dd>
-          </div>
-          <div class="sync__grid-item">
-            <dt>Parquet-партиций на диске</dt>
-            <dd class="u-tabular">{{ formatInteger(marketStatus.coverage.parquet_partitions) }}</dd>
-          </div>
-          <div class="sync__grid-item">
+          <div class="sync__stat">
             <dt>Покрытие проверено</dt>
             <dd class="u-tabular">{{ formatDateTime(marketStatus.coverage.checked_at) }}</dd>
           </div>
+          <div class="sync__stat">
+            <dt>Догрузка</dt>
+            <dd>
+              <span v-if="catalogEmpty" class="sync__block-reason">
+                Справочник пуст — сначала обновите справочник рынка.
+              </span>
+              <span v-else class="sync__plan" :title="pendingSync?.reason || undefined">
+                <template v-if="pendingSync">
+                  <span class="u-tabular">
+                    {{ formatDate(pendingSync.startDay) }} — {{ formatDate(pendingSync.endDay) }}
+                  </span>
+                  <span class="u-muted">
+                    · {{ pendingSync.intervalMin }} мин · инструментов:
+                    {{ formatInteger(pendingSync.instrumentIds.length) }}
+                  </span>
+                </template>
+                <span v-else class="u-muted">
+                  по плану сервера · {{ syncPayload.interval_min }} мин · последние 5 дней
+                </span>
+              </span>
+            </dd>
+          </div>
         </dl>
-
-        <Message v-if="marketReasons.length > 0" severity="warn" :closable="false" class="sync__msg">
-          <div class="sync__notice">
-            <div class="sync__notice-head">
-              <CircleAlert :size="14" aria-hidden="true" />
-              <strong>Причины статуса «{{ marketStatus.status }}»</strong>
-            </div>
-            <ul class="sync__notice-list">
-              <li v-for="(reason, index) in marketReasons" :key="`reason-${index}`">
-                {{ reason }}
-              </li>
-            </ul>
-          </div>
-        </Message>
-
-        <Message v-if="marketWarnings.length > 0" severity="warn" :closable="false" class="sync__msg">
-          <div class="sync__notice">
-            <div class="sync__notice-head">
-              <CircleAlert :size="14" aria-hidden="true" />
-              <strong>Предупреждения сервера</strong>
-            </div>
-            <ul class="sync__notice-list">
-              <li v-for="(warning, index) in marketWarnings" :key="`warning-${index}`">
-                {{ warning }}
-              </li>
-            </ul>
-          </div>
-        </Message>
-
-        <Message v-if="pendingSync" severity="info" :closable="false" class="sync__msg">
-          <div class="sync__notice">
-            <div class="sync__notice-head">
-              <CircleAlert :size="14" aria-hidden="true" />
-              <strong>Есть непокрытые торговые дни</strong>
-            </div>
-            <p v-if="pendingSync.reason" class="sync__notice-text">{{ pendingSync.reason }}</p>
-            <p class="sync__notice-text u-muted">
-              План сервера: интервал {{ pendingSync.intervalMin }} мин ·
-              {{ formatDate(pendingSync.startDay) }} — {{ formatDate(pendingSync.endDay) }} ·
-              инструментов: {{ pendingSync.instrumentIds.length }}
-            </p>
-          </div>
-        </Message>
-
-        <div class="sync__actions">
-          <Button
-            label="Обновить справочник"
-            severity="secondary"
-            size="small"
-            :loading="marketDiscovery.isPending.value"
-            @click="runDiscovery"
-          >
-            <template #icon><RefreshCw :size="14" aria-hidden="true" /></template>
-          </Button>
-          <Button
-            label="Догрузить историю"
-            severity="secondary"
-            size="small"
-            :loading="marketSync.isPending.value"
-            :disabled="!canSync"
-            @click="runSync"
-          >
-            <template #icon><Download :size="14" aria-hidden="true" /></template>
-          </Button>
-          <span v-if="catalogEmpty" class="sync__block-reason">
-            Справочник инструментов пуст — сначала обновите справочник рынка.
-          </span>
-          <span v-else class="u-muted sync__hint">
-            Догрузка идёт по плану сервера ({{ syncPayload.interval_min }} мин,
-            {{ pendingSync ? 'непокрытые дни' : 'последние 5 дней' }}).
-          </span>
-        </div>
 
         <Message v-if="syncError" severity="error" :closable="false" class="sync__msg">
           <strong>Догрузка не запущена.</strong> {{ syncError.displayMessage }}
@@ -876,9 +906,8 @@ function refresh(): void {
         </Message>
 
         <p class="sync__hint u-muted">
-          Расписание по умолчанию на сервере: справочник — каждые 30 минут, догрузка
-          свечей — каждые 5 минут после закрытия бара. Задачи выполняются в фоне: прогресс
-          виден в панели задач.
+          Расписание на сервере: справочник — каждые 30 минут, догрузка свечей — каждые 5 минут
+          после закрытия бара. Прогресс — в панели задач.
         </p>
       </div>
     </GlassPanel>
@@ -905,7 +934,7 @@ function refresh(): void {
           <EmptyState
             v-else-if="datasetRows.length === 0"
             title="Наборов данных нет"
-            description="Загрузка с MOEX ISS создаст первый набор: свечи, справочник инструментов и манифест."
+            description="Загрузка с MOEX ISS создаст первый набор: свечи, справочник инструментов и сведения о наборе."
             action-label="Открыть загрузку"
             compact
             @action="activeTab = 'download'"
@@ -958,34 +987,34 @@ function refresh(): void {
                 <div class="ds__warning">
                   <CircleAlert :size="14" aria-hidden="true" />
                   <span>
-                    Активный набор <code class="u-mono">{{ manifestId }}</code> не найден в
-                    каталоге. Выберите другой набор или обновите список.
+                    Активный набор не найден в каталоге. Выберите другой набор или обновите
+                    список.
                   </span>
                 </div>
               </Message>
             </GlassPanel>
 
-            <GlassPanel v-if="selectedDataset" label="Манифест">
+            <GlassPanel v-if="selectedDataset" label="Сведения о наборе">
               <Message
                 v-if="manifestQualityStatus === 'preparing'"
                 severity="info"
                 :closable="false"
                 class="ds__hint-message"
               >
-                Набор создан, данные ещё загружаются. Счётчики манифеста обновятся после
+                Набор создан, данные ещё загружаются. Счётчики обновятся после
                 завершения задачи; измеренные значения — в разделах «Покрытие» и «Качество».
               </Message>
 
               <div class="ds__metrics">
                 <MetricCard
-                  label="Баров в манифесте"
+                  label="Баров в наборе"
                   :value="formatInteger(selectedDataset.bar_count)"
-                  hint="счётчик манифеста"
+                  hint="по сведениям о наборе"
                 />
                 <MetricCard
                   label="Инструментов"
                   :value="formatInteger(selectedDataset.instruments.length)"
-                  hint="в манифесте"
+                  hint="в наборе"
                 />
                 <MetricCard
                   label="Интервал"
@@ -995,10 +1024,6 @@ function refresh(): void {
               </div>
 
               <dl class="ds__kv">
-                <div class="ds__kv-row">
-                  <dt>Идентификатор</dt>
-                  <dd class="u-mono">{{ selectedDataset.manifest_id }}</dd>
-                </div>
                 <div class="ds__kv-row">
                   <dt>Название</dt>
                   <dd>{{ selectedDataset.name || '—' }}</dd>
@@ -1017,10 +1042,6 @@ function refresh(): void {
                     {{ formatDateTime(selectedDataset.start_at) }} —
                     {{ formatDateTime(selectedDataset.end_at) }}
                   </dd>
-                </div>
-                <div class="ds__kv-row">
-                  <dt>Хэш содержимого</dt>
-                  <dd class="u-mono">{{ selectedDataset.content_hash || '—' }}</dd>
                 </div>
                 <div class="ds__kv-row">
                   <dt>Создан</dt>
@@ -1084,17 +1105,17 @@ function refresh(): void {
                   <MetricCard
                     label="Баров"
                     :value="formatInteger(coverageData.bars)"
-                    hint="измерено по партициям"
+                    hint="измерено по частям"
                   />
                   <MetricCard
                     label="Инструментов"
                     :value="formatInteger(coverageData.instruments)"
-                    hint="в партициях"
+                    hint="в частях"
                   />
                   <MetricCard
-                    label="Партиций"
+                    label="Частей"
                     :value="formatInteger(coverageData.partitions)"
-                    hint="Parquet"
+                    hint="файлы данных"
                   />
                   <MetricCard
                     label="Дней с пробелами"
@@ -1172,10 +1193,6 @@ function refresh(): void {
 
                 <dl class="ds__kv">
                   <div class="ds__kv-row">
-                    <dt>Хэш набора</dt>
-                    <dd class="u-mono">{{ qualityData.dataset_hash || '—' }}</dd>
-                  </div>
-                  <div class="ds__kv-row">
                     <dt>Период измеренных данных</dt>
                     <dd class="u-tabular">
                       {{ formatDateTime(qualityData.first_ts) }} —
@@ -1184,23 +1201,32 @@ function refresh(): void {
                   </div>
                 </dl>
 
-                <ul v-if="qualityChecks.length > 0" class="qa__checks">
-                  <li
-                    v-for="check in qualityChecks"
-                    :key="check.key"
-                    class="qa__check"
-                  >
-                    <StatusIndicator
-                      :status="check.passed ? 'ready' : 'unavailable'"
-                      :label="check.passed ? 'Пройдено' : 'Замечание'"
-                      size="sm"
-                    />
-                    <span class="qa__check-text">
-                      <strong>{{ check.label }}</strong>
-                      <span v-if="check.detail" class="u-muted"> — {{ check.detail }}</span>
-                    </span>
-                  </li>
-                </ul>
+                <div v-if="qualityChecks.length > 0" class="qa__visuals">
+                  <DonutChart
+                    :segments="qualitySegments"
+                    :center-value="`${qualityPassedCount} из ${qualityChecks.length}`"
+                    center-label="пройдено"
+                    :description="'Проверки качества: пройдено и с замечаниями'"
+                    :height="128"
+                  />
+                  <ul class="qa__checks">
+                    <li
+                      v-for="check in qualityChecks"
+                      :key="check.key"
+                      class="qa__check"
+                    >
+                      <StatusIndicator
+                        :status="check.passed ? 'ready' : 'unavailable'"
+                        :label="check.passed ? 'Пройдено' : 'Замечание'"
+                        size="sm"
+                      />
+                      <span class="qa__check-text">
+                        <strong>{{ check.label }}</strong>
+                        <span v-if="check.detail" class="u-muted"> — {{ check.detail }}</span>
+                      </span>
+                    </li>
+                  </ul>
+                </div>
 
                 <Message
                   v-if="qualityData.warnings.length > 0"
@@ -1251,7 +1277,7 @@ function refresh(): void {
                 >
                   <Column field="symbol" header="Тикер" sortable>
                     <template #body="{ data }">
-                      <span class="u-mono">{{ data.symbol || data.instrument_id }}</span>
+                      <span class="u-mono">{{ data.symbol || data.short_name || '—' }}</span>
                     </template>
                   </Column>
                   <Column field="short_name" header="Название" sortable>
@@ -1259,7 +1285,7 @@ function refresh(): void {
                       <span>{{ data.short_name || '—' }}</span>
                     </template>
                   </Column>
-                  <Column field="board" header="Режим" sortable>
+                  <Column field="board" header="Площадка" sortable>
                     <template #body="{ data }">
                       <span class="u-mono">{{ data.board || '—' }}</span>
                     </template>
@@ -1291,7 +1317,7 @@ function refresh(): void {
             <h2>Загрузка истории</h2>
             <p class="dl__hint u-muted">
               Данные запрашиваются у публичного MOEX ISS и сохраняются локально. Сервер
-              создаёт манифест набора в состоянии подготовки и ставит задачу в очередь:
+              создаёт набор в состоянии подготовки и ставит задачу в очередь:
               прогресс виден в панели задач, а измеренные бары появятся после её завершения.
             </p>
 
@@ -1364,8 +1390,14 @@ function refresh(): void {
                   Справочник MOEX сейчас недоступен — можно загрузить все торгуемые инструменты.
                 </p>
                 <p v-else class="dl__hint-inline u-muted">
-                  Поиск по всему справочнику MOEX: {{ catalogQuery.data.value?.total ?? 0 }} инструментов.
-                  Ничего не выбрано — загрузятся все.
+                  <template v-if="downloadForm.instrumentIds.length > 0">
+                    Выбрано инструментов: {{ downloadForm.instrumentIds.length }} — будут загружены
+                    только они. Снимите выбор, чтобы загрузить все торгуемые инструменты.
+                  </template>
+                  <template v-else>
+                    Поиск по всему справочнику MOEX: {{ catalogQuery.data.value?.total ?? 0 }} инструментов.
+                    Ничего не выбрано — загрузятся все.
+                  </template>
                 </p>
               </div>
             </div>
@@ -1415,23 +1447,14 @@ function refresh(): void {
             </Message>
 
             <p class="dl__note u-muted">
-              Провайдер MOEX ISS не применяет выбор режима торгов и режима загрузки: загружаются
-              все торгуемые инструменты справочника за выбранный период (поля <code>board</code>
-              и <code>mode</code> в запросе не используются).
+              Загружаются все торгуемые инструменты справочника за выбранный период: выбор
+              площадки и режима торгов не применяется.
             </p>
 
             <div v-if="downloadResult" class="dl__result" aria-live="polite">
               <hr class="u-divider" />
               <h3 class="dl__sub">Задача загрузки создана</h3>
               <dl class="ds__kv">
-                <div class="ds__kv-row">
-                  <dt>Набор</dt>
-                  <dd class="u-mono">{{ downloadResult.manifest_id }}</dd>
-                </div>
-                <div class="ds__kv-row">
-                  <dt>Задача</dt>
-                  <dd class="u-mono">{{ downloadResult.job_id }}</dd>
-                </div>
                 <div class="ds__kv-row">
                   <dt>Статус</dt>
                   <dd><StatusIndicator :status="downloadResult.status" size="sm" /></dd>
@@ -1492,26 +1515,26 @@ function refresh(): void {
                 hint="на диске"
               />
               <MetricCard
-                label="Артефактов"
+                label="Файлов кэша"
                 :value="formatInteger(cacheStats.total_artifacts)"
-                hint="в индексе"
+                hint="в списке"
               />
               <MetricCard
-                label="Hit rate"
+                label="Доля попаданий"
                 :value="formatPercent(cacheStats.hit_rate)"
-                hint="за сессию процесса"
+                hint="за сеанс"
               />
               <MetricCard
                 label="Закреплено"
                 :value="formatInteger(cacheStats.pins)"
                 hint="сумма закреплений"
               />
-              <MetricCard label="Попаданий" :value="formatInteger(cacheStats.hits)" hint="за сессию" />
-              <MetricCard label="Промахов" :value="formatInteger(cacheStats.misses)" hint="за сессию" />
+              <MetricCard label="Попаданий" :value="formatInteger(cacheStats.hits)" hint="за сеанс" />
+              <MetricCard label="Промахов" :value="formatInteger(cacheStats.misses)" hint="за сеанс" />
               <MetricCard
                 label="Время сборки"
                 :value="formatNumber(cacheStats.build_seconds, 1) + ' с'"
-                hint="за сессию"
+                hint="за сеанс"
               />
               <MetricCard
                 label="Статистика обновлена"
@@ -1531,7 +1554,15 @@ function refresh(): void {
               </span>
             </div>
 
-            <GlassPanel label="Артефакты кэша">
+            <GlassPanel v-if="cacheLevelBars.length > 0" label="Размер кэша по уровням">
+              <BarChart
+                :items="cacheLevelBars"
+                :description="'Размер кэша по уровням, МБ'"
+                :height="140"
+              />
+            </GlassPanel>
+
+            <GlassPanel label="Файлы кэша">
               <div class="cache__list-head">
                 <div class="cache__filter">
                   <label class="cache__label" for="cache-kind">Уровень кэша</label>
@@ -1554,7 +1585,7 @@ function refresh(): void {
                 v-if="artifacts.isError.value"
                 :error="artifacts.error.value"
                 compact
-                title="Список артефактов недоступен"
+                title="Список файлов кэша недоступен"
                 @retry="artifacts.refetch()"
               />
               <SkeletonBlock v-else-if="artifacts.isPending.value" :lines="4" />
@@ -1562,12 +1593,12 @@ function refresh(): void {
               <EmptyState
                 v-else-if="artifactRows.length === 0"
                 :title="
-                  cacheKind ? 'На выбранном уровне артефактов нет' : 'Кэш пуст'
+                  cacheKind ? 'На выбранном уровне файлов нет' : 'Кэш пуст'
                 "
-                :description="
+                :aria-label="
                   cacheKind
                     ? 'Попробуйте выбрать другой уровень кэша.'
-                    : 'Артефакты появятся после первых расчётов признаков или обучения.'
+                    : 'Файлы появятся после первых расчётов признаков или обучения.'
                 "
                 compact
               />
@@ -1580,11 +1611,6 @@ function refresh(): void {
                   scroll-height="360px"
                   class="ds__table"
                 >
-                  <Column field="artifact_id" header="Артефакт" sortable>
-                    <template #body="{ data }">
-                      <span class="u-mono ds__artifact">{{ data.artifact_id }}</span>
-                    </template>
-                  </Column>
                   <Column field="kind" header="Уровень" sortable>
                     <template #body="{ data }">
                       <span>{{ cacheLevelLabel(data.kind) }}</span>
@@ -1618,7 +1644,7 @@ function refresh(): void {
                 </DataTable>
                 <p v-if="artifactTotal > artifactRows.length" class="u-muted cache__paging">
                   Сервер вернул последние {{ formatInteger(artifactRows.length) }} из
-                  {{ formatInteger(artifactTotal) }} артефактов (лимит страницы — 100).
+                  {{ formatInteger(artifactTotal) }} файлов (лимит страницы — 100).
                 </p>
               </template>
             </GlassPanel>
@@ -1628,7 +1654,7 @@ function refresh(): void {
               <GlassPanel label="Проверка целостности">
                 <h2>Проверить кэш</h2>
                 <p class="cache__hint u-muted">
-                  Сервер пересчитает контрольные суммы артефактов и найдёт повреждённые или
+                  Сервер пересчитает контрольные суммы файлов кэша и найдёт повреждённые или
                   отсутствующие файлы. Проверка только читает.
                 </p>
 
@@ -1664,7 +1690,7 @@ function refresh(): void {
                   </div>
 
                   <p v-if="verifyResult.ok" class="u-muted cache__hint">
-                    Повреждённых и отсутствующих артефактов не найдено.
+                    Повреждённых и отсутствующих файлов не найдено.
                   </p>
 
                   <div v-if="verifyCorrupt.length > 0" class="cache__issues-block">
@@ -1673,8 +1699,8 @@ function refresh(): void {
                     </p>
                     <ul class="cache__list cache__list--scroll">
                       <li v-for="(item, index) in verifyCorrupt" :key="`corrupt-${index}`">
-                        <span class="u-mono">{{ item.artifactId }}</span>
-                        <span class="u-muted">{{ item.kind }}</span>
+                        <span>{{ cacheLevelLabel(item.kind) }}</span>
+                        <span class="u-muted">повреждён</span>
                       </li>
                     </ul>
                   </div>
@@ -1685,8 +1711,8 @@ function refresh(): void {
                     </p>
                     <ul class="cache__list cache__list--scroll">
                       <li v-for="(item, index) in verifyMissing" :key="`missing-${index}`">
-                        <span class="u-mono">{{ item.artifactId }}</span>
-                        <span class="u-muted">{{ item.kind }}</span>
+                        <span>{{ cacheLevelLabel(item.kind) }}</span>
+                        <span class="u-muted">отсутствует</span>
                       </li>
                     </ul>
                   </div>
@@ -1699,9 +1725,9 @@ function refresh(): void {
                   <h2 class="u-grow">Очистка</h2>
                 </div>
                 <p class="cache__hint u-muted">
-                  Очистка удаляет только производные артефакты кэша. Исходные свечи и журналы
-                  операций не затрагиваются. Сервер никогда не удаляет защищённые артефакты
-                  (закреплённые или арендованные активной задачей). Сначала выполните
+                  Очистка удаляет только производные файлы кэша. Исходные свечи и журналы
+                  операций не затрагиваются. Сервер никогда не удаляет защищённые файлы
+                  (закреплённые или используемые активной задачей). Сначала выполните
                   предпросмотр: он показывает, что будет удалено, а что защищено.
                 </p>
 
@@ -1757,7 +1783,7 @@ function refresh(): void {
                   <template v-if="removableEntries.length > 0">
                     <div class="cache__preview-head">
                       <p class="cache__protected-title">
-                        Удаляемые артефакты ({{ formatInteger(removableEntries.length) }})
+                        Удаляемые файлы ({{ formatInteger(removableEntries.length) }})
                       </p>
                       <div class="cache__select-actions">
                         <Button
@@ -1778,8 +1804,8 @@ function refresh(): void {
                       </div>
                     </div>
                     <p class="cache__hint u-muted">
-                      Отметьте конкретные артефакты, чтобы удалить только их. Если ничего не
-                      отмечено — будут удалены все перечисленные удаляемые артефакты.
+                      Отметьте конкретные файлы, чтобы удалить только их. Если ничего не
+                      отмечено — будут удалены все перечисленные файлы.
                     </p>
                     <ul class="cache__list cache__list--scroll">
                       <li
@@ -1793,25 +1819,25 @@ function refresh(): void {
                             :checked="isSelected(item.artifact_id)"
                             @change="onToggleTarget(item.artifact_id, $event)"
                           />
-                          <span class="u-mono">{{ item.artifact_id }}</span>
+                          <span>{{ cacheLevelLabel(item.kind) }}</span>
                         </label>
                         <span class="u-muted">
-                          {{ cacheLevelLabel(item.kind) }} · {{ formatBytes(item.size_bytes) }}
+                          создан {{ formatDateTime(item.created_at) }} · {{ formatBytes(item.size_bytes) }}
                         </span>
                       </li>
                     </ul>
                   </template>
                   <p v-else class="cache__hint u-muted">
-                    Удаляемых артефактов нет: все артефакты защищены.
+                    Удаляемых файлов нет: все файлы защищены.
                   </p>
 
                   <div v-if="protectedEntries.length > 0" class="cache__protected">
                     <p class="cache__protected-title">
-                      Защищённые артефакты ({{ formatInteger(protectedEntries.length) }})
+                      Защищённые файлы ({{ formatInteger(protectedEntries.length) }})
                     </p>
                     <ul class="cache__list cache__list--scroll">
                       <li v-for="item in protectedEntries" :key="item.artifact_id">
-                        <span class="u-mono">{{ item.artifact_id }}</span>
+                        <span>{{ cacheLevelLabel(item.kind) }}</span>
                         <span class="u-muted">
                           {{ gcReasons(item.reasons) }} · {{ formatBytes(item.size_bytes) }}
                         </span>
@@ -1851,8 +1877,8 @@ function refresh(): void {
         <div>
           <strong>Данные локальные.</strong> Свечи и справочник загружаются с публичного
           MOEX ISS и никуда не отправляются. Очистка кэша удаляет только производные
-          артефакты — исходные свечи и журналы операций остаются на месте. Список
-          инструментов и разбивка по ним строятся по реально загруженным партициям.
+          файлы — исходные свечи и журналы операций остаются на месте. Список
+          инструментов и разбивка по ним строятся по реально загруженным частям.
         </div>
       </div>
     </Message>
@@ -1866,20 +1892,20 @@ function refresh(): void {
     >
       <div class="gc">
         <p v-if="selectedArtifactIds.length > 0">
-          Будут удалены только отмеченные артефакты:
+          Будут удалены только отмеченные файлы:
           <strong>{{ formatInteger(selectedArtifactIds.length) }}</strong>.
         </p>
         <p v-else>
-          Будут удалены все удаляемые артефакты:
+          Будут удалены все файлы к удалению:
           <strong>{{ formatInteger(removableEntries.length) }}</strong>.
         </p>
         <p>
-          Защищённые артефакты ({{ formatInteger(protectedEntries.length) }}) и исходные
+          Защищённые файлы ({{ formatInteger(protectedEntries.length) }}) и исходные
           данные останутся на месте.
         </p>
         <p class="u-muted">
           Освободится примерно {{ formatBytes(gcReclaimable) }}. Действие необратимо:
-          удалённые артефакты будут пересчитаны при следующем обращении.
+          удалённые файлы будут пересчитаны при следующем обращении.
         </p>
       </div>
 
@@ -1892,7 +1918,7 @@ function refresh(): void {
           @click="gcDialogOpen = false"
         />
         <Button
-          label="Удалить артефакты"
+          label="Удалить файлы"
           severity="danger"
           :loading="gc.isPending.value"
           :disabled="gc.isPending.value"
@@ -1933,69 +1959,18 @@ function refresh(): void {
   gap: var(--space-3);
 }
 
-.sync__top {
+.sync__head {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
   flex-wrap: wrap;
 }
 
 .sync__meta {
   font-size: 11px;
   line-height: 1.4;
-}
-
-.sync__grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2) var(--space-3);
-  margin: 0;
-}
-
-.sync__grid-item {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  font-size: 10px;
+  flex: 1 1 260px;
   min-width: 0;
-}
-
-.sync__grid-item dt {
-  color: var(--muted);
-}
-
-.sync__grid-item dd {
-  margin: 0;
-  font-size: var(--font-12);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.sync__msg {
-  font-size: 11px;
-}
-
-.sync__notice {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.sync__notice-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.sync__notice-list {
-  margin: 0;
-  padding-inline-start: var(--space-4);
-  line-height: 1.5;
-}
-
-.sync__notice-text {
-  margin: 0;
-  line-height: 1.5;
 }
 
 .sync__actions {
@@ -2003,11 +1978,68 @@ function refresh(): void {
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+
+/* Compact stat strip, as in the Obsidian Pro overview: one row of dense
+   cells, no repeated cards. */
+.sync__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 1px 0 var(--glass-rim);
+  overflow: hidden;
+  margin: 0;
+}
+
+.sync__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 14px;
+  font-size: 10px;
+}
+
+.sync__stat + .sync__stat {
+  border-left: 1px solid var(--border);
+}
+
+.sync__stat dt {
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.sync__stat dd {
+  margin: 0;
+  font-size: var(--font-12);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.sync__sub {
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.sync__plan {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-weight: 500;
+}
+
+.sync__msg {
+  font-size: 11px;
 }
 
 .sync__block-reason {
   font-size: 11px;
   color: var(--warning);
+  font-weight: 400;
 }
 
 .sync__hint {
@@ -2123,6 +2155,19 @@ function refresh(): void {
 }
 
 /* ------------------------------------------------------------ quality */
+
+.qa__visuals {
+  display: grid;
+  grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+}
+
+@media (max-width: 767px) {
+  .qa__visuals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 .qa__head {
   display: flex;
@@ -2535,19 +2580,36 @@ function refresh(): void {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .sync__grid,
+  .sync__stats,
   .ds__metrics,
   .cache__kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .sync__stat:nth-child(2n) {
+    border-left: 0;
+  }
+
+  .sync__stat:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
 }
 
 @media (max-width: 767px) {
-  .sync__grid,
+  .sync__stats,
   .dl__grid,
   .ds__metrics,
   .cache__kpis {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sync__stat,
+  .sync__stat:nth-child(2n) {
+    border-left: 0;
+  }
+
+  .sync__stat + .sync__stat {
+    border-top: 1px solid var(--border);
   }
 
   .cache__preview-kv {
