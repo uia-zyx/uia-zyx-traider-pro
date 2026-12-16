@@ -82,6 +82,47 @@ class UniverseListDto(ApiModel):
     total: int
 
 
+def _admissible(
+    rows: list[dict[str, Any]], *, positions: int, candidates: int
+) -> list[dict[str, Any]]:
+    """Rows that are genuinely admissible for entry, best first.
+
+    The audit found ``eligible[:positions]``: after a manual exclusion the code
+    just took the next N rows of the stored order, so an instrument the screener
+    had itself rejected (zero trades, no score, costs not covered) was promoted
+    into the universe. Zero scores were then resolved by instrument id, letting an
+    alphabetically early ticker decide membership.
+
+    A row is admissible when the screener gave it a real score, a non-zero trade
+    count and an entry reason that is not an exclusion. Ranking is by score, then
+    by measured net expectancy, and only then by id as a stable tie-break.
+    """
+    admissible: list[dict[str, Any]] = []
+    for row in rows:
+        score = row.get("score")
+        if score is None:
+            continue
+        try:
+            numeric = float(score)
+        except (TypeError, ValueError):
+            continue
+        if numeric <= 0.0:
+            continue
+        if int(row.get("trade_count") or 0) <= 0:
+            continue
+        if str(row.get("selection_reason") or "").startswith("Недостаточно"):
+            continue
+        admissible.append(row)
+    admissible.sort(
+        key=lambda item: (
+            -float(item.get("score") or 0.0),
+            -float(item.get("net_expectancy") or 0.0),
+            str(item.get("instrument_id") or ""),
+        )
+    )
+    return admissible[:positions]
+
+
 @router.post(
     "/build",
     status_code=201,
@@ -114,11 +155,11 @@ def build_universe(payload: UniverseBuildRequest) -> JSONResponse:
     excluded = {item.strip() for item in payload.exclude if item.strip()}
     rows = [item for item in run["results"] if isinstance(item, dict)]
     eligible = [item for item in rows if str(item.get("instrument_id")) not in excluded]
-    members_source = eligible[:positions]
+    members_source = _admissible(eligible, positions=positions, candidates=candidates)
 
     if not members_source:
         raise ValidationError(
-            "в результате скринера нет инструментов для набора",
+            "в результате скринера нет допущенных к входу инструментов",
             code="empty_universe",
             details={"run_id": payload.run_id, "excluded": sorted(excluded)},
         )
