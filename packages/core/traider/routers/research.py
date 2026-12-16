@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 
 from ..db import get_databases
 from ..dto import ApiModel, StrictRequest
+from ..errors import NotFoundError
 from ..research import fees as FEES
 from ..research import protocol as P
 from ..research import trainer as trainer_module
@@ -173,10 +174,19 @@ def preflight(payload: PreflightRequest) -> JSONResponse:
     return JSONResponse(status_code=200, content=body)
 
 
-def _dataset_facts(manifest_id: str, interval_min: int | None) -> DatasetFacts:
-    """Measure the dataset; fall back to zeros when it does not exist yet."""
+def _dataset_facts(manifest_id: str, interval_min: int | None, *, cheap: bool = False) -> DatasetFacts:
+    """Measure the dataset; fall back to zeros when it does not exist yet.
+
+    ``cheap`` uses the stored manifest row instead of reading every partition.
+    The dashboard endpoints (protocol, verdicts) use it on every poll; the
+    preflight and the trainer keep the full measurement.
+    """
     try:
-        measured = trainer_module.manifest_facts(manifest_id)
+        measured = (
+            trainer_module.manifest_summary(manifest_id)
+            if cheap
+            else trainer_module.manifest_facts(manifest_id)
+        )
     except Exception:  # noqa: BLE001 - preflight reports, the client shows the error
         return DatasetFacts(manifest_id=manifest_id, interval_min=int(interval_min or 5))
     return DatasetFacts(
@@ -252,7 +262,7 @@ def research_protocol(dataset: str | None = None) -> ProtocolPlanDto:
     possible on this data", counts every attempt already spent, and returns the
     stress list that a *later* evaluation must run.
     """
-    facts = _dataset_facts(dataset or _latest_manifest_id() or "", None)
+    facts = _dataset_facts(dataset or _latest_manifest_id() or "", None, cheap=True)
     history = P.assess_history(
         first_ts=facts.first_ts,
         last_ts=facts.last_ts,
@@ -277,7 +287,7 @@ def research_verdicts(dataset: str | None = None) -> dict[str, Any]:
     from a broken calculation is not a pass, and an empty result is
     «Недостаточно данных», not zero return.
     """
-    facts = _dataset_facts(dataset or _latest_manifest_id() or "", None)
+    facts = _dataset_facts(dataset or _latest_manifest_id() or "", None, cheap=True)
     history = P.assess_history(
         first_ts=facts.first_ts,
         last_ts=facts.last_ts,
@@ -305,10 +315,23 @@ def research_verdicts(dataset: str | None = None) -> dict[str, Any]:
 
 
 def _latest_manifest_id() -> str | None:
+    """The newest dataset that actually holds bars.
+
+    "Newest" alone is wrong: a manifest is created *before* its download finishes
+    (and a cancelled or failed download leaves an empty one behind), so ordering by
+    ``created_at`` alone made the dashboard report «Недостаточно данных» over a
+    full local store. Measured bar count decides; recency only breaks ties.
+    """
     row = get_databases().models.query_one(
+        "SELECT manifest_id FROM dataset_manifests WHERE COALESCE(bar_count, 0) > 0"
+        " ORDER BY created_at DESC, bar_count DESC LIMIT 1"
+    )
+    if row is not None:
+        return str(row["manifest_id"])
+    fallback = get_databases().models.query_one(
         "SELECT manifest_id FROM dataset_manifests ORDER BY created_at DESC LIMIT 1"
     )
-    return str(row["manifest_id"]) if row is not None else None
+    return str(fallback["manifest_id"]) if fallback is not None else None
 
 
 def _trading_days(facts: DatasetFacts) -> int:

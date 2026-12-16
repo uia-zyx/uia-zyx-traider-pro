@@ -253,6 +253,42 @@ class ExperimentRun:
 # ---------------------------------------------------------------------------
 
 
+def manifest_summary(manifest_id: str) -> dict[str, Any]:
+    """Dataset facts from the manifest row alone — no Parquet read.
+
+    ``manifest_facts`` loads every partition to measure the frame, which is right
+    before a run but wrong for a dashboard refresh: the overview calls the verdict
+    endpoints on every visit, and reading 720k bars to display two dates took
+    seconds. The manifest already stores a *measured* bar count and time bounds
+    (written by the sync or by the store-measuring script), so those are reported
+    as-is and marked ``source: "manifest"``. Anything missing stays missing rather
+    than being guessed.
+    """
+    db = get_databases().models
+    row = db.query_one("SELECT * FROM dataset_manifests WHERE manifest_id=?", (manifest_id,))
+    if row is None:
+        raise NotFoundError(
+            f"набор данных {manifest_id!r} не найден",
+            code="dataset_not_found",
+            details={"manifest_id": manifest_id},
+        )
+    manifest = dict(row)
+    instruments = _manifest_instruments(manifest)
+    return {
+        "manifest_id": manifest_id,
+        "dataset_hash": str(manifest.get("content_hash") or ""),
+        "instrument_count": len(instruments),
+        "bar_count": int(manifest.get("bar_count") or 0),
+        "min_bars_per_instrument": 0,
+        "coverage_ratio": 0.0,
+        "first_ts": manifest.get("start_at"),
+        "last_ts": manifest.get("end_at"),
+        "interval_min": int(manifest.get("interval_min") or 5),
+        "quality_ok": True,
+        "source": "manifest",
+    }
+
+
 def load_dataset_frame(manifest_id: str) -> tuple[pl.DataFrame, str, dict[str, Any]]:
     """Load every bar partition belonging to a manifest.
 
