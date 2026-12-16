@@ -93,7 +93,10 @@ class ScoringParams:
 
     min_trades: int = 5
     max_drawdown_floor: float = 1e-4
-    liquidity_metric: str = "turnover"
+    #: Liquidity must be the **market's** turnover, never the strategy's own
+    #: notional: the audit found the component reading the traded volume the
+    #: strategy produced, which rewarded a strategy simply for trading a lot.
+    liquidity_metric: str = "market_turnover"
     penalize_missing: float = 0.0
     weights: ScoringWeights = field(default_factory=ScoringWeights)
 

@@ -641,6 +641,8 @@ def execute_screener(
             "instrument_id": row["instrument_id"],
             "secid": row["secid"],
             "short_name": row["short_name"],
+            "market_turnover": row.get("market_turnover", 0.0),
+            "liquidity": row.get("market_turnover", 0.0),
             **row["validation"],
         }
         for row in per_instrument
@@ -672,8 +674,10 @@ def execute_screener(
                 "max_drawdown": row["validation"].get("max_drawdown", 0.0),
                 "turnover": row["validation"].get("turnover", 0.0),
                 "trade_count": row["validation"].get("trade_count", 0),
-                "uncertainty": row["validation"].get("uncertainty", 0.0),
-                "liquidity": row["validation"].get("liquidity", 0.0),
+                "uncertainty": row["validation"].get("uncertainty"),
+                "liquidity": row.get("market_turnover", 0.0),
+                "market_turnover": row.get("market_turnover", 0.0),
+                "bar_count": row.get("bar_count", 0),
                 "horizons": row["horizons"],
                 "train": row["train"],
                 "validation": row["validation"],
@@ -1358,6 +1362,10 @@ def _evaluate_instrument(
         "strategy": best["strategy"],
         "horizon_min": best["horizon_min"],
         "horizons": horizon_metrics,
+        # Market liquidity of the instrument, so the liquidity component cannot be
+        # fed by the strategy's own traded notional (audit §5 «ликвидность»).
+        "market_turnover": _mean_turnover(frame),
+        "bar_count": int(frame.height),
         "train": train_metrics,
         "validation": validation_metrics,
         "test": test_metrics,
@@ -1382,7 +1390,7 @@ def _metrics(trades: Sequence[Trade]) -> dict[str, Any]:
             "share_positive_windows": 0.0,
             "max_drawdown": 0.0,
             "turnover": 0.0,
-            "uncertainty": 0.0,
+            "uncertainty": None,
             "liquidity": 0.0,
             "win_rate": 0.0,
             "gross_expectancy": 0.0,
@@ -1397,12 +1405,18 @@ def _metrics(trades: Sequence[Trade]) -> dict[str, Any]:
     median = ordered[count // 2] if count % 2 else 0.5 * (ordered[count // 2 - 1] + ordered[count // 2])
     variance = sum((value - mean) ** 2 for value in returns) / count
     stdev = math.sqrt(variance)
-    # Standard error of the mean: the honest "неопределённость" of expectancy.
-    uncertainty = stdev / math.sqrt(count) if count > 1 else 0.0
+    # Standard error of the mean. With one observation the uncertainty is
+    # *unknown*, not zero: the audit found a single trade presented as maximally
+    # certain because count == 1 was hard-coded to 0.0. ``None`` means "cannot be
+    # estimated" and every consumer prints «—» instead of a confident number.
+    uncertainty = stdev / math.sqrt(count) if count > 1 else None
 
     windows = _window_returns(trades)
     positive = sum(1 for value in windows if value > 0)
-    equity_curve: list[float] = []
+    # The curve starts at 1.0 (capital *before* the first trade). Starting the
+    # peak at the first post-trade value hid a loss on the opening trade, so the
+    # reported drawdown was smaller than the money actually lost.
+    equity_curve: list[float] = [1.0]
     equity = 1.0
     for value in returns:
         equity *= 1.0 + value
@@ -1441,6 +1455,7 @@ def _window_returns(trades: Sequence[Trade]) -> list[float]:
 def _max_drawdown(equity_curve: Sequence[float]) -> float:
     if not equity_curve:
         return 0.0
+    # The initial capital is the starting peak, so an opening loss counts.
     peak = equity_curve[0]
     worst = 0.0
     for value in equity_curve:

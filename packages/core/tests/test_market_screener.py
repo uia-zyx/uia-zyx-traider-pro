@@ -686,6 +686,87 @@ def test_a_confirmed_tariff_is_reported_as_confirmed(databases: Any) -> None:
     assert params.round_trip_cost_bps == pytest.approx(0 + 2 + 3 + 2)
 
 
+def test_screener_drawdown_counts_an_opening_loss() -> None:
+    """The curve must start at the capital from *before* the first trade."""
+    from traider.screener.engine import _max_drawdown
+
+    assert _max_drawdown([1.0, 0.95, 1.10, 0.99]) == pytest.approx(0.10)
+    # A curve that starts at the post-trade value (the old call shape) reports 0;
+    # the metrics builder always prepends the initial capital.
+    assert _max_drawdown([0.95, 0.96]) == pytest.approx(0.0)
+
+
+def test_a_single_observation_has_unknown_uncertainty() -> None:
+    """One trade is not maximum certainty: uncertainty is 'unknown', not 0."""
+    from traider.screener.engine import _metrics
+    from traider.screener.strategies import Trade
+
+    trade = Trade(
+        instrument_id="inst_a",
+        strategy="breakout",
+        side="long",
+        signal_ts="2024-06-03T07:00:00Z",
+        entry_ts="2024-06-03T07:15:00Z",
+        exit_ts="2024-06-03T07:30:00Z",
+        entry_price=100.0,
+        exit_price=101.0,
+        stop_price=99.0,
+        take_price=102.0,
+        quantity=10,
+        bars_held=1,
+        gross_return=0.01,
+        net_return=0.005,
+        exit_reason="take",
+        participation=0.1,
+        notional=1000.0,
+    )
+    single = _metrics([trade])
+    assert single["uncertainty"] is None, "a single observation has no error estimate"
+    assert _metrics([])["uncertainty"] is None
+    two = _metrics([trade, trade])
+    assert two["uncertainty"] == 0.0, "identical trades have zero measured spread"
+
+
+def test_liquidity_component_uses_market_turnover() -> None:
+    """The liquidity score must not be the strategy's own traded notional."""
+    from traider.screener.scoring import ScoringParams, component_value
+
+    row = {"market_turnover": 5_000_000.0, "turnover": 12.0, "liquidity": 1.0}
+    assert component_value(row, "liquidity", ScoringParams()) == 5_000_000.0
+
+
+def test_screener_metrics_include_the_initial_capital_in_the_curve() -> None:
+    """The first trade's loss must count as drawdown, not be measured from itself."""
+    from traider.screener.engine import _metrics
+    from traider.screener.strategies import Trade
+
+    def _trade(net: float) -> Trade:
+        return Trade(
+            instrument_id="inst_a",
+            strategy="breakout",
+            side="long",
+            signal_ts="2024-06-03T07:00:00Z",
+            entry_ts="2024-06-03T07:15:00Z",
+            exit_ts="2024-06-03T07:30:00Z",
+            entry_price=100.0,
+            exit_price=100.0,
+            stop_price=99.0,
+            take_price=102.0,
+            quantity=10,
+            bars_held=1,
+            gross_return=0.0,
+            net_return=net,
+            exit_reason="time",
+            participation=0.1,
+            notional=1000.0,
+        )
+
+    losing_first = _metrics([_trade(-0.05), _trade(0.01)])
+    assert losing_first["max_drawdown"] == pytest.approx(0.05), (
+        "a loss on the opening trade is a drawdown from the initial capital"
+    )
+
+
 def test_screener_splits_span_the_whole_evaluated_set(databases: Any) -> None:
     """Windows must not be taken from whichever instrument sorts first."""
     from datetime import UTC, datetime, timedelta
