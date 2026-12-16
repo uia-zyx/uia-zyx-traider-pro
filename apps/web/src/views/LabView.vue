@@ -697,6 +697,34 @@ const cvRows = computed(() => {
   }))
 })
 
+/**
+ * The declared cost shocks, measured on the same frozen weights. Only costs
+ * move; the scenario list itself comes from the server's protocol.
+ */
+const stressRows = computed(() => {
+  const raw = testSection.value?.stress
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    .map((item) => {
+      const status = typeof item.status === 'string' ? item.status : 'unknown'
+      const net = numberFrom(item.net_pnl_pct)
+      return {
+        key: String(item.scenario_id ?? item.label ?? ''),
+        label: typeof item.label === 'string' ? item.label : String(item.scenario_id ?? ''),
+        measured: status === 'measured',
+        detail: typeof item.error === 'string' ? item.error : '',
+        value:
+          status === 'measured' && net !== null
+            ? formatPercent(net, { decimals: 2 })
+            : status === 'failed'
+              ? 'Не измерено'
+              : DASH,
+        tone: status !== 'measured' ? 'muted' : (net ?? 0) > 0 ? 'positive' : 'negative',
+      }
+    })
+})
+
 /* ---------------------------------------------------------------- history */
 
 function openHistory(experiment: Experiment): void {
@@ -1084,6 +1112,22 @@ watch(
                 <p v-else class="results__empty u-muted">Разбивка не передана сервером.</p>
               </GlassPanel>
             </div>
+
+            <GlassPanel v-if="stressRows.length > 0" label="Стресс-сценарии">
+              <p class="results__hint u-muted">
+                Те же зафиксированные веса под изменённой стоимостью исполнения: проскальзывание,
+                задержка, участие в объёме и ставки по сторонам. Риск, состав и сигнал не меняются.
+              </p>
+              <dl class="results__kv">
+                <div v-for="row in stressRows" :key="`stress-${row.key}`" class="results__kv-row">
+                  <dt>{{ row.label }}</dt>
+                  <dd :class="['u-tabular', `stress--${row.tone}`]">
+                    {{ row.value }}
+                    <span v-if="row.detail" class="u-muted"> · {{ row.detail }}</span>
+                  </dd>
+                </div>
+              </dl>
+            </GlassPanel>
 
             <GlassPanel v-if="benchmarkRows.length > 0" label="Сравнение с рынком">
               <p class="results__hint u-muted">
@@ -1612,6 +1656,18 @@ watch(
   font-size: 11px;
   padding-block: 1px;
   border-bottom: 1px solid var(--border);
+}
+
+.stress--positive {
+  color: var(--positive);
+}
+
+.stress--negative {
+  color: var(--negative);
+}
+
+.stress--muted {
+  color: var(--muted);
 }
 
 .results__kv-row:last-child {
