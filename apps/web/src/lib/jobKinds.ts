@@ -1,12 +1,13 @@
 /** Human-readable Russian names for job kinds (API returns the machine code). */
 const JOB_KIND_LABELS: Record<string, string> = {
   train_experiment: 'Обучение модели',
+  rl_train: 'Обучение RL-политики',
   screener_run: 'Скрининг',
   data_sync: 'Синхронизация данных',
   market_discovery: 'Обновление справочника',
-  replay_session: 'Воспроизведение',
-  feature_warmup: 'Прогрев признаков',
-  backtest: 'Бэктест',
+  replay_session: 'Повтор истории',
+  feature_warmup: 'Подготовка признаков',
+  backtest: 'Проверка на истории',
 }
 
 export function jobKindLabel(kind: string | null | undefined): string {
@@ -22,20 +23,20 @@ const STAGE_LABELS: Record<string, string> = {
   preflight: 'Проверка конфигурации',
   loading: 'Загрузка данных',
   'Подготовка данных': 'Подготовка данных',
-  folds: 'Построение фолдов',
-  benchmarks: 'Расчёт бенчмарков',
-  test: 'Оценка тестовой выборки',
+  folds: 'Разбиение на проверки',
+  benchmarks: 'Расчёт ориентиров',
+  test: 'Проверка контрольного периода',
   checkpoints: 'Сохранение моделей',
   features: 'Расчёт признаков',
-  feature_warmup: 'Прогрев кэша признаков',
+  feature_warmup: 'Подготовка признаков',
   training: 'Обучение',
   fitting: 'Подгонка модели',
-  validation: 'Валидация',
+  validation: 'Проверка модели',
   backtest: 'Проверка на историческом периоде',
   evaluating: 'Оценка метрик',
   simulating: 'Симуляция',
   persisting: 'Сохранение результатов',
-  artifact: 'Запись артефактов',
+  artifact: 'Запись файлов кэша',
   done: 'Готово',
   finished: 'Завершено',
   failed: 'Ошибка',
@@ -44,5 +45,5 @@ const STAGE_LABELS: Record<string, string> = {
 
 export function jobStageLabel(stage: string | null | undefined): string {
   if (!stage) return ''
-  return STAGE_LABELS[stage] ?? (stage.startsWith('fold:') ? 'Обучение на фолде' : stage)
+  return STAGE_LABELS[stage] ?? (stage.startsWith('fold:') ? 'Обучение на одном разбиении' : stage)
 }

@@ -39,6 +39,8 @@ export interface TrainingConfig {
   topK: number
   /** Deterministic trials recorded in the result (`max_trials`). */
   maxTrials: number
+  /** Model parameters from the catalog schema (typed, never free-form JSON). */
+  params: Record<string, unknown>
 }
 
 export function defaults(): TrainingConfig {
@@ -56,6 +58,7 @@ export function defaults(): TrainingConfig {
     slippageBps: 2,
     topK: 5,
     maxTrials: 1,
+    params: {},
   }
 }
 </script>
@@ -75,11 +78,10 @@ import AccordionHeader from 'primevue/accordionheader'
 import AccordionContent from 'primevue/accordioncontent'
 import Select from 'primevue/select'
 import InputNumber from 'primevue/inputnumber'
-import InputText from 'primevue/inputtext'
+import ToggleSwitch from 'primevue/toggleswitch'
 import Tag from 'primevue/tag'
 import Button from 'primevue/button'
 import {
-  Target,
   Database,
   Brain,
   SlidersVertical,
@@ -88,6 +90,7 @@ import {
   RotateCcw,
 } from 'lucide-vue-next'
 import {
+  useAlgorithmCatalog,
   useAlgorithms,
   useCapabilities,
   useDatasets,
@@ -95,12 +98,13 @@ import {
   useRiskProfiles,
 } from '@/api/queries'
 import { useContextStore } from '@/stores/context'
+import BarChart from '@/components/charts/BarChart.vue'
 import {
   formatInteger,
   formatMoney,
   formatPercent,
 } from '@/lib/format'
-import type { AlgorithmEntry } from '@/api/types'
+import type { AlgorithmCatalog, AlgorithmEntry, AlgorithmSchema } from '@/api/types'
 
 /* ------------------------------------------------------------------ model */
 
@@ -113,6 +117,7 @@ const emit = defineEmits<{
 
 const context = useContextStore()
 const algorithmsQuery = useAlgorithms()
+const algorithmCatalog = useAlgorithmCatalog()
 const capabilities = useCapabilities()
 const datasetsQuery = useDatasets()
 const riskProfilesQuery = useRiskProfiles()
@@ -171,8 +176,96 @@ const algorithmOptions = computed(() =>
   })),
 )
 
+/** Typed catalog entries keyed by id (task, schema, horizons, limitations). */
+const schemaById = computed<Record<string, AlgorithmSchema>>(() => {
+  const catalog: AlgorithmCatalog | undefined = algorithmCatalog.data.value ?? undefined
+  const map: Record<string, AlgorithmSchema> = {}
+  for (const item of catalog?.items ?? []) map[item.algorithm_id] = item
+  return map
+})
+
+/** Task chosen by the person; models are filtered to the ones that fit it. */
+const TASK_LABELS: Record<string, string> = {
+  ranking: 'Ранжирование инструментов',
+  regression: 'Прогноз доходности',
+  portfolio: 'Управление портфелем',
+}
+
+const selectedTask = computed(() => schemaById.value[config.value.algorithm]?.task ?? 'ranking')
+
+const taskOptions = computed(() => {
+  const fromCatalog = algorithmCatalog.data.value?.tasks ?? []
+  const present = new Set(Object.values(schemaById.value).map((item) => item.task))
+  const items = fromCatalog.length
+    ? fromCatalog.filter((item) => present.has(item.task))
+    : Object.keys(TASK_LABELS)
+        .filter((task) => present.has(task))
+        .map((task) => ({ task, label: TASK_LABELS[task] ?? task }))
+  return items.map((item) => ({ label: item.label, value: item.task }))
+})
+
+/**
+ * Only models that belong to the chosen task are selectable. A model of another
+ * task is not "unavailable" — it is simply not offered, which keeps a ranking
+ * model from being started on a portfolio objective.
+ */
+const taskAlgorithmOptions = computed(() =>
+  algorithmOptions.value.filter(
+    (option) => (schemaById.value[option.value]?.task ?? 'ranking') === selectedTask.value,
+  ),
+)
+
+/** Models that cannot run in this build, shown separately with a real reason. */
+const unavailableAlgorithms = computed(() =>
+  algorithmOptions.value.filter(
+    (option) =>
+      option.disabled || schemaById.value[option.value]?.dependencies_available === false,
+  ),
+)
+
 const selectedAlgorithm = computed(
   () => algorithmOptions.value.find((option) => option.value === config.value.algorithm) ?? null,
+)
+
+const selectedSchema = computed(() => schemaById.value[config.value.algorithm] ?? null)
+
+/** Schema-driven parameters of the selected model (typed, no hand-written JSON). */
+const algorithmParams = computed(() => {
+  const schema = selectedSchema.value
+  if (!schema) return []
+  return schema.param_schema.map((param) => ({
+    ...param,
+    value: (config.value.params as Record<string, unknown>)[param.name] ?? param.default,
+  }))
+})
+
+function updateParam(name: string, value: unknown): void {
+  config.value = {
+    ...config.value,
+    params: { ...(config.value.params as Record<string, unknown>), [name]: value },
+  }
+}
+
+const FAMILY_LABELS: Record<string, string> = {
+  linear: 'линейная',
+  tree: 'деревья',
+  boosting: 'бустинг',
+  rl: 'обучение с подкреплением',
+  ml: 'машинное обучение',
+  ensemble: 'ансамбль',
+  neural: 'нейросеть',
+  statistical: 'статистическая',
+}
+
+const algorithmFamilyLabel = computed(() => {
+  const family = selectedAlgorithm.value?.entry.family ?? ''
+  return FAMILY_LABELS[family] ?? 'модель'
+})
+
+const selectedPresetLabel = computed(
+  () =>
+    presetOptions.value.find((option) => option.value === config.value.preset)?.label ??
+    'свой набор',
 )
 
 const algorithmUnavailableReason = computed(() => {
@@ -187,8 +280,6 @@ const algorithmUnavailableReason = computed(() => {
   }
   return selectedAlgorithm.value.disabled ? selectedAlgorithm.value.reason : ''
 })
-
-const showRlNote = computed(() => selectedAlgorithm.value?.entry.family === 'rl')
 
 const trainingDisabled = computed(() => {
   const caps = capabilities.data.value
@@ -262,7 +353,51 @@ const riskLimitRows = computed(() => {
     .map(([key, label]) => ({ key, label, value: formatLimit(key, limits[key]) }))
 })
 
+/** Percentage limits as bars — the quickest read of how tight the profile is. */
+const riskLimitBars = computed(() =>
+  Object.entries(LIMIT_LABELS)
+    .filter(([key]) => key !== 'allow_short' && key !== 'max_positions' && !key.endsWith('_value'))
+    .map(([key, label]) => {
+      const raw = selectedRiskProfile.value?.limits?.[key]
+      const numeric = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN
+      return {
+        label,
+        value: Number.isFinite(numeric) ? Number((numeric * 100).toFixed(2)) : 0,
+        suffix: ' %',
+        tone: 'primary' as const,
+      }
+    })
+    .filter((row) => row.value > 0),
+)
+
 /* ------------------------------------------------------ keep selection valid */
+
+/**
+ * Selecting a task keeps the current model when it fits, otherwise picks the
+ * first available model of that task. A ranking model cannot silently stay
+ * selected after "Управление портфелем" is chosen.
+ */
+watch(
+  selectedTask,
+  (task) => {
+    const schema = schemaById.value[config.value.algorithm]
+    if (schema && schema.task === task) return
+    const candidate = taskAlgorithmOptions.value.find(
+      (option) => !option.disabled && schemaById.value[option.value]?.task === task,
+    )
+    if (candidate) config.value = { ...config.value, algorithm: candidate.value, params: {} }
+  },
+  { immediate: true },
+)
+
+function selectTask(task: string): void {
+  const candidate = algorithmOptions.value.find(
+    (option) =>
+      !option.disabled && (schemaById.value[option.value]?.task ?? 'ranking') === task,
+  )
+  if (!candidate) return
+  config.value = { ...config.value, algorithm: candidate.value, params: {} }
+}
 
 watch(
   algorithmOptions,
@@ -391,36 +526,7 @@ defineExpose({ isValid, errors })
 
 <template>
   <div class="configurator">
-    <Accordion
-      :multiple="true"
-      :value="['goal', 'dataset', 'model', 'features', 'money', 'validation']"
-    >
-      <!-- ------------------------------------------------------------ goal -->
-      <AccordionPanel value="goal">
-        <AccordionHeader>
-          <span class="block-head">
-            <Target :size="15" aria-hidden="true" />
-            <span>Цель</span>
-          </span>
-        </AccordionHeader>
-        <AccordionContent>
-          <div class="field">
-            <label class="field__label" for="train-goal">Что вы хотите проверить?</label>
-            <InputText
-              id="train-goal"
-              v-model="config.goal"
-              maxlength="200"
-              placeholder="Например: стратегия для ликвидных акций на горизонте 3 бара"
-              class="field__control"
-            />
-            <p class="field__hint u-muted">
-              Заметка для себя: она не отправляется на сервер и не влияет на расчёт.
-              Результаты определяются только параметрами ниже.
-            </p>
-          </div>
-        </AccordionContent>
-      </AccordionPanel>
-
+    <Accordion :multiple="true" :value="['dataset', 'model', 'money', 'validation']">
       <!-- --------------------------------------------------------- dataset -->
       <AccordionPanel value="dataset">
         <AccordionHeader>
@@ -445,15 +551,15 @@ defineExpose({ isValid, errors })
           <template v-else>
             <dl class="dataset-facts">
               <div class="dataset-facts__row">
-                <dt>Манифест</dt>
-                <dd class="u-mono dataset-facts__id" :title="datasetLabel">{{ datasetLabel }}</dd>
+                <dt>Название</dt>
+                <dd>{{ datasetLabel }}</dd>
               </div>
               <div class="dataset-facts__row">
-                <dt>Интервал баров</dt>
+                <dt>Интервал</dt>
                 <dd class="u-tabular">{{ intervalMin }} мин</dd>
               </div>
               <div class="dataset-facts__row">
-                <dt>Баров в наборе</dt>
+                <dt>Свечей в наборе</dt>
                 <dd class="u-tabular">
                   {{ manifest?.bar_count !== undefined ? formatInteger(manifest.bar_count) : '—' }}
                 </dd>
@@ -466,11 +572,9 @@ defineExpose({ isValid, errors })
               </div>
             </dl>
             <p class="field__hint u-muted">
-              Обучение идёт по всему набору данных: отбор инструментов из скринера
-              не фильтрует обучение и не отправляется в запрос.
+              Обучение идёт по всему выбранному набору.
               <template v-if="pendingUniverseCount > 0">
-                Сейчас в скринере отобрано {{ pendingUniverseCount }} инструментов — это
-                только контекст.
+                В скринере отмечено инструментов: {{ pendingUniverseCount }}.
               </template>
             </p>
           </template>
@@ -486,25 +590,43 @@ defineExpose({ isValid, errors })
             <span>Модель</span>
             <Tag
               v-if="selectedAlgorithm"
-              :value="selectedAlgorithm.entry.family"
+              :value="algorithmFamilyLabel"
               severity="secondary"
             />
           </span>
         </AccordionHeader>
         <AccordionContent>
           <div class="field">
+            <label class="field__label" for="train-task">Задача</label>
+            <Select
+              id="train-task"
+              :model-value="selectedTask"
+              :options="taskOptions"
+              option-label="label"
+              option-value="value"
+              :loading="algorithmCatalog.isPending.value"
+              class="field__control"
+              @update:model-value="(value) => value && selectTask(String(value))"
+            />
+            <p class="field__hint u-muted">
+              Задача определяет, какие модели доступны: ранжирование, прогноз доходности
+              или управление портфелем.
+            </p>
+          </div>
+
+          <div class="field">
             <label class="field__label" for="train-algorithm">Алгоритм</label>
             <Select
               id="train-algorithm"
               :model-value="config.algorithm"
-              :options="algorithmOptions"
+              :options="taskAlgorithmOptions"
               option-label="label"
               option-value="value"
               option-disabled="disabled"
               :loading="algorithmsQuery.isPending.value"
               :aria-describedby="algorithmUnavailableReason ? 'train-algorithm-reason' : undefined"
               class="field__control"
-              @update:model-value="(value) => (config = { ...config, algorithm: value ?? config.algorithm })"
+              @update:model-value="(value) => (config = { ...config, algorithm: value ?? config.algorithm, params: {} })"
             >
               <template #option="slotProps">
                 <div class="algo-option">
@@ -519,24 +641,69 @@ defineExpose({ isValid, errors })
               {{ algorithmUnavailableReason }}
             </p>
             <p v-else-if="selectedAlgorithm" class="field__hint u-muted">
-              {{ selectedAlgorithm.entry.reason }}
+              {{ selectedAlgorithm.entry.label }} — {{ algorithmFamilyLabel }}.
             </p>
             <p v-if="algorithmsQuery.isError.value" class="field__hint u-muted">
               Каталог алгоритмов недоступен — список может быть неполным.
             </p>
           </div>
 
-          <div v-if="showRlNote" class="field__note">
+          <!-- Parameters come from the server schema: no hand-written JSON. -->
+          <div v-if="algorithmParams.length > 0" class="grid-2">
+            <div v-for="param in algorithmParams" :key="param.name" class="field">
+              <label class="field__label" :for="`train-param-${param.name}`">
+                {{ param.label }}
+              </label>
+              <InputNumber
+                v-if="param.kind === 'int' || param.kind === 'float'"
+                :id="`train-param-${param.name}`"
+                :model-value="Number(param.value)"
+                :min="param.minimum ?? undefined"
+                :max="param.maximum ?? undefined"
+                :step="param.step ?? (param.kind === 'int' ? 1 : 0.001)"
+                :max-fraction-digits="param.kind === 'int' ? 0 : 6"
+                show-buttons
+                class="field__control"
+                @update:model-value="(value) => updateParam(param.name, Number(value ?? param.default))"
+              />
+              <ToggleSwitch
+                v-else-if="param.kind === 'bool'"
+                :id="`train-param-${param.name}`"
+                :model-value="Boolean(param.value)"
+                @update:model-value="(value) => updateParam(param.name, Boolean(value))"
+              />
+              <Select
+                v-else-if="param.kind === 'enum'"
+                :id="`train-param-${param.name}`"
+                :model-value="param.value"
+                :options="param.options ?? []"
+                class="field__control"
+                @update:model-value="(value) => updateParam(param.name, value)"
+              />
+              <p v-if="param.help" class="field__hint u-muted">{{ param.help }}</p>
+            </div>
+          </div>
+
+          <div v-if="selectedSchema?.limitations?.length" class="field__note">
             <CircleAlert :size="14" aria-hidden="true" />
-            <p>
-              RL-модели (PPO) обучаются на распределении портфеля, а не на отдельных
-              сигналах. Комиссия и лимиты риска применяются на каждом шаге среды.
-            </p>
+            <div>
+              <p v-for="item in selectedSchema.limitations" :key="item">{{ item }}</p>
+            </div>
+          </div>
+
+          <div v-if="unavailableAlgorithms.length > 0" class="field">
+            <p class="field__label">Недоступные в этой сборке</p>
+            <ul class="algo-unavailable">
+              <li v-for="item in unavailableAlgorithms" :key="item.value">
+                <span>{{ item.label }}</span>
+                <span class="u-muted">{{ item.reason }}</span>
+              </li>
+            </ul>
           </div>
 
           <div class="grid-2">
             <div class="field">
-              <label class="field__label" for="train-topk">Позиций в портфеле (top_k)</label>
+              <label class="field__label" for="train-topk">Позиций в портфеле</label>
               <InputNumber
                 id="train-topk"
                 :model-value="config.topK"
@@ -548,14 +715,12 @@ defineExpose({ isValid, errors })
                 class="field__control"
                 @update:model-value="(value) => (config = { ...config, topK: value ?? 1 })"
               />
-              <p class="field__hint u-muted">
-                На каждом шаге в портфель попадают top_k имён с наибольшим сигналом.
-              </p>
+              <p class="field__hint u-muted">Сколько бумаг одновременно держит стратегия.</p>
               <p v-if="errors.topK" class="field__error">{{ errors.topK }}</p>
             </div>
 
             <div class="field">
-              <label class="field__label" for="train-trials">Испытаний (max_trials)</label>
+              <label class="field__label" for="train-trials">Число испытаний</label>
               <InputNumber
                 id="train-trials"
                 :model-value="config.maxTrials"
@@ -567,10 +732,7 @@ defineExpose({ isValid, errors })
                 class="field__control"
                 @update:model-value="(value) => (config = { ...config, maxTrials: value ?? 1 })"
               />
-              <p class="field__hint u-muted">
-                Детерминированная сетка кандидатов; все попытки попадут в результат
-                как trials.
-              </p>
+              <p class="field__hint u-muted">Сколько вариантов настроек перебрать.</p>
               <p v-if="errors.maxTrials" class="field__error">{{ errors.maxTrials }}</p>
             </div>
           </div>
@@ -591,12 +753,12 @@ defineExpose({ isValid, errors })
           <span class="block-head">
             <SlidersVertical :size="15" aria-hidden="true" />
             <span>Признаки</span>
-            <Tag :value="config.preset || '—'" severity="secondary" />
+            <Tag :value="selectedPresetLabel" severity="secondary" />
           </span>
         </AccordionHeader>
         <AccordionContent>
           <div class="field">
-            <label class="field__label" for="train-preset">Пресет признаков</label>
+            <label class="field__label" for="train-preset">Набор признаков</label>
             <Select
               id="train-preset"
               :model-value="config.preset"
@@ -608,9 +770,8 @@ defineExpose({ isValid, errors })
               @update:model-value="(value) => (config = { ...config, preset: value ?? config.preset })"
             />
             <p class="field__hint u-muted">
-              Пресет задаёт список признаков на сервере (`GET /api/v1/catalog/features`).
-              Руками признаки можно собрать во вкладке «Признаки»: проверенный граф
-              имеет приоритет над пресетом.
+              Готовый набор признаков. Свои признаки можно собрать на вкладке «Признаки» —
+              они важнее выбранного набора.
             </p>
             <p v-if="presetsFallbackNote" class="field__hint u-muted">{{ presetsFallbackNote }}</p>
             <p v-if="errors.preset" class="field__error">{{ errors.preset }}</p>
@@ -641,9 +802,16 @@ defineExpose({ isValid, errors })
               @update:model-value="(value) => (config = { ...config, riskProfile: value ?? config.riskProfile })"
             />
             <p class="field__hint u-muted">
-              Лимиты профиля передаются в обучение как `risk_limits` и применяются
-              к весам портфеля на каждом шаге.
+              Ограничения, с которыми стратегия торгует на каждом шаге.
             </p>
+            <BarChart
+              v-if="riskLimitBars.length > 0"
+              :items="riskLimitBars"
+              description="Лимиты выбранного профиля риска, проценты"
+              :height="150"
+              :label-width="150"
+              :max="100"
+            />
             <dl v-if="riskLimitRows.length > 0" class="costs">
               <div v-for="row in riskLimitRows" :key="row.key" class="costs__row">
                 <dt>{{ row.label }}</dt>
@@ -706,11 +874,11 @@ defineExpose({ isValid, errors })
 
           <dl class="costs">
             <div class="costs__row">
-              <dt>Средний размер позиции (капитал / top_k)</dt>
+              <dt>Средний размер позиции</dt>
               <dd>{{ formatMoney(positionNotional, 'RUB', 0) }}</dd>
             </div>
             <div class="costs__row">
-              <dt>Издержки полного круга по позиции (оценка)</dt>
+              <dt>Издержки на вход и выход</dt>
               <dd>
                 <strong>{{ formatMoney(roundTripCost, 'RUB', 2) }}</strong>
                 <template v-if="roundTripShare !== null">
@@ -720,8 +888,7 @@ defineExpose({ isValid, errors })
             </div>
           </dl>
           <p class="field__hint u-muted">
-            Оценка: комиссия и проскальзывание применяются на входе и выходе. Реальные
-            издержки зависят от лотов и доступности цен на каждом баре.
+            Оценка: комиссия и проскальзывание применяются на входе и выходе.
           </p>
         </AccordionContent>
       </AccordionPanel>
@@ -731,14 +898,14 @@ defineExpose({ isValid, errors })
         <AccordionHeader>
           <span class="block-head">
             <Target :size="15" aria-hidden="true" />
-            <span>Валидация</span>
-            <Tag :value="`${config.nFolds} фолдов`" severity="secondary" />
+            <span>Проверка</span>
+            <Tag :value="`${config.nFolds} проверок`" severity="secondary" />
           </span>
         </AccordionHeader>
         <AccordionContent>
           <div class="grid-3">
             <div class="field">
-              <label class="field__label" for="train-folds">Фолдов walk-forward</label>
+              <label class="field__label" for="train-folds">Проверок</label>
               <InputNumber
                 id="train-folds"
                 :model-value="config.nFolds"
@@ -754,7 +921,7 @@ defineExpose({ isValid, errors })
             </div>
 
             <div class="field">
-              <label class="field__label" for="train-horizon">Горизонт, баров</label>
+              <label class="field__label" for="train-horizon">Горизонт, свечей</label>
               <InputNumber
                 id="train-horizon"
                 :model-value="config.horizonBars"
@@ -770,7 +937,7 @@ defineExpose({ isValid, errors })
             </div>
 
             <div class="field">
-              <label class="field__label" for="train-embargo">Embargo, баров</label>
+              <label class="field__label" for="train-embargo">Отступ у границ, свечей</label>
               <InputNumber
                 id="train-embargo"
                 :model-value="config.embargoBars"
@@ -788,7 +955,7 @@ defineExpose({ isValid, errors })
 
           <div class="grid-2">
             <div class="field">
-              <label class="field__label" for="train-test-fraction">Доля отложенной выборки</label>
+              <label class="field__label" for="train-test-fraction">Доля контрольного периода</label>
               <InputNumber
                 id="train-test-fraction"
                 :model-value="config.testFraction"
@@ -802,7 +969,7 @@ defineExpose({ isValid, errors })
                 @update:model-value="(value) => (config = { ...config, testFraction: value ?? 0.2 })"
               />
               <p class="field__hint u-muted">
-                Последний хвост истории оценивается один раз после фиксации правил.
+                Последний отрезок истории проверяется один раз в конце.
               </p>
               <p v-if="errors.testFraction" class="field__error">{{ errors.testFraction }}</p>
             </div>
@@ -810,17 +977,16 @@ defineExpose({ isValid, errors })
 
           <dl class="costs">
             <div class="costs__row">
-              <dt>Purge (горизонт × интервал {{ intervalMin }} мин)</dt>
+              <dt>Отступ из-за горизонта ({{ intervalMin }} мин)</dt>
               <dd>{{ purgeMinutes }} мин</dd>
             </div>
             <div class="costs__row">
-              <dt>Embargo (embargo_bars × интервал)</dt>
+              <dt>Дополнительный отступ</dt>
               <dd>{{ embargoMinutes }} мин</dd>
             </div>
           </dl>
           <p class="field__hint u-muted">
-            Purge вычисляется сервером из горизонта и интервала баров: бары на границе
-            train/validation отбрасываются, чтобы модель не видела будущее.
+            Свечи у границ проверки пропускаются, чтобы модель не видела будущее.
           </p>
         </AccordionContent>
       </AccordionPanel>
@@ -955,6 +1121,25 @@ defineExpose({ isValid, errors })
   color: var(--muted);
   line-height: 1.3;
   white-space: normal;
+}
+
+.algo-unavailable {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: 11px;
+}
+
+.algo-unavailable li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
 }
 
 .grid-2 {

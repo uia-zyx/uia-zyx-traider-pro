@@ -83,6 +83,55 @@ export interface AlgorithmEntry {
 }
 
 /* ------------------------------------------------------------------------- */
+/* Algorithm catalog (typed parameters, tasks, horizons)                     */
+/* ------------------------------------------------------------------------- */
+
+export interface AlgorithmParam {
+  name: string
+  label: string
+  kind: 'int' | 'float' | 'bool' | 'enum' | string
+  default: unknown
+  minimum?: number | null
+  maximum?: number | null
+  step?: number | null
+  options?: string[]
+  help?: string
+}
+
+export interface AlgorithmTask {
+  task: string
+  label: string
+}
+
+export interface AlgorithmSchema {
+  algorithm_id: string
+  label: string
+  family: string
+  task: string
+  status: string
+  reason: string
+  requires: string[]
+  dependencies_available: boolean
+  missing: string[]
+  default_params: Record<string, unknown>
+  supported_horizons: number[]
+  prediction_horizons: number[]
+  observation_intervals: number[]
+  param_schema: AlgorithmParam[]
+  input_schema?: string
+  output_schema?: string
+  limitations?: string[]
+  supports_resume?: boolean
+  artifact_format?: string
+}
+
+export interface AlgorithmCatalog {
+  total: number
+  items: AlgorithmSchema[]
+  tasks: AlgorithmTask[]
+}
+
+/* ------------------------------------------------------------------------- */
 /* Jobs                                                                      */
 /* ------------------------------------------------------------------------- */
 
@@ -367,12 +416,14 @@ export interface CacheGcResult {
 /* ------------------------------------------------------------------------- */
 
 export type ScreenerPreset = 'balanced' | 'volatile' | 'liquid'
-export type ScreenerHorizon = 5 | 15 | 30 | 60 | 120 | 180 | 360
+export type ScreenerHorizon = 1 | 3 | 5 | 10 | 20 | 30
 
 /** `POST /api/screeners/runs` — strict request; only these fields are accepted. */
 export interface ScreenerRunRequest {
   interval_min?: number
   horizon_min?: number
+  horizon_days?: number
+  horizons_days?: number[]
   positions?: number
   candidates?: number
   preset?: ScreenerPreset
@@ -385,6 +436,7 @@ export interface ScreenerRunRequest {
   horizons?: number[]
   as_of?: string
   auto_prepare?: boolean
+  universe?: 'history' | 'all'
 }
 
 /** 202 response of `POST /api/screeners/runs` — the run is executed in the background. */
@@ -406,6 +458,7 @@ export interface ScreenerCandidate {
   score_components?: Record<string, unknown>
   selection_reason?: string
   horizon_min?: number
+  horizon_days?: number | null
   strategy?: string
   net_expectancy?: number
   median_trade_return?: number
@@ -434,6 +487,7 @@ export interface ScreenerRun {
   as_of: string
   preset: string
   horizon_min: number
+  horizon_days?: number | null
   interval_min: number
   positions: number
   params: Record<string, unknown>
@@ -473,6 +527,8 @@ export interface PreflightRequest {
   slippage_bps?: number
   graph?: FeatureGraph | null
   interval_min?: number
+  /** Model parameters from the catalog schema (typed, never free-form JSON). */
+  params?: Record<string, unknown>
 }
 
 export interface PreflightIssue {
@@ -1380,6 +1436,7 @@ export interface ApiPaths {
   '/ready': { get: JsonOk<ReadyResponse> }
   '/api/capabilities': { get: JsonOk<Capabilities> }
   '/api/algorithms': { get: JsonOk<AlgorithmEntry[]> }
+  '/api/v1/catalog/algorithm-schemas': { get: JsonOk<AlgorithmCatalog> }
 
   '/api/v1/jobs': {
     get: JsonOk<JobList>

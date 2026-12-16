@@ -20,6 +20,7 @@ import type {
   AccountList,
   AccountSummaryList,
   AlgorithmEntry,
+  AlgorithmCatalog,
   ApiPaths,
   Bar,
   BarsResponse,
@@ -73,6 +74,7 @@ export const queryKeys = {
   ready: ['ready'] as const,
   capabilities: ['capabilities'] as const,
   algorithms: ['algorithms'] as const,
+  algorithmCatalog: ['algorithms', 'catalog'] as const,
   marketStatus: ['market', 'status'] as const,
   datasets: ['datasets'] as const,
   datasetCoverage: (manifestId: string) => ['datasets', manifestId, 'coverage'] as const,
@@ -177,6 +179,21 @@ export function useAlgorithms() {
   return useQuery<AlgorithmEntry[], ApiError>({
     queryKey: queryKeys.algorithms,
     queryFn: ({ signal }) => apiGet<AlgorithmEntry[]>('/api/algorithms', { signal }),
+    staleTime: 300_000,
+    retry: 1,
+  })
+}
+
+/**
+ * Typed algorithm catalog: task, parameter schema, observation intervals and
+ * prediction horizons. The UI renders controls from `param_schema`, so a new
+ * backend parameter never needs a hand-written field.
+ */
+export function useAlgorithmCatalog() {
+  return useQuery<AlgorithmCatalog, ApiError>({
+    queryKey: queryKeys.algorithmCatalog,
+    queryFn: ({ signal }) =>
+      apiGet<AlgorithmCatalog>('/api/v1/catalog/algorithm-schemas', { signal }),
     staleTime: 300_000,
     retry: 1,
   })
@@ -499,7 +516,7 @@ export function useScreenerRuns() {
     queryFn: async ({ signal }) => {
       const payload = await apiGet<
         ScreenerRun[] | { items?: ScreenerRun[]; total?: number; next_cursor?: string | null }
-      >('/api/screeners/runs', { signal, params: { limit: 20 } })
+      >('/api/screeners/runs', { signal, params: { limit: 5 } })
       const items = unwrapItems(payload)
       return {
         items,

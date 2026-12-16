@@ -17,6 +17,9 @@
  * - job body is `POST /api/v1/jobs {kind:'train_experiment', request}`; the
  *   trainer accepts `initial_cash` (not `capital`), `algorithms[]`, `preset`,
  *   `top_k`, `max_trials`, `risk_limits`.
+ * - portfolio RL (PPO/SAC/TD3) is not a scorer, so it runs as `kind='rl_train'`
+ *   with the same dataset/preset and `total_timesteps`/`seeds`; results carry
+ *   `cv` per fold and seed, `test` and an SB3 artifact manifest.
  * - the result carries `cv`, `test {available, metrics, equity}`, `benchmarks`,
  *   `folds` (with `equity_points` count, not the series), `trials`, `cache_stats`.
  *   The only equity series exposed to the UI is the held-out test curve; when it
@@ -57,6 +60,8 @@ import PercentText from '@/components/ui/PercentText.vue'
 import MoneyText from '@/components/ui/MoneyText.vue'
 import FreshnessIndicator from '@/components/ui/FreshnessIndicator.vue'
 import JobProgress from '@/components/domain/JobProgress.vue'
+import BarChart from '@/components/charts/BarChart.vue'
+import DonutChart from '@/components/charts/DonutChart.vue'
 import { useDatasets, useExperiments, useJob } from '@/api/queries'
 import { usePreflightRun, useSubmitJob } from '@/api/mutations'
 import { useContextStore } from '@/stores/context'
@@ -128,6 +133,7 @@ const preflightPayload = computed<PreflightRequest>(() => ({
   commission_bps: config.value.commissionBps,
   slippage_bps: config.value.slippageBps,
   interval_min: intervalMin.value,
+  params: { ...config.value.params },
 }))
 
 /** Preflight still describes what is currently on screen. */
@@ -141,6 +147,48 @@ const preflightErrors = computed(() => preflightResult.value?.errors ?? [])
 const preflightWarnings = computed(() => preflightResult.value?.warnings ?? [])
 const preflightChecks = computed(() => preflightResult.value?.checks ?? [])
 
+/** Readable Russian names for the server's preflight check keys. */
+const PREFLIGHT_CHECK_LABELS: Record<string, string> = {
+  dataset: 'Набор данных',
+  feature_graph: 'Признаки',
+  folds: 'Разбиение на отрезки',
+}
+
+const preflightCheckRows = computed(() =>
+  preflightChecks.value.map((check) => {
+    const parts = String(check.name ?? '').split(':')
+    const key = parts[0] ?? ''
+    const algorithm = parts[1] ?? ''
+    if (key === 'algorithm') {
+      return {
+        ...check,
+        label: `Алгоритм ${algorithm || ''}`.trim(),
+        detailText: check.detail ? 'доступен для обучения' : '',
+      }
+    }
+    return {
+      ...check,
+      label: PREFLIGHT_CHECK_LABELS[key] ?? 'Проверка',
+      detailText: String(check.detail ?? '')
+        .replace(/(\d+) инструментов?/g, '$1 инструм.')
+        .replace(/(\d+) баров?/g, '$1 свечей')
+        .replace(/\bpurge\b/g, 'отступ')
+        .replace(/(\d+) фолдов?/g, '$1 отрезков')
+        .replace(/(\d+) ошибок?/g, '$1 ошибок')
+        .replace(/(\d+) предупреждений?/g, '$1 предупреждений'),
+    }
+  }),
+)
+
+const preflightCheckSegments = computed(() => {
+  const passed = preflightChecks.value.filter((check) => check.ok).length
+  const failed = preflightChecks.value.length - passed
+  return [
+    { label: 'Пройдено', value: passed },
+    { label: 'Замечания', value: failed },
+  ].filter((segment) => segment.value > 0)
+})
+
 /** Dependencies the server reports as missing (e.g. optional ML packages). */
 const missingDependencies = computed(() =>
   Object.entries(preflightResult.value?.dependencies ?? {})
@@ -149,14 +197,6 @@ const missingDependencies = computed(() =>
 )
 
 const cacheEstimate = computed(() => preflightResult.value?.cache_estimate ?? null)
-const cacheByLevel = computed(() => {
-  const raw = cacheEstimate.value?.by_level ?? {}
-  return Object.entries(raw)
-    .filter(([, bytes]) => typeof bytes === 'number' && bytes > 0)
-    .map(([level, bytes]) => ({ level, bytes: bytes as number }))
-    .sort((a, b) => b.bytes - a.bytes)
-})
-
 const preflightDataset = computed(() => preflightResult.value?.dataset ?? null)
 const effectiveFolds = computed(() => {
   const raw = preflightResult.value?.effective_config?.folds
@@ -249,14 +289,37 @@ const jobRequestBody = computed<Record<string, unknown>>(() => ({
   top_k: config.value.topK,
   max_trials: config.value.maxTrials,
   interval_min: intervalMin.value,
+  params: { ...config.value.params },
+}))
+
+/** Portfolio RL trains a policy, not a scorer, so it is a different job kind. */
+const isPortfolioTask = computed(() =>
+  ['PPO', 'SAC', 'TD3'].includes(config.value.algorithm),
+)
+
+const rlJobRequestBody = computed<Record<string, unknown>>(() => ({
+  dataset: context.manifestId ?? '',
+  algorithm: config.value.algorithm,
+  preset: config.value.preset,
+  n_folds: config.value.nFolds,
+  horizon_bars: config.value.horizonBars,
+  test_fraction: config.value.testFraction,
+  initial_cash: String(config.value.capital),
+  commission_bps: config.value.commissionBps,
+  slippage_bps: config.value.slippageBps,
+  interval_min: intervalMin.value,
+  seeds: Number(config.value.params.seeds ?? 1),
+  total_timesteps: Number(config.value.params.total_timesteps ?? 4000),
+  params: { ...config.value.params },
 }))
 
 function launchTraining(): void {
   if (!canLaunch.value) return
+  const portfolio = isPortfolioTask.value
   submitJob.mutate(
     {
-      kind: 'train_experiment',
-      request: jobRequestBody.value,
+      kind: portfolio ? 'rl_train' : 'train_experiment',
+      request: portfolio ? rlJobRequestBody.value : jobRequestBody.value,
       priority: 0,
     },
     {
@@ -264,7 +327,10 @@ function launchTraining(): void {
         jobId.value = created.job_id
         selectedExperimentId.value = null
         tasks.track(created.job_id, created)
-        tasks.notifyInfo('Обучение запущено', 'Прогресс появится в панели задач.')
+        tasks.notifyInfo(
+          portfolio ? 'Обучение политики запущено' : 'Обучение запущено',
+          'Прогресс появится в панели задач.',
+        )
         activeTab.value = 'results'
       },
       onError: (error) => {
@@ -396,6 +462,30 @@ const benchmarkRows = computed(() => {
     })
 })
 
+/** Strategy vs benchmarks on the held-out test, in percent. */
+const benchmarkBars = computed(() => {
+  const rows = []
+  const strategyPct = testMetrics.value?.net_pnl_pct
+  if (typeof strategyPct === 'number') {
+    rows.push({
+      label: 'Стратегия',
+      value: Number((strategyPct * 100).toFixed(2)),
+      suffix: ' %',
+      tone: 'primary' as const,
+    })
+  }
+  for (const row of benchmarkRows.value) {
+    if (row.netPnlPct === null) continue
+    rows.push({
+      label: row.label,
+      value: Number((row.netPnlPct * 100).toFixed(2)),
+      suffix: ' %',
+      tone: 'neutral' as const,
+    })
+  }
+  return rows
+})
+
 /* -------------------------------------------------------------- diagnostics */
 
 const runDuration = computed(() => {
@@ -413,19 +503,13 @@ const causality = computed<Record<string, unknown> | null>(() => {
   return raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null
 })
 
-const causalityPassCount = computed(() => {
-  const value = causality.value?.pass_count
-  return typeof value === 'number' ? value : null
-})
-
-const causalityFailCount = computed(() => {
-  const value = causality.value?.fail_count
-  return typeof value === 'number' ? value : null
-})
-
 const causalityPassed = computed(() => {
-  if (causalityPassCount.value === null && causalityFailCount.value === null) return null
-  return (causalityFailCount.value ?? 0) === 0 && (causalityPassCount.value ?? 0) > 0
+  const pass = causality.value?.pass_count
+  const fail = causality.value?.fail_count
+  const passCount = typeof pass === 'number' ? pass : null
+  const failCount = typeof fail === 'number' ? fail : null
+  if (passCount === null && failCount === null) return null
+  return (failCount ?? 0) === 0 && (passCount ?? 0) > 0
 })
 
 const cacheStats = computed<Record<string, unknown> | null>(() => {
@@ -467,19 +551,62 @@ const trials = computed<Array<Record<string, unknown>>>(() => {
 
 const folds = computed(() => latestExperiment.value?.folds ?? [])
 
+/** Per-fold net result for the infographic (only folds the server measured). */
+const foldResultBars = computed(() =>
+  folds.value.flatMap((fold, index) => {
+    const value = numberFrom(fold.metrics?.net_pnl)
+    if (value === null) return []
+    return [
+      {
+        label: `Отрезок ${fold.fold ?? index + 1}`,
+        value: Number(value.toFixed(2)),
+        suffix: ' ₽',
+        tone: 'neutral' as const,
+      },
+    ]
+  }),
+)
+
+/** Share of folds that finished in profit — an honest visual summary. */
+const foldOutcomeSegments = computed(() => {
+  let positive = 0
+  let negative = 0
+  for (const row of foldResultBars.value) {
+    if (row.value > 0) positive += 1
+    else if (row.value < 0) negative += 1
+  }
+  return [
+    { label: 'В плюсе', value: positive },
+    { label: 'В минусе', value: negative },
+  ].filter((segment) => segment.value > 0)
+})
+
+/** History infographic: net result of the latest experiments. */
+const historyResultBars = computed(() =>
+  experimentRows.value.slice(0, 8).flatMap((experiment) => {
+    const value = numberFrom(experiment.metrics?.net_pnl)
+    if (value === null) return []
+    return [
+      {
+        label:
+          experiment.algorithm && experiment.created_at
+            ? `${experiment.algorithm}, ${formatDateTime(experiment.created_at)}`
+            : `запуск от ${formatDateTime(experiment.created_at)}`,
+        value: Number(value.toFixed(2)),
+        suffix: ' ₽',
+        tone: 'neutral' as const,
+      },
+    ]
+  }),
+)
+
 const runMeta = computed(() => {
-  const effective = (currentResult.value?.effective_config ?? null) as Record<string, unknown> | null
-  const dataset = typeof currentResult.value?.dataset === 'string' ? currentResult.value.dataset : latestExperiment.value?.dataset ?? null
   const algorithms = Array.isArray(currentResult.value?.algorithms)
     ? (currentResult.value.algorithms as unknown[]).filter((item): item is string => typeof item === 'string')
     : []
   const experiment = latestExperiment.value
   return {
-    dataset: dataset ?? context.manifestId ?? DASH,
     algorithm: algorithms[0] ?? experiment?.algorithm ?? DASH,
-    graphHash: typeof currentResult.value?.graph_hash === 'string' ? currentResult.value.graph_hash : null,
-    datasetHash: typeof currentResult.value?.dataset_hash === 'string' ? currentResult.value.dataset_hash : null,
-    seed: effective && typeof effective.seed === 'number' ? effective.seed : null,
   }
 })
 
@@ -504,13 +631,13 @@ function formattedTestMetric(key: string, value: unknown): string {
 
 /** Known test-metric order, so the table is stable and readable. */
 const TEST_METRIC_ORDER: Array<[string, string]> = [
-  ['net_pnl', 'Net P&L, ₽'],
+  ['net_pnl', 'Чистый результат, ₽'],
   ['net_pnl_pct', 'Доходность'],
   ['max_drawdown', 'Макс. просадка'],
   ['turnover', 'Оборот'],
   ['trade_count', 'Сделок'],
   ['fill_rate', 'Доля исполнения'],
-  ['spearman', 'IC (Spearman)'],
+  ['spearman', 'Связь сигнала с доходностью'],
   ['n_test', 'Наблюдений'],
   ['steps', 'Шагов'],
 ]
@@ -526,15 +653,15 @@ const testMetricRows = computed(() => {
 })
 
 const CV_METRIC_ORDER: Array<[string, string]> = [
-  ['fold_count', 'Фолдов'],
+  ['fold_count', 'Отрезков'],
   ['net_pnl_pct_mean', 'Доходность, среднее'],
-  ['net_pnl_pct_std', 'Доходность, σ'],
-  ['spearman_mean', 'IC, среднее'],
+  ['net_pnl_pct_std', 'Разброс доходности'],
+  ['spearman_mean', 'Связь сигнала с доходностью, среднее'],
   ['turnover_mean', 'Оборот, среднее'],
   ['fill_rate_mean', 'Доля исполнения, среднее'],
   ['max_drawdown', 'Худшая просадка фолда'],
   ['trade_count', 'Сделок всего'],
-  ['net_pnl_total', 'Net P&L по фолдам, ₽'],
+  ['net_pnl_total', 'Чистый результат по отрезкам, ₽'],
 ]
 
 function formatCvValue(key: string, value: unknown): string {
@@ -608,8 +735,8 @@ watch(
         <p class="page-head__eyebrow">Исследования</p>
         <h1>Лаборатория</h1>
         <p class="page-head__lead">
-          Скользящая проверка на исторических данных MOEX. Проверка на независимом
-          тестовом периоде выполняется всегда и не отключается.
+          Проверьте стратегию на истории MOEX: обучение, скользящая проверка и
+          независимый контрольный период.
         </p>
       </div>
       <div class="page-head__actions">
@@ -671,7 +798,7 @@ watch(
                 </div>
 
                 <Button
-                  label="Подготовить и проверить"
+                  label="Проверить параметры"
                   severity="secondary"
                   :loading="preflightMutation.isPending.value"
                   :disabled="!context.manifestId"
@@ -700,7 +827,7 @@ watch(
                   >
                     <component :is="ready ? CircleCheck : CircleAlert" :size="16" aria-hidden="true" />
                     <div>
-                      <strong>{{ ready ? 'Конфигурация корректна' : 'Требуется исправление' }}</strong>
+                      <strong>{{ ready ? 'Параметры в порядке' : 'Есть что исправить' }}</strong>
                       <p v-if="!preflightFresh" class="check__stale">
                         Настройки изменились после проверки — прогоните проверку заново.
                       </p>
@@ -708,12 +835,6 @@ watch(
                   </div>
 
                   <dl class="check__kv">
-                    <div class="check__kv-row">
-                      <dt>Хеш конфигурации</dt>
-                      <dd class="u-mono" :title="preflightResult.config_hash">
-                        {{ preflightResult.config_hash.slice(0, 16) }}
-                      </dd>
-                    </div>
                     <div v-if="preflightDataset?.manifest_id" class="check__kv-row">
                       <dt>Набор данных</dt>
                       <dd class="u-tabular">
@@ -722,7 +843,7 @@ watch(
                       </dd>
                     </div>
                     <div v-if="effectiveFolds" class="check__kv-row">
-                      <dt>Purge / embargo</dt>
+                      <dt>Защита от утечки данных</dt>
                       <dd class="u-tabular">
                         {{ formatInteger(effectiveFolds.purge_minutes as number | undefined ?? null) }} /
                         {{ formatInteger(effectiveFolds.embargo_minutes as number | undefined ?? null) }} мин
@@ -737,30 +858,29 @@ watch(
                     </div>
                   </dl>
 
-                  <details v-if="cacheByLevel.length > 0" class="check__details">
-                    <summary>По уровням кэша</summary>
-                    <ul class="check__list">
-                      <li v-for="row in cacheByLevel" :key="`cache-${row.level}`">
-                        <span>{{ row.level }}</span>
-                        <span class="u-tabular">{{ formatBytes(row.bytes) }}</span>
-                      </li>
-                    </ul>
-                  </details>
-
-                  <ul v-if="preflightChecks.length > 0" class="check__checks">
+                  <ul v-if="preflightCheckRows.length > 0" class="check__checks">
                     <li
-                      v-for="check in preflightChecks"
+                      v-for="check in preflightCheckRows"
                       :key="`check-${check.name}`"
                       :class="check.ok ? 'check__check--ok' : 'check__check--bad'"
                     >
                       <component :is="check.ok ? CircleCheck : CircleAlert" :size="12" aria-hidden="true" />
                       <span>
-                        <strong>{{ check.name }}</strong>
-                        <template v-if="check.detail"> — {{ check.detail }}</template>
+                        <strong>{{ check.label }}</strong>
+                        <template v-if="check.detailText"> — {{ check.detailText }}</template>
                       </span>
                     </li>
                   </ul>
 
+                  <DonutChart
+                    v-if="preflightCheckSegments.length > 0"
+                    :segments="preflightCheckSegments"
+                    :center-value="`${preflightChecks.length - (preflightCheckSegments[1]?.value ?? 0)} из ${preflightChecks.length}`"
+                    center-label="пройдено"
+                    :description="'Проверки конфигурации: пройдено и с замечаниями'"
+                    :height="120"
+                    legend-position="bottom"
+                  />
                   <ul v-if="preflightErrors.length > 0" class="check__list check__list--error">
                     <li v-for="(item, index) in preflightErrors" :key="`err-${index}`">
                       <CircleAlert :size="12" aria-hidden="true" />
@@ -782,14 +902,14 @@ watch(
                   </ul>
 
                   <p v-if="missingDependencies.length > 0" class="check__missing">
-                    Не установлены пакеты: <code class="u-mono">{{ missingDependencies.join(', ') }}</code>.
-                    Соответствующие алгоритмы недоступны на этой сборке.
+                    Часть алгоритмов недоступна: на сервере не хватает библиотек для их
+                    обучения. Остальные алгоритмы работают.
                   </p>
                 </template>
 
                 <p v-else class="check__hint u-muted">
-                  Проверка убедится, что данных хватает, purge/embargo защищают от утечки
-                  будущего, а алгоритм поддерживается этой сборкой.
+                  Проверка убедится, что данных хватает, модель не заглядывает в будущее,
+                  а выбранный алгоритм доступен.
                 </p>
 
                 <p v-if="launchBlockReason" id="lab-launch-reason" class="check__block-reason">
@@ -807,7 +927,7 @@ watch(
               <GlassPanel v-if="jobId" label="Выполнение">
                 <div class="job__head">
                   <h2>Обучение</h2>
-                  <FreshnessIndicator :at="job.data.value?.heartbeat_at ?? null" label="heartbeat" />
+                  <FreshnessIndicator :at="job.data.value?.heartbeat_at ?? null" label="обновлено" />
                 </div>
                 <RetryPanel
                   v-if="job.isError.value"
@@ -817,9 +937,6 @@ watch(
                   @retry="job.refetch()"
                 />
                 <JobProgress v-else :job="job.data.value ?? null" />
-                <p v-if="jobId" class="job__id u-muted">
-                  Задача <code class="u-mono">{{ jobId }}</code>
-                </p>
               </GlassPanel>
             </div>
           </div>
@@ -849,7 +966,7 @@ watch(
               <div class="results__meta">
                 <StatusIndicator :status="latestExperiment.status" />
                 <Tag :value="runMeta.algorithm" severity="secondary" />
-                <span class="u-muted">Эксперимент {{ latestExperiment.experiment_id.slice(0, 12) }}</span>
+                <span class="u-muted">{{ formatDateTime(latestExperiment.created_at) }}</span>
                 <FreshnessIndicator :at="latestExperiment.finished_at" label="завершён" />
               </div>
               <div class="results__actions">
@@ -870,67 +987,66 @@ watch(
 
             <div class="results__kpis">
               <MetricCard
-                label="Net P&L на тесте"
+                label="Чистый результат"
                 :value="testMetrics?.net_pnl !== undefined ? formatMoney(testMetrics.net_pnl as string | number, 'RUB', 2) : null"
-                :unavailable-reason="testAvailable ? '' : 'тест не выполнялся'"
+                :unavailable-reason="testAvailable ? '' : 'контрольный период не проверялся'"
                 hint="после комиссий и проскальзывания"
                 size="md"
               />
               <MetricCard
-                label="Доходность на тесте"
+                label="Доходность"
                 :value="testMetrics?.net_pnl_pct !== undefined ? formatPercent(testMetrics.net_pnl_pct as string | number, { decimals: 2 }) : null"
-                :unavailable-reason="testAvailable ? '' : 'тест не выполнялся'"
+                :unavailable-reason="testAvailable ? '' : 'контрольный период не проверялся'"
                 hint="от стартового капитала"
                 size="md"
               />
               <MetricCard
-                label="Макс. просадка на тесте"
+                label="Макс. просадка"
                 :value="testMetrics?.max_drawdown !== undefined ? formatPercent(testMetrics.max_drawdown as string | number, { decimals: 2 }) : null"
-                :unavailable-reason="testAvailable ? '' : 'тест не выполнялся'"
+                :unavailable-reason="testAvailable ? '' : 'контрольный период не проверялся'"
                 hint="худшая точка кривой"
                 size="md"
               />
               <MetricCard
-                label="Сделок на тесте"
+                label="Сделок"
                 :value="testMetrics?.trade_count !== undefined ? formatInteger(testMetrics.trade_count as number) : null"
-                :unavailable-reason="testAvailable ? '' : 'тест не выполнялся'"
+                :unavailable-reason="testAvailable ? '' : 'контрольный период не проверялся'"
                 size="md"
               />
             </div>
 
             <Message v-if="!testAvailable" severity="warn" :closable="false">
-              <strong>Тестовая выборка недоступна.</strong>
+              <strong>Контрольный период недоступен.</strong>
               {{ testUnavailableReason || 'Сервер не вернул оценку на отложенном периоде — честной оценки у этого прогона нет.' }}
             </Message>
 
             <div class="results__charts">
-              <GlassPanel label="Кривая капитала (тест)">
+              <GlassPanel label="Кривая капитала">
                 <EquityChart
                   v-if="hasTestEquity"
                   :points="testEquity"
                   :height="320"
                   :x-label="stepLabel"
                   :show-segments="false"
-                  series-label="Стратегия (тест)"
+                  series-label="Стратегия"
                 />
                 <p v-else class="results__empty u-muted">
-                  Кривая капитала строится по отложенной тестовой выборке. Для этого прогона
-                  сервер её не передал — фолды содержат только количество точек, а не ряд.
+                  Кривая капитала строится по контрольному периоду. Для этого прогона
+                  сервер её не передал.
                 </p>
               </GlassPanel>
 
-              <GlassPanel label="Просадка (тест)">
+              <GlassPanel label="Просадка">
                 <DrawdownChart v-if="hasTestEquity" :points="testEquity" :height="200" :x-label="stepLabel" />
                 <p v-else class="results__empty u-muted">Просадка рассчитывается по кривой капитала.</p>
               </GlassPanel>
             </div>
 
             <div class="panes-2">
-              <GlassPanel label="Кросс-валидация">
-                <h2>Walk-forward</h2>
+              <GlassPanel label="Скользящая проверка">
                 <p class="results__hint u-muted">
-                  Средние по хронологическим фолдам. Параметры подбирались на этих данных,
-                  поэтому метрики оптимистичны по определению.
+                  Средние по последовательным отрезкам истории. Параметры подбирались
+                  на этих же данных, поэтому оценка оптимистична.
                 </p>
                 <dl v-if="cvRows.length > 0" class="results__kv">
                   <div v-for="row in cvRows" :key="`cv-${row.key}`" class="results__kv-row">
@@ -941,10 +1057,9 @@ watch(
                 <p v-else class="results__empty u-muted">Разбивка не передана сервером.</p>
               </GlassPanel>
 
-              <GlassPanel label="Тест">
-                <h2>Отложенная выборка</h2>
+              <GlassPanel label="Контрольный период">
                 <p class="results__hint u-muted">
-                  Независимый период, не участвовавший в обучении. Это и есть честная оценка.
+                  Независимый период, не участвовавший в обучении, — честная оценка.
                 </p>
                 <dl v-if="testMetricRows.length > 0" class="results__kv">
                   <div v-for="row in testMetricRows" :key="`test-${row.key}`" class="results__kv-row">
@@ -956,12 +1071,18 @@ watch(
               </GlassPanel>
             </div>
 
-            <GlassPanel v-if="benchmarkRows.length > 0" label="Бенчмарки на тесте">
-              <h2>Сравнение с бенчмарками</h2>
+            <GlassPanel v-if="benchmarkRows.length > 0" label="Сравнение с рынком">
               <p class="results__hint u-muted">
                 Деньги, равные веса и моментум на тех же шагах принятия решений и с теми же
                 издержками.
               </p>
+              <BarChart
+                v-if="benchmarkBars.length > 0"
+                :items="benchmarkBars"
+                :description="'Доходность стратегии и ориентиров на контрольном периоде, %'"
+                :height="150"
+                signed
+              />
               <dl class="results__kv">
                 <div v-for="row in benchmarkRows" :key="`bench-${row.key}`" class="results__kv-row">
                   <dt>{{ row.label }}</dt>
@@ -975,19 +1096,18 @@ watch(
               </dl>
             </GlassPanel>
 
-            <GlassPanel label="Диагностика">
-              <h2>Диагностика прогона</h2>
+            <GlassPanel label="Подробности прогона">
               <dl class="results__kv">
                 <div class="results__kv-row">
-                  <dt>Причинность (заглядывание вперёд)</dt>
+                  <dt>Проверка на заглядывание в будущее</dt>
                   <dd>
                     <StatusIndicator
                       v-if="causalityPassed !== null"
                       :status="causalityPassed ? 'ok' : 'failed'"
                       :label="
                         causalityPassed
-                          ? `пройдена (${causalityPassCount ?? 0} проверок)`
-                          : `нарушена (${causalityFailCount ?? 0} провалов)`
+                          ? 'пройдена'
+                          : 'есть нарушения'
                       "
                       size="sm"
                     />
@@ -995,7 +1115,7 @@ watch(
                   </dd>
                 </div>
                 <div class="results__kv-row">
-                  <dt>Попадание в кэш</dt>
+                  <dt>Данные из кэша</dt>
                   <dd class="u-tabular">{{ cacheHitRate === null ? DASH : formatRatio(cacheHitRate) }}</dd>
                 </div>
                 <div class="results__kv-row">
@@ -1007,22 +1127,8 @@ watch(
                   <dd class="u-tabular">{{ runDuration === null ? DASH : formatDuration(runDuration) }}</dd>
                 </div>
                 <div class="results__kv-row">
-                  <dt>Набор данных</dt>
-                  <dd class="u-mono results__mono" :title="runMeta.dataset">{{ runMeta.dataset }}</dd>
-                </div>
-                <div v-if="runMeta.datasetHash" class="results__kv-row">
-                  <dt>Хеш датасета</dt>
-                  <dd class="u-mono results__mono" :title="runMeta.datasetHash">
-                    {{ runMeta.datasetHash.slice(0, 16) }}
-                  </dd>
-                </div>
-                <div class="results__kv-row">
                   <dt>Создан</dt>
                   <dd>{{ formatDateTime(latestExperiment.created_at) }}</dd>
-                </div>
-                <div v-if="runMeta.seed !== null" class="results__kv-row">
-                  <dt>Seed</dt>
-                  <dd class="u-tabular">{{ runMeta.seed }}</dd>
                 </div>
               </dl>
 
@@ -1063,7 +1169,7 @@ watch(
                 </DataTable>
               </GlassPanel>
 
-              <GlassPanel v-if="models.length > 0" label="Кандидаты моделей">
+              <GlassPanel v-if="models.length > 0" label="Модели">
                 <dl class="results__kv">
                   <div v-for="(model, index) in models" :key="`model-${index}`" class="results__kv-row">
                     <dt>
@@ -1084,17 +1190,38 @@ watch(
               </GlassPanel>
             </div>
 
-            <GlassPanel label="Фолды" flush>
+            <div v-if="foldResultBars.length > 0" class="panes-2">
+              <GlassPanel label="Результат по отрезкам">
+                <BarChart
+                  :items="foldResultBars"
+                  description="Чистый результат по отрезкам проверки, рубли"
+                  :height="170"
+                  signed
+                />
+              </GlassPanel>
+              <GlassPanel v-if="foldOutcomeSegments.length > 0" label="Итог по отрезкам">
+                <DonutChart
+                  :segments="foldOutcomeSegments"
+                  :center-value="String(foldOutcomeSegments.reduce((sum, s) => sum + s.value, 0))"
+                  center-label="отрезков"
+                  description="Сколько отрезков проверки закрылись в плюсе и в минусе"
+                  :height="170"
+                  legend-position="bottom"
+                />
+              </GlassPanel>
+            </div>
+
+            <GlassPanel label="Отрезки проверки" flush>
               <DataTable
                 :value="folds"
                 size="small"
                 class="results__folds"
-                :empty-message="'Разбивка по фолдам не передана сервером'"
+                :empty-message="'Разбивка по отрезкам не передана сервером'"
               >
-                <Column header="Фолд">
+                <Column header="Отрезок">
                   <template #body="{ data }">{{ data.fold ?? DASH }}</template>
                 </Column>
-                <Column header="Train / Validation">
+                <Column header="Обучение / проверка">
                   <template #body="{ data }">
                     <span class="u-tabular">
                       {{ formatInteger(data.n_train ?? null) }} / {{ formatInteger(data.n_validation ?? null) }} набл.
@@ -1106,7 +1233,7 @@ watch(
                     <span class="u-tabular">{{ formatInteger(data.equity_points ?? null) }}</span>
                   </template>
                 </Column>
-                <Column header="Net P&L">
+                <Column header="Чистый результат">
                   <template #body="{ data }">
                     <MoneyText :value="data.metrics?.net_pnl ?? null" size="sm" signed />
                   </template>
@@ -1133,9 +1260,8 @@ watch(
             @validated="featuresValidated = true"
           />
           <p class="lab__features-note u-muted">
-            Здесь можно собрать и проверить собственный граф признаков. Обучение в этой
-            вкладке запускается по пресету из настроек: если граф нужен в прогоне, укажите
-            его в запросе через API — текущий мастер отправляет `preset`.
+            Здесь можно собрать и проверить собственный набор признаков. Обучение
+            запускается по набору из настроек.
           </p>
           <p v-if="featuresValidated" class="lab__features-note u-muted">
             Граф проверен. Проверка графа не меняет конфигурацию обучения ниже.
@@ -1160,7 +1286,17 @@ watch(
             compact
           />
 
-          <GlassPanel v-else label="История экспериментов" flush>
+          <template v-else>
+            <GlassPanel v-if="historyResultBars.length > 0" label="Результаты последних запусков">
+              <BarChart
+                :items="historyResultBars"
+                description="Чистый результат последних запусков, рубли"
+                :height="180"
+                signed
+              />
+            </GlassPanel>
+
+            <GlassPanel label="История экспериментов" flush>
             <DataTable :value="experimentRows" size="small" data-key="experiment_id" class="lab__history">
               <Column field="created_at" header="Создан" sortable>
                 <template #body="{ data }">
@@ -1173,7 +1309,7 @@ watch(
                   <StatusIndicator :status="data.status" size="sm" />
                 </template>
               </Column>
-              <Column header="Net P&L">
+              <Column header="Чистый результат">
                 <template #body="{ data }">
                   <MoneyText :value="data.metrics?.net_pnl ?? null" size="sm" signed />
                 </template>
@@ -1203,20 +1339,16 @@ watch(
               </Column>
             </DataTable>
           </GlassPanel>
+          </template>
         </TabPanel>
       </TabPanels>
     </Tabs>
 
-    <Message severity="info" :closable="false" class="lab__disclaimer">
-      <div class="lab__disclaimer-body">
-        <ShieldCheck :size="15" aria-hidden="true" />
-        <div>
-          <strong>Метрики на тесте — единственная честная оценка.</strong>
-          Валидационный период оптимистичен по определению: параметры подбирались на нём.
-          Прошлые результаты не гарантируют будущую доходность.
-        </div>
-      </div>
-    </Message>
+    <p class="lab__disclaimer-note u-muted">
+      Результат на контрольном периоде — единственная честная оценка: на данных для
+      подбора настроек метрики всегда оптимистичны. Прошлые результаты не гарантируют
+      будущую доходность.
+    </p>
   </div>
 </template>
 
@@ -1505,15 +1637,10 @@ watch(
   line-height: 1.45;
 }
 
-.lab__disclaimer {
-  font-size: var(--font-12);
-}
-
-.lab__disclaimer-body {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
+.lab__disclaimer-note {
+  font-size: 11px;
   line-height: 1.5;
+  margin: 0;
 }
 
 @media (max-width: 1439px) {
