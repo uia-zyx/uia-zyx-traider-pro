@@ -149,6 +149,66 @@ def _submit(account_id: str, *, quantity: int = 10, price: str = "100", **kwargs
 # ---------------------------------------------------------------------------
 
 
+def test_a_manual_fill_pays_the_scenario_commission(oms):
+    """A hand-entered execution must not be recorded as commission-free."""
+    _rule(lot_size=1)
+    account_id = _paper_account(initial_cash="100000")
+    order = _submit(account_id, quantity=10, price="100", client_order_id="manual-fee-1")
+    result = orders_svc.apply_fill(
+        orders_svc.FillRequest(
+            order_id=order.order_id,
+            quantity=10,
+            price=Decimal("100"),
+            # The client sends no fee at all; the server must still charge one.
+            fee=Decimal("0"),
+            expert=True,
+        )
+    )
+    assert Decimal(result.fill["fee"]) > Decimal("0"), (
+        "a manual fill without an explicit override must be priced by the scenario"
+    )
+    detail = result.fill.get("detail") or {}
+    assert detail.get("fee_source") == "fee_profile"
+    assert Decimal(str(detail.get("computed_fee"))) == Decimal(result.fill["fee"])
+
+
+def test_an_explicit_expert_fee_is_journalled_as_an_override(oms):
+    """A deliberate expert fee is allowed, but never silent."""
+    _rule(lot_size=1)
+    account_id = _paper_account(initial_cash="100000")
+    order = _submit(account_id, quantity=10, price="100", client_order_id="manual-fee-2")
+    result = orders_svc.apply_fill(
+        orders_svc.FillRequest(
+            order_id=order.order_id,
+            quantity=10,
+            price=Decimal("100"),
+            fee=Decimal("1.23"),
+            expert=True,
+            explicit_fee=True,
+        )
+    )
+    assert Decimal(result.fill["fee"]) == Decimal("1.23")
+    detail = result.fill.get("detail") or {}
+    assert detail.get("fee_source") == "expert_override"
+    assert "fee_difference" in detail
+
+
+def test_two_fills_in_one_run_use_one_paper_account(oms):
+    """The account rule is unchanged: one paper account, many orders."""
+    _rule(lot_size=1)
+    account_id = _paper_account(initial_cash="100000")
+    first = _submit(account_id, quantity=10, price="100", client_order_id="two-1")
+    second = _submit(account_id, quantity=10, price="100", client_order_id="two-2")
+    orders_svc.apply_fill(
+        orders_svc.FillRequest(order_id=first.order_id, quantity=10, price=Decimal("100"), expert=True)
+    )
+    result = orders_svc.apply_fill(
+        orders_svc.FillRequest(order_id=second.order_id, quantity=10, price=Decimal("100"), expert=True)
+    )
+    assert result.order.status == "filled"
+    assert (result.fill.get("detail") or {}).get("fee_source") == "fee_profile"
+
+
 def test_decimal_money_is_exact_through_fill_and_ledger(oms):
     _rule(lot_size=1)
     account_id = _paper_account(initial_cash="1000")
@@ -164,6 +224,9 @@ def test_decimal_money_is_exact_through_fill_and_ledger(oms):
             price=Decimal("0.1"),
             fee=Decimal("0.2"),
             expert=True,
+            # This test pins decimal exactness of the money path, so it books a
+            # deliberate expert fee rather than the computed scenario fee.
+            explicit_fee=True,
         )
     )
     # 3 * 0.1 cash out plus a 0.2 fee, all in exact decimal arithmetic.
@@ -193,8 +256,12 @@ def test_no_float_is_used_for_money(oms):
     order = _submit(account_id, quantity=1, price="0.1", client_order_id="f-1")
     orders_svc.apply_fill(
         orders_svc.FillRequest(
-            order_id=order.order_id, quantity=1, price=Decimal("0.2"), fee=Decimal("0.1"),
+            order_id=order.order_id,
+            quantity=1,
+            price=Decimal("0.2"),
+            fee=Decimal("0.1"),
             expert=True,
+            explicit_fee=True,
         )
     )
     verification = ledger_svc.verify(account_id)
@@ -932,7 +999,7 @@ def test_paper_fill_endpoint_books_money(api, oms):
 
     filled = api.post(
         f"/api/paper/orders/{order_id}/fills",
-        json={"expert": True, "quantity": 2, "price": "10", "fee": "0.5"},
+        json={"expert": True, "quantity": 2, "price": "10", "fee": "0.5", "explicit_fee": True},
     )
     assert filled.status_code == 200, filled.text
     assert filled.json()["simulated"] is True

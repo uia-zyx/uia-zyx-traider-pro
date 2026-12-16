@@ -34,7 +34,7 @@ from ..ids import order_id as new_order_id
 from ..timeutil import utc_now_iso
 from . import ledger as ledger_mod
 from .accounts import LIVE_DISABLED_MESSAGE, get_row, refresh_buying_power
-from .ledger import ZERO, as_decimal, money_text
+from .ledger import KOPECK, ZERO, as_decimal, money_text
 from .risk import RiskDecision, active_kill_switches, load_profile, preview_order
 
 ORDER_STATUSES: Final[tuple[str, ...]] = (
@@ -693,6 +693,9 @@ class FillRequest:
     actor: str = "manual"
     executed_at: str | None = None
     simulated: bool = True
+    #: Set only when an expert intentionally books a fee other than the computed
+    #: one; the difference is recorded, never applied silently.
+    explicit_fee: bool = False
 
 
 @dataclass(slots=True)
@@ -701,6 +704,31 @@ class FillResult:
     order: OrderView
     realized_pnl: str
     cash_after: str
+
+
+def _scenario_fee(*, side: str, notional: Decimal) -> Decimal:
+    """Commission for one simulated fill, from the shared saved scenario.
+
+    Manual execution is still *simulation*, so it must pay the same commission as
+    research and paper. An explicit ``fee_bps`` in the risk profile (an expert
+    override) is honoured first.
+    """
+    from ..research import fees as FEES
+    from .risk import _active_fee_profile, parse_limits, profile_limits
+
+    try:
+        limits = parse_limits(profile_limits("default"), profile_id="default")
+    except Exception:  # noqa: BLE001 - no profile row means "use the scenario"
+        limits = None
+    if limits is not None and limits.fee_bps > ZERO:
+        return (notional * limits.fee_bps / Decimal("10000")).quantize(KOPECK)
+    profile = _active_fee_profile()
+    rate = (
+        profile.buy_bps + profile.slippage_buy_bps
+        if side == "buy"
+        else profile.sell_bps + profile.slippage_sell_bps
+    )
+    return (notional * Decimal(str(rate)) / Decimal("10000")).quantize(KOPECK)
 
 
 def apply_fill(request: FillRequest) -> FillResult:
@@ -716,11 +744,23 @@ def apply_fill(request: FillRequest) -> FillResult:
             "количество исполнения должно быть положительным", code="invalid_quantity"
         )
     price_value = as_decimal(request.price, field_name="price")
-    fee_value = as_decimal(request.fee, field_name="fee")
     if price_value <= ZERO:
         raise ValidationError("цена исполнения должна быть положительной", code="invalid_price")
-    if fee_value < ZERO:
+    requested_fee = as_decimal(request.fee, field_name="fee")
+    if requested_fee < ZERO:
         raise ValidationError("комиссия не может быть отрицательной", code="invalid_fee")
+    # A manual fill used to book whatever fee the client sent, so a hand-entered
+    # trade could be recorded with no commission at all (audit §4 «ручная
+    # корректировка должна иметь отдельный режим и журнал»). The fee is now
+    # computed server-side from the saved scenario; a deliberate override must be
+    # flagged and is journalled, so the difference is never silent.
+    preview_row = order_row(request.order_id)
+    computed_fee = _scenario_fee(
+        side=str(preview_row["side"]),
+        notional=price_value * request.quantity,
+    )
+    manual_override = bool(request.explicit_fee) and requested_fee != computed_fee
+    fee_value = requested_fee if manual_override else computed_fee
 
     db = get_databases().oms
     now = request.executed_at or utc_now_iso()
@@ -788,6 +828,11 @@ def apply_fill(request: FillRequest) -> FillResult:
                         "actor": request.actor,
                         "expert": request.expert,
                         "source": "paper-simulation",
+                        "fee_source": (
+                            "expert_override" if manual_override else "fee_profile"
+                        ),
+                        "computed_fee": money_text(computed_fee),
+                        "fee_difference": money_text(fee_value - computed_fee),
                         "ledger_entry_ids": trade.entry_ids,
                         "realized_pnl": money_text(trade.realized_pnl),
                     },
@@ -822,6 +867,12 @@ def apply_fill(request: FillRequest) -> FillResult:
             "executed_at": now,
             "simulated": True,
             "ledger_entry_ids": trade.entry_ids,
+            "detail": {
+                "fee_source": "expert_override" if manual_override else "fee_profile",
+                "computed_fee": money_text(computed_fee),
+                "fee_difference": money_text(fee_value - computed_fee),
+                "actor": request.actor,
+            },
         },
         order=order,
         realized_pnl=money_text(trade.realized_pnl),

@@ -7230,6 +7230,11 @@
      "title": "Fee",
      "default": "0"
     },
+    "explicit_fee": {
+     "type": "boolean",
+     "title": "Explicit Fee",
+     "default": false
+    },
     "executed_at": {
      "anyOf": [
       {

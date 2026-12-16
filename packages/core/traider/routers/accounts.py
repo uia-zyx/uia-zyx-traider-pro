@@ -173,6 +173,7 @@ class FillRequestDto(StrictRequest):
     quantity: int
     price: Money
     fee: Money = Decimal("0")
+    explicit_fee: bool = False
     executed_at: UtcDatetime | None = None
     note: str = ""
 
@@ -501,6 +502,7 @@ def apply_paper_fill(order_id: str, payload: FillRequestDto) -> FillDto:
             fee=payload.fee,
             expert=payload.expert,
             actor="manual-expert",
+            explicit_fee=payload.explicit_fee,
             executed_at=None if payload.executed_at is None else to_iso(payload.executed_at),
             simulated=True,
         )
