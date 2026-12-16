@@ -280,7 +280,13 @@ def validate_model(model_id: str) -> ValidationResultDto:
     if fold_count < PAPER_GATE["min_folds"]:
         blockers.append("Слишком мало фолдов: метрики недостаточно надёжны для продвижения")
 
-    drawdown = float(cv.get("max_drawdown") or 0.0)
+    # RL aggregates report the worst fold as ``max_drawdown_worst``; supervised
+    # runs report ``max_drawdown``. Both describe the same risk gate.
+    drawdown = float(
+        cv.get("max_drawdown_worst")
+        if cv.get("max_drawdown_worst") is not None
+        else cv.get("max_drawdown") or 0.0
+    )
     drawdown_ok = drawdown >= PAPER_GATE["max_drawdown_floor"]
     checks.append(
         GateCheckDto(
@@ -305,21 +311,32 @@ def validate_model(model_id: str) -> ValidationResultDto:
         )
 
     checkpoint_kind = str(data.get("checkpoint_kind") or "exact")
+    # ``inference_artifact`` is a *loadable* SB3 archive whose SHA-256 is in the
+    # checkpoint, and the trainer already reloaded it in a fresh object. It is
+    # therefore a stronger claim than ``exact`` for a JSON round-trip and must
+    # not be reported as "requires retraining".
+    loadable = checkpoint_kind in {"exact", "inference_artifact"}
     checks.append(
         GateCheckDto(
             name="checkpoint",
-            passed=checkpoint_kind == "exact",
+            passed=loadable,
             detail=(
-                "точное восстановление подтверждено"
+                "артефакт загружается и выдаёт предсказания"
+                if checkpoint_kind == "inference_artifact"
+                else "точное восстановление подтверждено"
                 if checkpoint_kind == "exact"
                 else "warm_restart: модель требует переобучения, восстановление не гарантировано"
             ),
         )
     )
-    if checkpoint_kind != "exact":
+    if not loadable:
         warnings.append(
             "Чекпойнт warm_restart: развёртывание потребует переобучения на тех же данных"
         )
+    if checkpoint_kind == "inference_artifact":
+        load_check = _json_dict(_json_dict(data.get("checkpoint")).get("load_check"))
+        if load_check.get("loaded") is not True:
+            blockers.append("Артефакт политики не прошёл проверку загрузки")
 
     passed = not blockers
     now = utc_now_iso()
