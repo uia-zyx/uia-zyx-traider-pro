@@ -71,6 +71,31 @@ def _decimal(value: Any, *, field_name: str) -> Decimal:
     return number
 
 
+def _amount(value: Any, *, field_name: str) -> Decimal:
+    """Parse a finite non-negative money amount (RUB), not a rate."""
+    if isinstance(value, bool):
+        raise ValidationError(
+            f"{field_name}: ожидается сумма",
+            code="invalid_amount",
+            field_errors=[{"field": field_name, "message": "bool is not an amount", "code": "invalid"}],
+        )
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, ValueError) as exc:
+        raise ValidationError(
+            f"{field_name}: ожидается сумма",
+            code="invalid_amount",
+            field_errors=[{"field": field_name, "message": "not a decimal", "code": "invalid"}],
+        ) from exc
+    if not number.is_finite() or number < 0:
+        raise ValidationError(
+            f"{field_name}: ожидается неотрицательная сумма",
+            code="invalid_amount",
+            field_errors=[{"field": field_name, "message": ">= 0", "code": "invalid"}],
+        )
+    return number
+
+
 def money(value: Decimal) -> Decimal:
     """Kopeck rounding, half up (accounting, not banker's)."""
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
@@ -136,7 +161,7 @@ class FeeProfile:
                 code="invalid_quantity",
                 field_errors=[{"field": "quantity", "message": "> 0", "code": "invalid"}],
             )
-        reference = _decimal(price, field_name="price")
+        reference = _amount(price, field_name="price")
         if reference <= 0:
             raise ValidationError(
                 "цена должна быть положительной",
@@ -361,7 +386,7 @@ def preview(
     price: Any = "100",
 ) -> dict[str, Any]:
     """Cost of one entry and one exit at the given notionals, per-fill exact."""
-    reference = _decimal(price, field_name="price")
+    reference = _amount(price, field_name="price")
     if reference <= 0:
         raise ValidationError(
             "цена должна быть положительной",
@@ -370,7 +395,7 @@ def preview(
         )
     legs: list[dict[str, Any]] = []
     for side, raw in (("buy", buy_notional), ("sell", sell_notional)):
-        notional = _decimal(raw, field_name=f"{side}_notional")
+        notional = _amount(raw, field_name=f"{side}_notional")
         quantity = int(notional / reference)
         if quantity <= 0:
             raise ValidationError(

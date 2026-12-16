@@ -81,6 +81,7 @@ class TrainerConfig:
     graph: dict[str, Any] | None = None
     label_kind: str = "forward_return"
     fee_profile: FEES.FeeProfile | None = None
+    model_params: dict[str, Any] = field(default_factory=dict)
 
     def effective(self) -> dict[str, Any]:
         profile = self.fee_profile or FEES.symmetric_profile(
@@ -115,6 +116,7 @@ class TrainerConfig:
             "interval_min": self.interval_min,
             "label_kind": self.label_kind,
             "graph": self.graph or {},
+            "model_params": dict(self.model_params),
         }
 
 
@@ -186,6 +188,7 @@ def config_from_request(payload: dict[str, Any]) -> TrainerConfig:
         graph=graph_payload,
         label_kind=str(payload.get("label_kind") or "forward_return"),
         fee_profile=fee_profile,
+        model_params=dict(payload.get("params") or {}),
     )
 
 
@@ -506,8 +509,17 @@ def fit_model(
     train_indices: np.ndarray,
     params: dict[str, Any] | None = None,
     seed: int = DEFAULT_SEED,
+    matrix: np.ndarray | None = None,
 ) -> tuple[Any, dict[str, Any]]:
-    """Fit one algorithm on train rows only; returns ``(model, diagnostics)``."""
+    """Fit one algorithm on train rows only; returns ``(model, diagnostics)``.
+
+    ``matrix`` is the matrix the model must learn from. The trainer passes the
+    fold-local **scaled** matrix here and predicts on the same one: before this,
+    the model was fitted on raw features and predicted on scaled ones, so every
+    Ridge prediction was made from a distribution the fit never saw (spec §3
+    «Разные шкалы входа»). Callers that fit on raw values must pass ``None``
+    explicitly, which is what the tree models' diagnostics report.
+    """
     spec = get_algorithm(algorithm_id)
     if spec is None:
         raise ValidationError(
@@ -524,16 +536,20 @@ def fit_model(
         )
     merged_params = dict(spec.default_params)
     merged_params.update(params or {})
+    features = matrix if matrix is not None else panel.matrix
     # NOTE: every adapter takes the FULL matrix/label arrays plus ``indices`` and
     # slices internally -- passing pre-sliced labels would double-index.
     full_labels = panel.labels
     if spec.family == "rule":
         model = _rule_model(algorithm_id, panel, merged_params)
-        model.fit(panel.matrix, full_labels, indices=train_indices)
+        model.fit(features, full_labels, indices=train_indices)
         return model, {"kind": "rule", "params": model.params()}
     if spec.family == "gbdt":
         from . import gbdt
 
+        # Trees split on order, not on scale, so they learn from the raw matrix
+        # and the identity transform is recorded in the diagnostics. Scaling
+        # them would only add a transformation to explain later.
         model = gbdt.fit_gbdt(
             algorithm_id,
             panel.matrix,
@@ -544,7 +560,9 @@ def fit_model(
             feature_ids=panel.feature_ids,
             seed=seed,
         )
-        return model, dict(model.diagnostics)
+        diagnostics = dict(model.diagnostics)
+        diagnostics["scaler"] = "identity"
+        return model, diagnostics
     if spec.family == "rl":
         # RL is not a scorer: it needs the environment, the fills and the
         # portfolio state, so it runs as its own job kind (``rl_train``). Saying
@@ -561,7 +579,7 @@ def fit_model(
         )
     model = B.RidgeModel(alpha=float(merged_params.get("alpha", 1.0)))
     model.fit(
-        panel.matrix,
+        features,
         full_labels,
         indices=train_indices,
         feature_ids=panel.feature_ids,
@@ -697,6 +715,57 @@ def simulate(
     )
 
 
+def unique_train_indices(folds: Sequence[S.Fold]) -> np.ndarray:
+    """Union of every fold's train rows, each row once.
+
+    Expanding walk-forward windows overlap: fold 1's train is a superset of fold
+    0's. Concatenating them (the previous behaviour) gave early rows a double,
+    triple, … weight and could even break ranking groups. The final fit uses the
+    union, sorted, so "trained on everything before the boundary" means exactly
+    that.
+    """
+    if not folds:
+        return np.empty(0, dtype=np.int64)
+    parts = [np.asarray(list(fold.train_indices), dtype=np.int64) for fold in folds]
+    merged = np.concatenate([part for part in parts if part.size]) if parts else np.empty(0)
+    if merged.size == 0:
+        return np.empty(0, dtype=np.int64)
+    return np.unique(merged)
+
+
+def trainable_train_indices(folds: Sequence[S.Fold]) -> np.ndarray:
+    """Union of train rows that end before the *first* validation window.
+
+    Repeating rows makes a final fit biased; simply using the union of every
+    fold would let the model see a row whose label was already scored in a later
+    fold. The honest final fit therefore uses rows which were train for the
+    first fold, i.e. everything strictly before the earliest validation start,
+    plus subsequent rows only when they are not part of any validation window.
+    """
+    union = unique_train_indices(folds)
+    if union.size == 0:
+        return union
+    validation: set[int] = set()
+    for fold in folds:
+        validation.update(int(value) for value in fold.validation_indices)
+    if not validation:
+        return union
+    return np.asarray(
+        [int(value) for value in union if int(value) not in validation], dtype=np.int64
+    )
+
+
+def _uses_scaled_matrix(algorithm_id: str) -> bool:
+    """Whether this adapter learns from the scaled matrix it also predicts on.
+
+    Trees are scale-invariant (they split on order), so the identity transform is
+    correct for them. Everything else must be fitted and scored on the same
+    matrix; mixing raw fit with scaled prediction was the actual defect.
+    """
+    spec = get_algorithm(algorithm_id)
+    return spec is None or spec.family != "gbdt"
+
+
 def run_fold(
     algorithm_id: str,
     *,
@@ -734,6 +803,7 @@ def run_fold(
         train_indices=train,
         params=params,
         seed=config.seed,
+        matrix=scaled if _uses_scaled_matrix(algorithm_id) else None,
     )
     scores = model.predict(scaled)
     weights = scores_to_weights(panel, scores, top_k=config.top_k, limits=config.risk_limits)
@@ -842,13 +912,23 @@ SEARCH_SPACE: dict[str, list[dict[str, Any]]] = {
         {"iterations": 300, "learning_rate": 0.05, "depth": 6},
     ],
     "PPO": [{"total_timesteps": 1000}, {"total_timesteps": 2000}],
-    "Momentum": [{"lookback": 1}, {"lookback": 5}],
-    "MeanReversion": [{"entry_z": 1.0}, {"entry_z": 1.5}],
+    "Momentum": [{"lookback": 1}, {"lookback": 5}, {"lookback": 20}],
+    "MeanReversion": [{"entry_z": 1.0}, {"entry_z": 1.5}, {"entry_z": 2.0}],
 }
 
 
-def search_trials(algorithm_id: str, *, max_trials: int) -> list[dict[str, Any]]:
-    """Deterministic candidate list: reproducible, never random."""
+def search_trials(
+    algorithm_id: str, *, max_trials: int, explicit: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """Deterministic candidate list: reproducible, never random.
+
+    An explicitly supplied parameter set is the single candidate — the operator
+    asked for exactly that configuration, so searching around it would silently
+    ignore the form. Otherwise the declared grid is used, bounded by
+    ``max_trials``.
+    """
+    if explicit:
+        return [dict(explicit)]
     candidates = SEARCH_SPACE.get(algorithm_id, [{}])
     return [dict(item) for item in candidates[: max(1, int(max_trials))]]
 
@@ -1034,6 +1114,20 @@ def persist_causality(run: ExperimentRun) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _selection_score(cv: dict[str, Any]) -> tuple[float, float, float]:
+    """Rank candidates by measured validation quality, not by a lucky seed.
+
+    Primary: mean CV net PnL. Secondary: the worst fold (a fragile winner is not
+    a winner). Tertiary: lower turnover, because a strategy that needs constant
+    trading to earn the same amount is worse after real costs.
+    """
+    return (
+        float(cv.get("net_pnl_pct_mean", 0.0)),
+        float(cv.get("max_drawdown", 0.0)),
+        -float(cv.get("turnover_mean", 0.0)),
+    )
+
+
 def evaluate_test(
     panel: Panel,
     *,
@@ -1041,17 +1135,13 @@ def evaluate_test(
     fold_set: S.FoldSet,
     dataset_hash: str,
     graph_hash: str,
+    params: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Evaluate the held-out tail once, using rules frozen on the folds."""
     test_indices = np.asarray(list(fold_set.test_indices), dtype=np.int64)
     if test_indices.size == 0:
         return {"available": False, "reason": "отложенная выборка пуста"}
-    train_parts = [
-        np.asarray(list(fold.train_indices), dtype=np.int64) for fold in fold_set.folds
-    ]
-    train_indices = (
-        np.concatenate(train_parts) if train_parts else np.empty(0, dtype=np.int64)
-    )
+    train_indices = trainable_train_indices(fold_set.folds)
     if train_indices.size == 0:
         return {"available": False, "reason": "нет обучающих индексов"}
     algorithm_id = config.algorithms[0]
@@ -1070,8 +1160,9 @@ def evaluate_test(
         algorithm_id,
         panel=panel,
         train_indices=train_indices,
-        params=None,
+        params=params,
         seed=config.seed,
+        matrix=scaled if _uses_scaled_matrix(algorithm_id) else None,
     )
     scores = model.predict(scaled)
     weights = scores_to_weights(panel, scores, top_k=config.top_k, limits=config.risk_limits)
@@ -1103,14 +1194,10 @@ def build_checkpoint(
     fold_set: S.FoldSet,
     dataset_hash: str,
     graph_hash: str,
+    params: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], str]:
     """Build a checkpoint and decide honestly whether it restores exactly."""
-    train_parts = [
-        np.asarray(list(fold.train_indices), dtype=np.int64) for fold in fold_set.folds
-    ]
-    train_indices = (
-        np.concatenate(train_parts) if train_parts else np.empty(0, dtype=np.int64)
-    )
+    train_indices = trainable_train_indices(fold_set.folds)
     base: dict[str, Any] = {
         "dataset_hash": dataset_hash,
         "graph_hash": graph_hash,
@@ -1137,8 +1224,9 @@ def build_checkpoint(
             algorithm_id,
             panel=panel,
             train_indices=train_indices,
-            params=None,
+            params=params if params is not None else (dict(config.model_params) or None),
             seed=config.seed,
+            matrix=state.transform(panel.matrix),
         )
         checkpoint = model.checkpoint()
         exact = _roundtrip_exact(
@@ -1225,20 +1313,34 @@ def record_fold_causality(
     }
 
 
-def build_trials(config: TrainerConfig, run: ExperimentRun) -> list[dict[str, Any]]:
-    """Record the deterministic candidates that were considered."""
+def build_trials(
+    config: TrainerConfig, run: ExperimentRun, *, outcome: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """Record the candidates that were **actually fitted**, with their own metrics.
+
+    The previous implementation listed the grid but filled every row with the
+    winner's CV and flagged the first one as ``selected`` — an imitation of a
+    search. Now each row carries the parameters it was trained with, the fold
+    metrics it produced and whether it won, so a reader can check that the
+    different configurations really were different.
+    """
+    if outcome is not None and outcome.get("trials"):
+        return [dict(item) for item in outcome["trials"]]
     trials: list[dict[str, Any]] = []
     for algorithm_id in config.algorithms:
-        for params in search_trials(algorithm_id, max_trials=config.max_trials):
+        for params in search_trials(
+            algorithm_id,
+            max_trials=config.max_trials,
+            explicit=getattr(config, "model_params", None),
+        ):
             trials.append(
                 {
                     "trial_number": len(trials) + 1,
-                    "status": "complete",
+                    "status": "not_run",
                     "params": {"algorithm": algorithm_id, **params},
                     "metrics": {
-                        "cv_net_pnl_pct_mean": run.cv_metrics.get("net_pnl_pct_mean", 0.0),
                         "search": "deterministic_grid",
-                        "selected": len(trials) == 0,
+                        "note": "поиск не выполнялся",
                     },
                 }
             )
@@ -1328,30 +1430,91 @@ def _execute(
         S.assert_indices_disjoint(fold)
     run.causality = record_fold_causality(fold_set.folds, purge)
 
-    decision_steps: list[int] = []
-    for fold_position, fold in enumerate(fold_set.folds):
+    algorithm_id = config.algorithms[0]
+    # A real search, not its imitation: every candidate is fitted on the same
+    # folds and scored on the same validation windows, so the winner is chosen by
+    # measured CV rather than by position in the list. Ties are broken by the
+    # declared order, which keeps the outcome reproducible.
+    candidates = search_trials(
+        algorithm_id, max_trials=config.max_trials, explicit=config.model_params or None
+    )
+    best: dict[str, Any] | None = None
+    trials: list[dict[str, Any]] = []
+    for trial_number, params in enumerate(candidates, start=1):
         ctx.check_cancelled()
         ctx.progress(
-            0.15 + 0.6 * (fold_position / max(1, len(fold_set.folds))),
-            stage=f"fold:{fold.fold_index}",
-            message=f"Обучение на фолде {fold.fold_index}",
+            0.15 + 0.6 * ((trial_number - 1) / max(1, len(candidates))),
+            stage=f"search:{trial_number}",
+            message=f"Попытка {trial_number}/{len(candidates)}",
         )
-        outcome = run_fold(
-            config.algorithms[0],
-            panel=panel,
-            fold=fold,
-            config=config,
-            dataset_hash=dataset_hash,
-            graph_hash=run.graph_hash,
+        folds: list[FoldOutcome] = []
+        validation_steps: list[int] = []
+        for fold in fold_set.folds:
+            outcome = run_fold(
+                algorithm_id,
+                panel=panel,
+                fold=fold,
+                config=config,
+                dataset_hash=dataset_hash,
+                graph_hash=run.graph_hash,
+                params=params,
+            )
+            folds.append(outcome)
+            validation_steps.extend(
+                int(panel.step_index[index]) for index in fold.validation_indices
+            )
+        cv = aggregate_cv(folds)
+        trials.append(
+            {
+                "trial_number": trial_number,
+                "status": "complete",
+                "params": {"algorithm": algorithm_id, **params},
+                "metrics": {
+                    "fold_count": cv.get("fold_count", 0),
+                    "cv_net_pnl_pct_mean": cv.get("net_pnl_pct_mean", 0.0),
+                    "cv_net_pnl_pct_std": cv.get("net_pnl_pct_std", 0.0),
+                    "max_drawdown_worst": cv.get("max_drawdown", 0.0),
+                    "turnover_mean": cv.get("turnover_mean", 0.0),
+                    "trade_count": cv.get("trade_count", 0),
+                    "scored_on": "validation",
+                    "selected": False,
+                },
+                "folds": [item.to_dict() for item in folds],
+                "validation_steps": sorted(set(validation_steps)),
+            }
         )
-        run.folds.append(outcome)
-        decision_steps.extend(int(panel.step_index[index]) for index in fold.validation_indices)
-    run.cv_metrics = aggregate_cv(run.folds)
+        score = _selection_score(cv)
+        if best is None or score > best["score"]:
+            best = {
+                "score": score,
+                "trial": trial_number,
+                "params": params,
+                "folds": folds,
+                "validation_steps": sorted(set(validation_steps)),
+                "cv": cv,
+            }
+
+    if best is None:
+        raise TraiderError(
+            "ни одна конфигурация не была обучена",
+            code="no_trial_completed",
+        )
+    for entry in trials:
+        entry["metrics"]["selected"] = entry["trial_number"] == best["trial"]
+    run.folds = list(best["folds"])
+    run.cv_metrics = dict(best["cv"])
     run.equity = run.folds[-1].equity if run.folds else []
+    run.trials = trials
+    config.model_params = dict(best["params"])
+    run.warnings.append(
+        f"Выбрана конфигурация {best['trial']} из {len(trials)} по валидации: "
+        f"{best['params']}"
+    )
+    decision_steps = list(best["validation_steps"])
 
     ctx.progress(0.78, stage="benchmarks", message="Расчёт бенчмарков")
     run.benchmarks = benchmark_comparison(
-        panel, config=config, decision_steps=sorted(set(decision_steps))
+        panel, config=config, decision_steps=decision_steps
     )
     ctx.check_cancelled()
 
@@ -1362,6 +1525,7 @@ def _execute(
         fold_set=fold_set,
         dataset_hash=dataset_hash,
         graph_hash=run.graph_hash,
+        params=dict(best["params"]),
     )
 
     ctx.progress(0.93, stage="checkpoints", message="Сохранение моделей")
@@ -1384,7 +1548,6 @@ def _execute(
             )
         )
 
-    run.trials = build_trials(config, run)
     persist_trials(run)
     run.cache_stats = get_artifact_cache().stats_dict()
     causality_run_id = persist_causality(run)
