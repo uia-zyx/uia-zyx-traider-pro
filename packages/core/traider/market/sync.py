@@ -165,11 +165,18 @@ class InstrumentTarget:
 
 @dataclass(slots=True)
 class FetchOutcome:
-    """Result of one instrument's download."""
+    """Result of one instrument's download.
+
+    ``truncated`` is set when the page budget ran out before the requested
+    window was read. The rows that did arrive are still written, but the days
+    that were never fetched must **not** be marked «пустой день»: that would make
+    them permanently skippable and leave a silent hole in the history.
+    """
 
     target: InstrumentTarget
     rows: list[dict[str, Any]] = field(default_factory=list)
     error: str | None = None
+    truncated: bool = False
 
 
 def run_data_sync(ctx: JobContext) -> dict[str, Any]:
@@ -304,6 +311,7 @@ def sync_history(ctx: JobContext, parsed: SyncRequest, *, manifest_id: str | Non
                 start_day=parsed.start_day,
                 end_day=parsed.end_day,
                 now=now,
+                truncated=outcome.truncated,
             )
         except Exception as exc:  # noqa: BLE001 - one instrument must not abort the sync
             message = f"{type(exc).__name__}: {exc}"
@@ -561,13 +569,70 @@ def _fetch_instrument(
     empty page. ``from``/``till`` are calendar dates in exchange time, so the
     request window carries a one-day margin on each side and rows are filtered by
     session date locally.
+
+    The window is requested **month by month**. A year of 1-minute candles is
+    ~120 000 rows (240 pages), which exceeded the page budget and used to cut the
+    history off mid-window; one calendar month is ~16 000 rows (33 pages) and
+    always fits, so the budget no longer decides how much history exists.
     """
+    collected: list[dict[str, Any]] = []
+    truncated = False
+    for chunk_start, chunk_end in _month_chunks(start_day, end_day):
+        chunk_rows, chunk_truncated = _fetch_range(
+            client,
+            target,
+            start_day=chunk_start,
+            end_day=chunk_end,
+            max_pages=max_pages,
+        )
+        collected.extend(chunk_rows)
+        truncated = truncated or chunk_truncated
+
+    return FetchOutcome(
+        target=target,
+        rows=normalise_rows(
+            collected,
+            interval_min=1,
+            source_delay=source_delay,
+            now=now,
+            start_day=start_day,
+            end_day=end_day,
+        ),
+        truncated=truncated,
+    )
+
+
+def _month_chunks(start_day: date, end_day: date) -> list[tuple[date, date]]:
+    """Split a window into calendar-month slices, inclusive on both ends."""
+    chunks: list[tuple[date, date]] = []
+    cursor = start_day
+    while cursor <= end_day:
+        if cursor.month == 12:
+            next_month = date(cursor.year + 1, 1, 1)
+        else:
+            next_month = date(cursor.year, cursor.month + 1, 1)
+        last = min(end_day, date.fromordinal(next_month.toordinal() - 1))
+        chunks.append((cursor, last))
+        cursor = date.fromordinal(last.toordinal() + 1)
+    return chunks
+
+
+def _fetch_range(
+    client: MoexClient,
+    target: InstrumentTarget,
+    *,
+    start_day: date,
+    end_day: date,
+    max_pages: int,
+) -> tuple[list[dict[str, Any]], bool]:
+    """Read one date range page by page. Returns ``(rows, truncated)``."""
     start = datetime.combine(start_day - timedelta(days=1), time(12, 0), tzinfo=UTC)
     end = datetime.combine(end_day + timedelta(days=1), time(12, 0), tzinfo=UTC)
 
     collected: list[dict[str, Any]] = []
     page_index = 0
     offset = 0
+    truncated = False
     while page_index < max_pages:
         page = client.fetch_candles_page(
             target.secid,
@@ -584,18 +649,11 @@ def _fetch_instrument(
             break
         page_index += 1
         offset += CANDLES_PAGE_SIZE
-
-    return FetchOutcome(
-        target=target,
-        rows=normalise_rows(
-            collected,
-            interval_min=1,
-            source_delay=source_delay,
-            now=now,
-            start_day=start_day,
-            end_day=end_day,
-        ),
-    )
+    else:
+        # The loop ended on the page budget, not on a short page: the source had
+        # more rows for this range than we were allowed to read.
+        truncated = True
+    return collected, truncated
 
 
 def normalise_rows(
@@ -669,8 +727,15 @@ def _persist_instrument(
     start_day: date,
     end_day: date,
     now: datetime,
+    truncated: bool = False,
 ) -> tuple[int, int]:
-    """Write the 1-minute series (and its aggregation). Returns ``(bars, gaps)``."""
+    """Write the 1-minute series (and its aggregation). Returns ``(bars, gaps)``.
+
+    When the download was truncated by the page budget, days without rows are
+    left *unrecorded* instead of being written as ``empty``. A recorded empty day
+    is skipped by every later sync, so marking an unread day empty would hide the
+    hole permanently; an unrecorded day simply gets fetched next time.
+    """
     by_day = _group_by_session_day(rows)
     requested_days = _day_range(start_day, end_day)
     written = 0
@@ -680,6 +745,9 @@ def _persist_instrument(
         day_rows = by_day.get(day, [])
         if not day_rows:
             gaps += 1
+            if truncated:
+                # Never claim a day is empty when it was simply not read.
+                continue
             for target_interval in {1, interval_min}:
                 _record_coverage(
                     market_db,
