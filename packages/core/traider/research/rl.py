@@ -169,6 +169,9 @@ class EnvConfig:
     instrument_ids: tuple[str, ...] = ()
     volatile: bool = False
     n_features: int = 1
+    commission_sell_bps: float | None = None
+    slippage_sell_bps: float | None = None
+    fee_profile: dict[str, Any] | None = None
 
     @property
     def n_actions(self) -> int:
@@ -189,6 +192,9 @@ class EnvConfig:
             max_participation=float(self.max_participation),
             initial_cash=Decimal(str(self.initial_cash)),
             latency_steps=int(self.latency_steps),
+            commission_sell_bps=self.commission_sell_bps,
+            slippage_sell_bps=self.slippage_sell_bps,
+            fee_profile=self.fee_profile,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -273,6 +279,8 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         self._step = self.start_step
         self._state = self._fresh_state()
         self._nav_history: list[float] = []
+        self._pending: list[tuple[int, np.ndarray]] = []
+        self._turnover = Decimal("0")
         self._peak_nav = float(self._state.equity())
         self.action_space = _box(0.0, 1.0, (self.config.n_actions,))
         self.observation_space = _box(
@@ -371,6 +379,8 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         self._step = self.start_step
         self._state = self._fresh_state()
         self._nav_history = []
+        self._pending = []
+        self._turnover = Decimal("0")
         self._mark(self._step)
         self._peak_nav = float(self._state.equity())
         return self._observation(), {}
@@ -383,26 +393,14 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         nav_before = float(self._state.equity())
         targets = self.action_to_targets(action)
 
-        # The decision is executed on the *next* bar's quote, never the bar that
-        # produced the observation.
+        # A decision becomes executable only after ``latency_steps`` bars. With
+        # the default latency of one it fills on the next quote; with two it is
+        # held one step and can never fill on the bar that produced it (P07).
+        latency = max(1, int(self.config.latency_steps))
+        self._pending.append((decision_step + latency, targets))
+
         quotes = self._mark(next_step)
-        price_map: dict[str, Decimal | None] = {
-            instrument: quotes.get(instrument) for instrument in self._instrument_ids()
-        }
-        target_map = {
-            instrument: float(targets[index])
-            for index, instrument in enumerate(self._instrument_ids())
-        }
-        for intent in self._state.plan(targets=target_map, prices=price_map):
-            index = self._instrument_ids().index(intent.instrument_id)
-            volume = None
-            if self.volumes is not None:
-                raw_volume = self.volumes[next_step, index]
-                if np.isfinite(raw_volume) and float(raw_volume) > 0:
-                    volume = float(raw_volume)
-            self._state.execute(
-                intent, step=next_step, price=price_map.get(intent.instrument_id), volume=volume
-            )
+        self._execute_due(next_step, quotes)
 
         nav_after = float(self._state.equity())
         reward = math.log(nav_after / nav_before) if nav_before > 0 and nav_after > 0 else 0.0
@@ -420,14 +418,50 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
             ),
             "drawdown": round(drawdown, 6),
             "turnover": round(
-                float(sum((fill.notional for fill in self._state.fill_log), Decimal("0")))
-                / max(1.0, float(self.config.initial_cash)),
-                6,
+                float(self._turnover) / max(1.0, float(self.config.initial_cash)), 6
             ),
             "fills": len(self._state.fill_log),
+            "pending_orders": len(self._pending),
             "step": self._step,
         }
         return self._observation(), float(reward), terminated, False, info
+
+    def _execute_due(
+        self, step: int, quotes: dict[str, Decimal]
+    ) -> None:
+        """Fill matured decisions at this step's quotes, keeping turnover exact.
+
+        Turnover is accumulated from the fills themselves instead of re-summing
+        the whole log on every step, so a long episode stays linear.
+        """
+        due = [item for item in self._pending if item[0] <= step]
+        if not due:
+            return
+        self._pending = [item for item in self._pending if item[0] > step]
+        instrument_ids = self._instrument_ids()
+        for _scheduled, targets in due:
+            price_map: dict[str, Decimal | None] = {
+                instrument: quotes.get(instrument) for instrument in instrument_ids
+            }
+            target_map = {
+                instrument: float(targets[index])
+                for index, instrument in enumerate(instrument_ids)
+            }
+            for intent in self._state.plan(targets=target_map, prices=price_map):
+                index = instrument_ids.index(intent.instrument_id)
+                volume = None
+                if self.volumes is not None:
+                    raw_volume = self.volumes[step, index]
+                    if np.isfinite(raw_volume) and float(raw_volume) > 0:
+                        volume = float(raw_volume)
+                fill = self._state.execute(
+                    intent,
+                    step=step,
+                    price=price_map.get(intent.instrument_id),
+                    volume=volume,
+                )
+                if fill is not None:
+                    self._turnover += fill.notional
 
     # -- reporting --------------------------------------------------------
     def metrics(self) -> dict[str, Any]:
@@ -437,9 +471,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         equity = [float(value) for value in navs]
         final = equity[-1]
         pnl = final - initial
-        turnover = float(
-            sum((fill.notional for fill in self._state.fill_log), Decimal("0"))
-        ) / initial if initial else 0.0
+        turnover = float(self._turnover) / initial if initial else 0.0
         return {
             "initial_cash": format(_money(Decimal(str(initial))), "f"),
             "final_equity": format(_money(Decimal(str(round(final, 2)))), "f"),

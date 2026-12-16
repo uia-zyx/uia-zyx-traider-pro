@@ -24,6 +24,7 @@ import polars as pl
 from ..errors import FieldError, NotFoundError, ValidationError
 from ..timeutil import utc_now_iso
 from . import backtest as BT
+from . import fees as FEES
 
 SIMULATION_IMPL_VERSION = "3"
 SIMULATION_SCOPE = "single_instrument"
@@ -45,6 +46,7 @@ class SimulationSpec:
     lot: int = 1
     stop_loss_pct: float = 0.0
     take_profit_pct: float = 0.0
+    fee_profile: Any = None
 
 
 @dataclass(slots=True)
@@ -114,9 +116,11 @@ def _cost_model(spec: SimulationSpec) -> BT.CostModel:
             code="invalid_capital",
             field_errors=[FieldError(field="capital", message="> 0", code="invalid")],
         )
-    return BT.CostModel(
-        commission_bps=float(spec.commission_bps),
-        slippage_bps=float(spec.slippage_bps),
+    profile = spec.fee_profile or FEES.symmetric_profile(
+        commission_bps=spec.commission_bps, slippage_bps=spec.slippage_bps
+    )
+    return BT.cost_model_from_profile(
+        profile,
         max_participation=float(spec.max_participation),
         initial_cash=capital,
         allow_short=False,
@@ -217,20 +221,36 @@ def run_simulation(spec: SimulationSpec) -> SimulationOutcome:
 
 
 def spec_from_request(request: dict[str, Any]) -> SimulationSpec:
-    """Build a spec from a job request payload."""
+    """Build a spec from a job request payload.
+
+    An explicit ``0`` bps survives: only an absent field falls back to the
+    default, so a diagnostic "no costs" run is possible (audit P11).
+    """
+    profile = FEES.profile_from_payload(request)
     return SimulationSpec(
         instrument_id=str(request.get("instrument_id") or ""),
         dataset=str(request.get("dataset") or request.get("manifest_id") or ""),
         signals=request.get("signals"),
-        entry_threshold=float(request.get("entry_threshold") or 0.0),
+        entry_threshold=_number(request, "entry_threshold", 0.0),
         capital=str(request.get("capital") or "100000"),
-        commission_bps=float(request.get("commission_bps") or 5.0),
-        slippage_bps=float(request.get("slippage_bps") or 2.0),
-        max_participation=float(request.get("max_participation") or 0.10),
+        commission_bps=float(profile.buy_bps),
+        slippage_bps=float(profile.slippage_buy_bps),
+        max_participation=_number(request, "max_participation", 0.10),
         lot=int(request.get("lot") or 1),
-        stop_loss_pct=float(request.get("stop_loss_pct") or 0.0),
-        take_profit_pct=float(request.get("take_profit_pct") or 0.0),
+        stop_loss_pct=_number(request, "stop_loss_pct", 0.0),
+        take_profit_pct=_number(request, "take_profit_pct", 0.0),
+        fee_profile=profile,
     )
+
+
+def _number(payload: dict[str, Any], key: str, default: float) -> float:
+    raw = payload.get(key)
+    if raw is None:
+        return float(default)
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return float(default)
 
 
 def run_simulate_job(ctx: Any) -> dict[str, Any]:

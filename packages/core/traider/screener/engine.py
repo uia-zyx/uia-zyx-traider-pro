@@ -1160,6 +1160,15 @@ def _chronological_splits(frame: pl.DataFrame, *, request: ScreenerRequest) -> d
 def _split_rows(
     trades: Sequence[Trade], splits: dict[str, str]
 ) -> dict[str, list[Trade]]:
+    """Assign each trade to exactly one chronological window.
+
+    A trade belongs to a split only when **both** its signal and its exit fall
+    inside the window. A position opened at 10:00 and closed at 12:00 is not a
+    validation result when validation ends at 11:00: its outcome was decided by
+    bars the window must not see (audit P12). Such a trade lands in the window
+    that contains its exit, and if no window contains it, it is reported nowhere
+    rather than counted with a partial outcome.
+    """
     bounds: dict[str, tuple[datetime | None, datetime | None]] = {
         SPLIT_TRAIN: (_parse_bound(splits["train_start"]), _parse_bound(splits["train_end"])),
         SPLIT_VALIDATION: (
@@ -1171,12 +1180,16 @@ def _split_rows(
     grouped: dict[str, list[Trade]] = {name: [] for name in bounds}
     for trade in trades:
         signal_at = _parse_bound(trade.signal_ts)
+        exit_at = _parse_bound(trade.exit_ts)
         if signal_at is None:
             continue
         for name, (lower, upper) in bounds.items():
             if lower is not None and signal_at < lower:
                 continue
             if upper is not None and signal_at > upper:
+                continue
+            if upper is not None and exit_at is not None and exit_at > upper:
+                # The trade was still open at the window boundary.
                 continue
             grouped[name].append(trade)
             break

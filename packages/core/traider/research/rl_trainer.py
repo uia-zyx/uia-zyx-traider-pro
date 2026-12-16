@@ -39,10 +39,12 @@ from ..jobs import JobContext, register_handler
 from ..timeutil import utc_now_iso
 from . import backtest as BT
 from . import features as F
+from . import fees as FEES
 from . import graph as G
 from . import rl
 from . import splits as S
 from . import trainer as T
+from .fees import DEFAULT_COMMISSION_BPS, DEFAULT_SLIPPAGE_BPS
 from .registry import get_algorithm
 
 RL_TRAINER_IMPL_VERSION = "1"
@@ -71,8 +73,12 @@ class RLConfig:
     max_positions: int = 10
     graph: dict[str, Any] | None = None
     params: dict[str, Any] = field(default_factory=dict)
+    fee_profile: FEES.FeeProfile | None = None
 
     def effective(self) -> dict[str, Any]:
+        profile = self.fee_profile or FEES.symmetric_profile(
+            commission_bps=self.commission_bps, slippage_bps=self.slippage_bps
+        )
         return {
             "impl_version": RL_TRAINER_IMPL_VERSION,
             "dataset": self.dataset,
@@ -92,6 +98,7 @@ class RLConfig:
                 "initial_cash": self.initial_cash,
                 "latency_steps": 1,
             },
+            "fee_profile": profile.to_dict(),
             "risk": {
                 "max_position_weight": self.max_position_weight,
                 "max_gross_exposure": self.max_gross_exposure,
@@ -152,6 +159,13 @@ def config_from_request(payload: dict[str, Any]) -> RLConfig:
     if isinstance(params, dict):
         merged_params.update(params)
     total = int(payload.get("total_timesteps") or merged_params.get("total_timesteps") or 4000)
+    # An explicit 0 bps is a value: "or 5.0" turned a free diagnostic run into a
+    # charged one. Only an absent field falls back to the default.
+    fee_profile = FEES.profile_from_payload(
+        payload,
+        default_commission_bps=DEFAULT_COMMISSION_BPS,
+        default_slippage_bps=DEFAULT_SLIPPAGE_BPS,
+    )
     return RLConfig(
         dataset=dataset,
         algorithm=algorithm,
@@ -164,16 +178,28 @@ def config_from_request(payload: dict[str, Any]) -> RLConfig:
         seed=int(payload.get("seed") or 42),
         seeds=max(1, min(MAX_RL_SEEDS, int(payload.get("seeds") or 1))),
         total_timesteps=max(256, total),
-        commission_bps=float(payload.get("commission_bps") or 5.0),
-        slippage_bps=float(payload.get("slippage_bps") or 2.0),
-        max_participation=float(payload.get("max_participation") or 0.10),
+        commission_bps=float(fee_profile.buy_bps),
+        slippage_bps=float(fee_profile.slippage_buy_bps),
+        max_participation=_number(payload, "max_participation", 0.10),
         initial_cash=str(payload.get("initial_cash") or "1000000"),
-        max_position_weight=float(payload.get("max_position_weight") or 0.20),
-        max_gross_exposure=float(payload.get("max_gross_exposure") or 0.85),
+        max_position_weight=_number(payload, "max_position_weight", 0.20),
+        max_gross_exposure=_number(payload, "max_gross_exposure", 0.85),
         max_positions=max(1, int(payload.get("max_positions") or 10)),
         graph=graph_payload,
         params=merged_params,
+        fee_profile=fee_profile,
     )
+
+
+def _number(payload: dict[str, Any], key: str, default: float) -> float:
+    """Read a numeric field where an explicit ``0`` must survive."""
+    raw = payload.get(key)
+    if raw is None:
+        return float(default)
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return float(default)
 
 
 # ---------------------------------------------------------------------------
@@ -252,11 +278,17 @@ def window_of(
 
 
 def env_config(config: RLConfig, panel: T.Panel) -> rl.EnvConfig:
+    profile = config.fee_profile or FEES.symmetric_profile(
+        commission_bps=config.commission_bps, slippage_bps=config.slippage_bps
+    )
     return rl.EnvConfig(
         n_instruments=len(panel.instrument_ids),
         n_features=max(1, panel.matrix.shape[1]),
-        commission_bps=config.commission_bps,
-        slippage_bps=config.slippage_bps,
+        commission_bps=float(profile.buy_bps),
+        slippage_bps=float(profile.slippage_buy_bps),
+        commission_sell_bps=float(profile.sell_bps),
+        slippage_sell_bps=float(profile.slippage_sell_bps),
+        fee_profile=profile.to_dict(),
         max_participation=config.max_participation,
         max_position_weight=config.max_position_weight,
         max_gross_exposure=config.max_gross_exposure,
@@ -296,9 +328,11 @@ def _benchmarks(
         position = int(step) - window.start
         if 0 <= position < window.n_steps:
             mask[position] = True
-    costs = BT.CostModel(
-        commission_bps=config.commission_bps,
-        slippage_bps=config.slippage_bps,
+    profile = config.fee_profile or FEES.symmetric_profile(
+        commission_bps=config.commission_bps, slippage_bps=config.slippage_bps
+    )
+    costs = BT.cost_model_from_profile(
+        profile,
         max_participation=config.max_participation,
         initial_cash=Decimal(config.initial_cash),
         latency_steps=1,

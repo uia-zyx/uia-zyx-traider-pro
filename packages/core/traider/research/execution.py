@@ -65,7 +65,13 @@ def _bps(value: float) -> Decimal:
 
 @dataclass(frozen=True, slots=True)
 class CostModel:
-    """Trading costs and liquidity limits, shared by every compared model."""
+    """Trading costs and liquidity limits, shared by every compared model.
+
+    ``commission_bps``/``slippage_bps`` remain the symmetric, legacy form. When
+    an explicit side is given it wins for that side, so a scenario with 0 bps on
+    the buy and 3 bps on the sell is expressible without inventing a second cost
+    engine (spec §4). ``fee_profile`` records the labelled, versioned source.
+    """
 
     commission_bps: float = 5.0
     slippage_bps: float = 2.0
@@ -75,11 +81,50 @@ class CostModel:
     stop_loss_pct: float = 0.0
     take_profit_pct: float = 0.0
     latency_steps: int = 1
+    commission_buy_bps: float | None = None
+    commission_sell_bps: float | None = None
+    slippage_buy_bps: float | None = None
+    slippage_sell_bps: float | None = None
+    fee_profile: dict[str, Any] | None = None
+
+    def commission_for(self, side: str) -> float:
+        if side == "buy" and self.commission_buy_bps is not None:
+            return float(self.commission_buy_bps)
+        if side == "sell" and self.commission_sell_bps is not None:
+            return float(self.commission_sell_bps)
+        return float(self.commission_bps)
+
+    def slippage_for(self, side: str) -> float:
+        if side == "buy" and self.slippage_buy_bps is not None:
+            return float(self.slippage_buy_bps)
+        if side == "sell" and self.slippage_sell_bps is not None:
+            return float(self.slippage_sell_bps)
+        return float(self.slippage_bps)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload = {
             "commission_bps": float(self.commission_bps),
             "slippage_bps": float(self.slippage_bps),
+            "commission_buy_bps": (
+                float(self.commission_buy_bps)
+                if self.commission_buy_bps is not None
+                else float(self.commission_bps)
+            ),
+            "commission_sell_bps": (
+                float(self.commission_sell_bps)
+                if self.commission_sell_bps is not None
+                else float(self.commission_bps)
+            ),
+            "slippage_buy_bps": (
+                float(self.slippage_buy_bps)
+                if self.slippage_buy_bps is not None
+                else float(self.slippage_bps)
+            ),
+            "slippage_sell_bps": (
+                float(self.slippage_sell_bps)
+                if self.slippage_sell_bps is not None
+                else float(self.slippage_bps)
+            ),
             "max_participation": float(self.max_participation),
             "initial_cash": format(self.initial_cash, "f"),
             "allow_short": bool(self.allow_short),
@@ -87,11 +132,17 @@ class CostModel:
             "take_profit_pct": float(self.take_profit_pct),
             "latency_steps": int(self.latency_steps),
         }
+        if self.fee_profile is not None:
+            payload["fee_profile"] = dict(self.fee_profile)
+        return payload
 
     @property
     def round_trip_cost(self) -> float:
-        """Fraction of notional lost to costs on one round trip."""
-        return 2.0 * (self.commission_bps + self.slippage_bps) / 10_000.0
+        """Fraction of notional lost to costs on an equal-size round trip."""
+        total = 0.0
+        for side in ("buy", "sell"):
+            total += self.commission_for(side) + self.slippage_for(side)
+        return total / 10_000.0
 
 
 @dataclass(slots=True)
@@ -250,7 +301,13 @@ class ExecutionState:
         price: Decimal | float,
         reason: str,
     ) -> Fill | None:
-        """Book one fill; a repeated event is a no-op and returns ``None``."""
+        """Book one fill; a repeated event is a no-op and returns ``None``.
+
+        The entry cost basis includes the buy-side fees, so a position opened
+        and closed at the same price reports exactly the money that left the
+        account (audit P05). Charging the round trip to ``realized_pnl`` alone
+        understated it by the entry fees.
+        """
         name = str(instrument_id)
         quantity = int(quantity)
         if quantity == 0:
@@ -273,8 +330,8 @@ class ExecutionState:
                 return None
 
         notional = _money(parsed_price * quantity)
-        commission = _money(notional * _bps(self.costs.commission_bps))
-        slippage = _money(notional * _bps(self.costs.slippage_bps))
+        commission = _money(notional * _bps(self.costs.commission_for(side)))
+        slippage = _money(notional * _bps(self.costs.slippage_for(side)))
         fill = Fill(
             fill_id=fill_id,
             instrument_id=name,
@@ -293,8 +350,10 @@ class ExecutionState:
             previous_cost = self.average_cost.get(name, ZERO)
             new_qty = previous_qty + quantity
             if new_qty > 0:
+                # Cost basis carries the buy fees: the PnL of a completed round
+                # trip then equals the cash change, not the gross price move.
                 self.average_cost[name] = _money(
-                    (previous_cost * previous_qty + notional) / Decimal(new_qty)
+                    (previous_cost * previous_qty + notional + fill.cost) / Decimal(new_qty)
                 )
             self.positions[name] = new_qty
         else:
@@ -323,7 +382,9 @@ class ExecutionState:
             return 0
         lot = self.lot_of(instrument)
         unit = parsed * lot
-        unit_with_cost = unit * (1 + _bps(self.costs.commission_bps) + _bps(self.costs.slippage_bps))
+        unit_with_cost = unit * (
+            1 + _bps(self.costs.commission_for("buy")) + _bps(self.costs.slippage_for("buy"))
+        )
         if unit_with_cost <= 0:
             return 0
         lots = int(self.cash // unit_with_cost)
@@ -377,7 +438,16 @@ class ExecutionState:
         price: Decimal | float | None,
         volume: float | None = None,
     ) -> Fill | None:
-        """Resolve one intent against a quote, honouring lots and participation."""
+        """Resolve one intent against a quote, honouring lots and participation.
+
+        The order of operations is the economic invariant (audit P02–P04): the
+        requested quantity is first cut by every *limit* — cash on a buy, the
+        held position on a sell, and the participation cap from the bar's
+        volume — and only then floored to whole lots. Flooring first produced a
+        quantity of 15 units with a lot of 10, i.e. a fill a broker would reject.
+        A known zero volume is no liquidity, not unknown liquidity, so it blocks
+        the fill explicitly.
+        """
         name = intent.instrument_id
         if price is None:
             self.skipped.append(
@@ -393,25 +463,14 @@ class ExecutionState:
         if parsed <= 0:
             self.skipped.append({"step": step, "instrument_id": name, "reason": "zero_price"})
             return None
-        quantity = int(intent.quantity)
-        if quantity == 0:
+        requested = int(intent.quantity)
+        if requested == 0:
             return None
         lot = self.lot_of(name)
-        if lot > 1:
-            # A broker accepts whole lots only: an arbitrary quantity is
-            # rounded *down* toward zero, never up into an unaffordable size.
-            quantity = int(quantity / lot) * lot
-            if quantity == 0:
-                self.skipped.append(
-                    {
-                        "step": step,
-                        "instrument_id": name,
-                        "reason": "below_one_lot",
-                        "requested_quantity": int(intent.quantity),
-                    }
-                )
-                return None
-        if quantity > 0:
+        sign = 1 if requested > 0 else -1
+        magnitude = abs(requested)
+
+        if sign > 0:
             affordable = self.affordable_quantity(name, parsed)
             if affordable <= 0:
                 self.skipped.append(
@@ -423,32 +482,65 @@ class ExecutionState:
                     }
                 )
                 return None
-            quantity = min(quantity, affordable)
+            magnitude = min(magnitude, affordable)
         else:
-            quantity = max(-int(self.positions.get(name, 0)), quantity)
-
-        capped = self.participation_cap(parsed, volume)
-        if capped is not None and quantity > capped:
-            remainder = quantity - capped
-            quantity = capped
-            if quantity <= 0:
+            magnitude = min(magnitude, int(self.positions.get(name, 0)))
+            if magnitude <= 0:
                 self.skipped.append(
                     {
                         "step": step,
                         "instrument_id": name,
-                        "reason": "participation_cap",
-                        "requested_quantity": int(intent.quantity),
+                        "reason": "nothing_to_sell",
+                        "requested_quantity": requested,
                     }
                 )
                 return None
+
+        # Liquidity: a known zero volume forbids execution; an unknown volume
+        # (``None``) means "no cap known" and is not treated as zero liquidity.
+        if volume is not None:
+            try:
+                bar_volume = float(volume)
+            except (TypeError, ValueError):
+                bar_volume = float("nan")
+            if bar_volume == 0.0:
+                self.skipped.append(
+                    {
+                        "step": step,
+                        "instrument_id": name,
+                        "reason": "zero_volume",
+                        "requested_quantity": requested,
+                    }
+                )
+                return None
+            capped = self.participation_cap(parsed, bar_volume)
+            if capped is not None and magnitude > capped:
+                unfilled = magnitude - capped
+                magnitude = capped
+                if magnitude > 0:
+                    self.skipped.append(
+                        {
+                            "step": step,
+                            "instrument_id": name,
+                            "reason": "partial_fill",
+                            "unfilled_quantity": int(unfilled),
+                        }
+                    )
+
+        if lot > 1:
+            magnitude = int(magnitude / lot) * lot
+        if magnitude <= 0:
             self.skipped.append(
                 {
                     "step": step,
                     "instrument_id": name,
-                    "reason": "partial_fill",
-                    "unfilled_quantity": int(remainder),
+                    "reason": "below_one_lot",
+                    "requested_quantity": requested,
+                    "lot": lot,
                 }
             )
+            return None
+        quantity = sign * magnitude
         return self.apply_fill(
             step=step,
             instrument_id=name,
@@ -482,4 +574,39 @@ __all__ = [
     "ZERO",
     "_money",
     "_price",
+    "cost_model_from_profile",
 ]
+
+
+def cost_model_from_profile(
+    profile: Any,
+    *,
+    max_participation: float = 0.10,
+    initial_cash: Decimal | str | float = Decimal("1000000"),
+    allow_short: bool = False,
+    stop_loss_pct: float = 0.0,
+    take_profit_pct: float = 0.0,
+    latency_steps: int = 1,
+) -> CostModel:
+    """Build the one ``CostModel`` from a :class:`traider.research.fees.FeeProfile`.
+
+    Every consumer (trainer, RL, replay, screener, paper) goes through this
+    constructor, so a scenario with different buy and sell rates reaches the
+    ledger without a second implementation of the arithmetic.
+    """
+    cash = initial_cash if isinstance(initial_cash, Decimal) else Decimal(str(initial_cash))
+    return CostModel(
+        commission_bps=float(profile.buy_bps),
+        slippage_bps=float(profile.slippage_buy_bps),
+        max_participation=float(max_participation),
+        initial_cash=cash,
+        allow_short=bool(allow_short),
+        stop_loss_pct=float(stop_loss_pct),
+        take_profit_pct=float(take_profit_pct),
+        latency_steps=int(latency_steps),
+        commission_buy_bps=float(profile.buy_bps),
+        commission_sell_bps=float(profile.sell_bps),
+        slippage_buy_bps=float(profile.slippage_buy_bps),
+        slippage_sell_bps=float(profile.slippage_sell_bps),
+        fee_profile=profile.to_dict(),
+    )

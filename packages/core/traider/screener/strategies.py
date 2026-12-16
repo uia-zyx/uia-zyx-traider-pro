@@ -368,8 +368,11 @@ def _round_trip(
         return None
 
     side: Side = "long" if signal == LONG else "short"
-    slip = cfg.slippage_bps / 10_000.0
-    entry_price = raw_entry * (1.0 + slip) if side == "long" else raw_entry * (1.0 - slip)
+    # Slippage is a *separate debit* from the reference price, exactly like the
+    # reference fee model: no execution price ever carries the deviation, and
+    # ``cost_rate`` charges it once per side. Adding it to the price and again to
+    # the round trip showed about -6 bps for a 2 bps per side scenario (P06).
+    entry_price = raw_entry
 
     if side == "long":
         stop_price = entry_price - cfg.stop_atr_mult * atr

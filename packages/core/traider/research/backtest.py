@@ -41,6 +41,7 @@ from .execution import (
     OrderIntent,
     _money,
     _price,
+    cost_model_from_profile,
 )
 
 BACKTEST_IMPL_VERSION = "4"
@@ -480,6 +481,7 @@ __all__ = [
     "Trade",
     "benchmark_weights",
     "compute_drawdown",
+    "cost_model_from_profile",
     "lot_round_weights",
     "max_drawdown",
     "project_risk",

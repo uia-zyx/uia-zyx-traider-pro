@@ -44,9 +44,11 @@ from ..timeutil import to_iso, utc_now_iso
 from . import backtest as BT
 from . import baselines as B
 from . import features as F
+from . import fees as FEES
 from . import graph as G
 from . import scalers as SC
 from . import splits as S
+from .fees import DEFAULT_COMMISSION_BPS, DEFAULT_SLIPPAGE_BPS
 from .registry import get_algorithm
 
 TRAINER_IMPL_VERSION = "3"
@@ -78,8 +80,12 @@ class TrainerConfig:
     max_trials: int = 1
     graph: dict[str, Any] | None = None
     label_kind: str = "forward_return"
+    fee_profile: FEES.FeeProfile | None = None
 
     def effective(self) -> dict[str, Any]:
+        profile = self.fee_profile or FEES.symmetric_profile(
+            commission_bps=self.commission_bps, slippage_bps=self.slippage_bps
+        )
         return {
             "impl_version": TRAINER_IMPL_VERSION,
             "dataset": self.dataset,
@@ -100,7 +106,9 @@ class TrainerConfig:
                 "initial_cash": self.initial_cash,
                 "execution_model": "next_available_quote",
                 "tie_break": "stop_first",
+                "latency_steps": 1,
             },
+            "fee_profile": profile.to_dict(),
             "risk": {"profile": self.risk_profile, "limits": dict(self.risk_limits)},
             "normalization": self.normalization,
             "seed": self.seed,
@@ -147,6 +155,14 @@ def config_from_request(payload: dict[str, Any]) -> TrainerConfig:
             field_errors=[{"field": "dataset", "message": "required", "code": "required"}],
         )
     limits = payload.get("risk_limits")
+    # ``payload.get(x) or default`` turned an explicit 0 bps into 5 bps: a
+    # "no costs" diagnostic run silently cost money. Only an *absent* field
+    # falls back to the default (spec §4 «Нулевые значения»).
+    fee_profile = FEES.profile_from_payload(
+        payload,
+        default_commission_bps=DEFAULT_COMMISSION_BPS,
+        default_slippage_bps=DEFAULT_SLIPPAGE_BPS,
+    )
     return TrainerConfig(
         dataset=dataset,
         algorithms=algorithms,
@@ -159,9 +175,9 @@ def config_from_request(payload: dict[str, Any]) -> TrainerConfig:
         test_fraction=float(payload.get("test_fraction") or 0.2),
         seed=int(payload.get("seed") or DEFAULT_SEED),
         normalization=str(payload.get("normalization") or "standard"),
-        commission_bps=float(payload.get("commission_bps") or 5.0),
-        slippage_bps=float(payload.get("slippage_bps") or 2.0),
-        max_participation=float(payload.get("max_participation") or 0.10),
+        commission_bps=float(fee_profile.buy_bps),
+        slippage_bps=float(fee_profile.slippage_buy_bps),
+        max_participation=_number(payload, "max_participation", 0.10),
         initial_cash=str(payload.get("initial_cash") or "1000000"),
         risk_profile=str(payload.get("risk_profile") or "default"),
         risk_limits=dict(limits) if isinstance(limits, dict) else {},
@@ -169,7 +185,19 @@ def config_from_request(payload: dict[str, Any]) -> TrainerConfig:
         max_trials=max(1, int(payload.get("max_trials") or 1)),
         graph=graph_payload,
         label_kind=str(payload.get("label_kind") or "forward_return"),
+        fee_profile=fee_profile,
     )
+
+
+def _number(payload: dict[str, Any], key: str, default: float) -> float:
+    """Read a numeric field where an explicit ``0`` must survive."""
+    raw = payload.get(key)
+    if raw is None:
+        return float(default)
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return float(default)
 
 
 @dataclass(slots=True)
@@ -597,14 +625,17 @@ def scores_to_weights(
 
 def cost_model(config: TrainerConfig) -> BT.CostModel:
     """Execution costs shared by the model and every benchmark."""
-    return BT.CostModel(
-        commission_bps=config.commission_bps,
-        slippage_bps=config.slippage_bps,
+    profile = config.fee_profile or FEES.symmetric_profile(
+        commission_bps=config.commission_bps, slippage_bps=config.slippage_bps
+    )
+    return BT.cost_model_from_profile(
+        profile,
         max_participation=config.max_participation,
         initial_cash=Decimal(config.initial_cash),
         allow_short=False,
         stop_loss_pct=float(config.risk_limits.get("stop_loss_pct", 0.0)),
         take_profit_pct=float(config.risk_limits.get("take_profit_pct", 0.0)),
+        latency_steps=1,
     )
 
 
@@ -615,22 +646,51 @@ def simulate(
     config: TrainerConfig,
     step_mask: np.ndarray | None = None,
 ) -> BT.BacktestResult:
-    """Simulate the portfolio with the shared cost model."""
+    """Simulate the portfolio with the shared cost model.
+
+    The evaluation is **bounded**: prices, availability and volumes are cut at
+    the last decision step of the window. Before this, the mask only stopped new
+    decisions while open positions kept being marked to the end of the whole
+    panel, so changing a price *after* the validation window changed the
+    validation result (audit P08, -140.70 ₽ became +19 759.30 ₽). Warm-up data
+    before the window is kept, because features legitimately need it.
+    """
     costs = cost_model(config)
-    rounded = BT.lot_round_weights(
-        weights, panel.prices, float(Decimal(config.initial_cash)), panel.lots
-    )
     mask = (
         np.ones(panel.prices.shape[0], dtype=bool)
         if step_mask is None
         else np.asarray(step_mask, dtype=bool)
     )
+    if mask.size != panel.prices.shape[0]:
+        raise ValueError("step_mask must have one entry per step")
+    decided = np.flatnonzero(mask)
+    if decided.size == 0:
+        return BT.simulate_portfolio(
+            {},
+            np.zeros((1, panel.prices.shape[1]), dtype=np.float64),
+            prices=panel.prices[:1],
+            available=panel.available[:1],
+            decision_mask=np.zeros(1, dtype=bool),
+            instrument_ids=panel.instrument_ids,
+            lots=panel.lots,
+            costs=costs,
+        )
+    window = slice(0, int(decided[-1]) + 1)
+    prices = panel.prices[window]
+    available = panel.available[window]
+    rounded = BT.lot_round_weights(
+        np.where(mask[:, None], weights, 0.0)[window],
+        prices,
+        float(Decimal(config.initial_cash)),
+        panel.lots,
+    )
+    decision_mask = mask[window]
     return BT.simulate_portfolio(
         {},
-        np.where(mask[:, None], rounded, 0.0),
-        prices=panel.prices,
-        available=panel.available,
-        decision_mask=mask,
+        rounded,
+        prices=prices,
+        available=available,
+        decision_mask=decision_mask,
         instrument_ids=panel.instrument_ids,
         lots=panel.lots,
         costs=costs,

@@ -157,6 +157,24 @@ def _samples_from_frame(frame: Any, purge: PurgeRule) -> list[Sample]:
     return samples
 
 
+def _moment_groups(samples: Sequence[Sample]) -> list[list[Sample]]:
+    """Group sorted samples by decision moment; a group is never split.
+
+    A cross-sectional panel has several rows per timestamp. Splitting the *rows*
+    put one moment's instruments into train and another batch into validation —
+    the model then learned from the very names it was scored on, and the same
+    moment appeared on both sides of the boundary (audit P01). Windows are
+    therefore built from whole moments.
+    """
+    groups: list[list[Sample]] = []
+    for sample in samples:
+        if groups and groups[-1][0].decision_at == sample.decision_at:
+            groups[-1].append(sample)
+        else:
+            groups.append([sample])
+    return groups
+
+
 def make_folds(
     data: Any,
     n_folds: int = 4,
@@ -170,6 +188,10 @@ def make_folds(
     ``data`` may be a sequence of decision timestamps, an integer sample count
     (spaced one minute apart), or a Polars frame with ``ts`` and an optional
     ``label_available_at``.
+
+    Split boundaries are placed **between decision moments**, never inside one:
+    every instrument observed at the same timestamp lands in exactly one window
+    (train, validation or test).
     """
     rule = purge or PurgeRule.from_minutes(30)
     if embargo is not None:
@@ -206,21 +228,33 @@ def make_folds(
             ],
         )
     ordered = sorted(samples, key=lambda sample: (sample.decision_at, sample.index))
-    test_count = int(total * test_fraction)
-    fit_pool = ordered[: total - test_count]
-    test_pool = ordered[total - test_count :]
+    moments = _moment_groups(ordered)
+    total = len(samples)
+    n_moments = len(moments)
+    # A held-out tail must be expressible as a whole number of moments; a
+    # fraction that rounds to zero moments still leaves the last moment out so
+    # the "test" window is never a copy of the validation window.
+    test_moments = int(n_moments * test_fraction)
+    if test_fraction > 0 and test_moments == 0 and n_moments > 2:
+        test_moments = 1
+    fit_moments = moments[: n_moments - test_moments]
+    test_pool = [sample for group in moments[n_moments - test_moments :] for sample in group]
     test_indices = np.array([sample.index for sample in test_pool], dtype=np.int64)
 
     folds: list[Fold] = []
-    block = max(1, len(fit_pool) // (n_folds + 1))
+    block = max(1, len(fit_moments) // (n_folds + 1))
     for fold_index in range(n_folds):
-        train_block = fit_pool[: block * (fold_index + 1)]
-        validation_block = fit_pool[
-            block * (fold_index + 1) : block * (fold_index + 2) if fold_index + 1 < n_folds else len(fit_pool)
+        train_groups = fit_moments[: block * (fold_index + 1)]
+        validation_groups = fit_moments[
+            block * (fold_index + 1) : block * (fold_index + 2)
+            if fold_index + 1 < n_folds
+            else len(fit_moments)
         ]
-        if not validation_block:
+        if not validation_groups:
             continue
-        validation_start = validation_block[0].decision_at
+        train_block = [sample for group in train_groups for sample in group]
+        validation_block = [sample for group in validation_groups for sample in group]
+        validation_start = validation_groups[0][0].decision_at
         kept: list[Sample] = []
         purged = 0
         embargoed = 0
@@ -232,12 +266,49 @@ def make_folds(
                 embargoed += 1
                 continue
             kept.append(sample)
+        if not kept:
+            # A purge horizon that eats the whole train block is a configuration
+            # error, not an empty fold to be skipped silently.
+            raise ValidationError(
+                f"фолд {fold_index}: обучающая выборка пуста после purge/embargo",
+                code="empty_train_fold",
+                details={
+                    "fold": fold_index,
+                    "train_block": len(train_block),
+                    "purged": purged,
+                    "embargoed": embargoed,
+                    "purge_minutes": rule.horizon.total_seconds() / 60.0,
+                },
+            )
+        # A validation label that only becomes known inside the held-out tail
+        # would let selection depend on future data, exactly like a purged train
+        # label. Such a row is removed from validation, never from the test.
+        if test_pool:
+            test_start = test_pool[0].decision_at
+            validation_block = [
+                sample
+                for sample in validation_block
+                if sample.label_end + rule.embargo <= test_start
+            ]
+        if not validation_block:
+            raise ValidationError(
+                f"фолд {fold_index}: validation пуста после отсечения меток, "
+                "переходящих в отложенную выборку",
+                code="empty_validation_fold",
+                details={
+                    "fold": fold_index,
+                    "purge_minutes": rule.horizon.total_seconds() / 60.0,
+                },
+            )
         folds.append(
             Fold(
                 fold_index=fold_index,
                 train_indices=np.array([sample.index for sample in kept], dtype=np.int64),
                 validation_indices=np.array(
                     [sample.index for sample in validation_block], dtype=np.int64
+                ),
+                test_indices=np.array(
+                    [sample.index for sample in test_pool], dtype=np.int64
                 ),
                 train_start=kept[0].decision_at if kept else None,
                 train_end=kept[-1].decision_at if kept else None,
@@ -248,7 +319,10 @@ def make_folds(
                 detail={
                     "train_block": len(train_block),
                     "validation_block": len(validation_block),
+                    "train_moments": len(train_groups),
+                    "validation_moments": len(validation_groups),
                     "purge_horizon_minutes": rule.horizon.total_seconds() / 60.0,
+                    "grouped_by": "decision_moment",
                 },
             )
         )
@@ -259,6 +333,7 @@ def make_folds(
         )
     for fold in folds:
         assert_no_leakage(fold, purge=rule)
+        assert_indices_disjoint(fold)
     return FoldSet(folds=tuple(folds), test_indices=test_indices, purge=rule, n_samples=total)
 
 
