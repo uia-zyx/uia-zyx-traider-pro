@@ -649,7 +649,7 @@ def _is_finite(value: Any) -> bool:
 
 
 def test_screener_costs_come_from_the_fee_profile_not_the_preset(databases: Any) -> None:
-    """A preset must not invent its own tariff (audit §4 «Где подключать»)."""
+    """A preset must not invent its own tariff."""
     from traider.research import fees as FEES
     from traider.screener.strategies import strategy_params_for_preset
 
@@ -684,6 +684,44 @@ def test_a_confirmed_tariff_is_reported_as_confirmed(databases: Any) -> None:
     params = strategy_params_for_preset("balanced", fee_profile=profile)
     assert params.fee_profile_status == "confirmed"
     assert params.round_trip_cost_bps == pytest.approx(0 + 2 + 3 + 2)
+
+
+def test_screener_splits_span_the_whole_evaluated_set(databases: Any) -> None:
+    """Windows must not be taken from whichever instrument sorts first."""
+    from datetime import UTC, datetime, timedelta
+
+    from traider.screener.engine import InstrumentData, _market_splits
+
+    base = datetime(2024, 6, 3, 7, 0, tzinfo=UTC)
+
+    def _bars(start_offset_hours: int, bars: int):
+        return pl.DataFrame(
+            {
+                "ts": [base + timedelta(hours=start_offset_hours, minutes=15 * i) for i in range(bars)],
+                "open": [100.0] * bars,
+                "high": [101.0] * bars,
+                "low": [99.0] * bars,
+                "close": [100.5] * bars,
+                "volume": [1000.0] * bars,
+                "value": [100_000.0] * bars,
+            }
+        )
+
+    # The alphabetically first name has a short, late history; another spans the month.
+    short = InstrumentData("inst_a", "AAA", "A", "T", 1, _bars(start_offset_hours=24 * 25, bars=40))
+    long_one = InstrumentData("inst_b", "BBB", "B", "T", 1, _bars(start_offset_hours=0, bars=400))
+    splits = _market_splits([short, long_one])
+    assert splits["train_start"] == base.isoformat().replace("+00:00", "Z"), (
+        "the window must start with the earliest bar of the whole set"
+    )
+    assert splits["test_start"] == splits["validation_end"], "windows are contiguous"
+    assert splits["train_end"] == splits["validation_start"]
+    assert splits["validation_start"] > splits["train_start"]
+
+    only_short = _market_splits([short])
+    assert only_short["train_start"] != splits["train_start"], (
+        "a shorter set must produce its own boundaries, not inherit another's"
+    )
 
 
 def test_screener_auto_prepare_matches_the_helper_signature(databases: Any, tmp_path: Path) -> None:

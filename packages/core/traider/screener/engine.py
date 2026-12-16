@@ -569,7 +569,7 @@ def execute_screener(
             excluded=excluded,
         )
 
-    splits = _chronological_splits(tradable[0].bars, request=request)
+    splits = _market_splits(tradable)
     trade_params = strategy_params_for_preset(
         request.preset, capital=request.capital, fee_profile=_active_fee_profile()
     )
@@ -1166,8 +1166,36 @@ def _mean_turnover(frame: pl.DataFrame) -> float:
 def _chronological_splits(frame: pl.DataFrame, *, request: ScreenerRequest) -> dict[str, str]:
     """Chronological train/validation/test boundaries from the newest bar."""
     timestamps = frame.get_column("ts").sort()
-    first = timestamps[0]
-    last = timestamps[-1]
+    return _splits_from_bounds(first=timestamps[0], last=timestamps[-1])
+
+
+def _market_splits(instruments: Sequence[InstrumentData]) -> dict[str, str]:
+    """Shared window boundaries for the whole run.
+
+    The audit found the boundaries taken from ``tradable[0]`` — whichever
+    instrument sorted first by id. Every other instrument was then bucketed
+    against another security's first and last bar, so a name with a shorter or
+    later-starting history had its trades assigned to the wrong window (or to a
+    window that ended before it even traded). The run now uses one calendar
+    spanning the whole evaluated set, which is what "the same period for every
+    instrument" has to mean.
+    """
+    starts: list[Any] = []
+    ends: list[Any] = []
+    for data in instruments:
+        if data.bars.height == 0:
+            continue
+        column = data.bars.get_column("ts").sort()
+        starts.append(column[0])
+        ends.append(column[-1])
+    if not starts:
+        raise TraiderError(
+            "Нет баров для построения окон", code="no_bars_for_splits", status_code=409
+        )
+    return _splits_from_bounds(first=min(starts), last=max(ends))
+
+
+def _splits_from_bounds(*, first: Any, last: Any) -> dict[str, str]:
     span = (last - first).total_seconds()
     if span <= 0:
         iso = to_iso(last) or ""
