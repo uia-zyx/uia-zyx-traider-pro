@@ -570,7 +570,9 @@ def execute_screener(
         )
 
     splits = _chronological_splits(tradable[0].bars, request=request)
-    trade_params = strategy_params_for_preset(request.preset, capital=request.capital)
+    trade_params = strategy_params_for_preset(
+        request.preset, capital=request.capital, fee_profile=_active_fee_profile()
+    )
     factor_params = FactorParams()
 
     # One causality probe for the whole run: the factor definitions are shared by
@@ -705,8 +707,18 @@ def execute_screener(
         "costs": {
             "commission_bps": trade_params.commission_bps,
             "slippage_bps": trade_params.slippage_bps,
+            "commission_buy_bps": trade_params.commission_buy_bps,
+            "commission_sell_bps": trade_params.commission_sell_bps,
+            "slippage_buy_bps": trade_params.slippage_buy_bps,
+            "slippage_sell_bps": trade_params.slippage_sell_bps,
             "round_trip_bps": trade_params.round_trip_cost_bps,
             "max_participation": trade_params.max_participation,
+            "fee_profile": {
+                "profile_id": trade_params.fee_profile_id,
+                "version": trade_params.fee_profile_version,
+                "status": trade_params.fee_profile_status,
+                "is_confirmed_tariff": trade_params.fee_profile_status == "confirmed",
+            },
         },
         "execution": "Следующий бар после сигнала (open), стоп раньше тейка в одном баре",
         "survivorship_bias": True,
@@ -740,6 +752,29 @@ def execute_screener(
         "warnings": _run_warnings(tradable=tradable, excluded=excluded, splits=splits),
         "created_at": to_iso(utc_now()),
     }
+
+
+def _active_fee_profile():
+    """The newest saved fee scenario, or the labelled default when none exists.
+
+    The screener must price every trade with the same versioned scenario the lab
+    and the settings screen use; a missing table (fresh install, read-only test
+    run) falls back to the documented assumption rather than to an invented rate.
+    """
+    from ..research import fees as FEES
+
+    try:
+        row = get_databases().models.query_one(
+            "SELECT payload FROM fee_profiles ORDER BY created_at DESC, version DESC LIMIT 1"
+        )
+    except Exception:  # noqa: BLE001 - no table yet means "no saved scenario"
+        return FEES.profile_from_payload(None)
+    if row is None:
+        return FEES.profile_from_payload(None)
+    try:
+        return FEES.profile_from_spec(json.loads(str(row["payload"])))
+    except (json.JSONDecodeError, ValueError, TypeError):
+        return FEES.profile_from_payload(None)
 
 
 def _prepare_missing_history(
@@ -1215,6 +1250,13 @@ def _evaluate_instrument(
     params = StrategyParams(
         commission_bps=trade_params.commission_bps,
         slippage_bps=trade_params.slippage_bps,
+        commission_buy_bps=trade_params.commission_buy_bps,
+        commission_sell_bps=trade_params.commission_sell_bps,
+        slippage_buy_bps=trade_params.slippage_buy_bps,
+        slippage_sell_bps=trade_params.slippage_sell_bps,
+        fee_profile_id=trade_params.fee_profile_id,
+        fee_profile_version=trade_params.fee_profile_version,
+        fee_profile_status=trade_params.fee_profile_status,
         max_participation=trade_params.max_participation,
         stop_atr_mult=trade_params.stop_atr_mult,
         take_atr_mult=trade_params.take_atr_mult,

@@ -46,7 +46,14 @@ SHORT = -1
 
 @dataclass(frozen=True, slots=True)
 class StrategyParams:
-    """Costs, risk multiples and signal thresholds shared by all strategies."""
+    """Costs, risk multiples and signal thresholds shared by all strategies.
+
+    Costs are **per side**. A long pays the buy rate on entry and the sell rate
+    on exit, so a scenario with 0 % purchase and 0.03 % sale is charged 3 bps for
+    the round trip, not 6. ``commission_bps``/``slippage_bps`` remain as the
+    symmetric shorthand (legacy payloads and tests), and the ``fee_profile_*``
+    fields record which scenario was actually used so a report can name it.
+    """
 
     commission_bps: float = 5.0
     slippage_bps: float = 2.0
@@ -63,10 +70,28 @@ class StrategyParams:
     vwap_dev_threshold: float = 0.002
     atr_pct_max: float = 0.05
     min_ready_bars: int = 25
+    #: Independent per-side rates. ``None`` means "use the symmetric shorthand".
+    commission_buy_bps: float | None = None
+    commission_sell_bps: float | None = None
+    slippage_buy_bps: float | None = None
+    slippage_sell_bps: float | None = None
+    #: Identity of the scenario, so the run report can name it instead of a bare number.
+    fee_profile_id: str = ""
+    fee_profile_version: int = 0
+    fee_profile_status: str = ""
 
     def __post_init__(self) -> None:
-        if self.commission_bps < 0 or self.slippage_bps < 0:
-            raise ValueError("costs must not be negative")
+        for name in (
+            "commission_bps",
+            "slippage_bps",
+            "commission_buy_bps",
+            "commission_sell_bps",
+            "slippage_buy_bps",
+            "slippage_sell_bps",
+        ):
+            value = getattr(self, name)
+            if value is not None and value < 0:
+                raise ValueError("costs must not be negative")
         if not 0 < self.max_participation <= 1:
             raise ValueError("max_participation must be in (0, 1]")
         if self.stop_atr_mult <= 0 or self.take_atr_mult <= 0:
@@ -79,8 +104,27 @@ class StrategyParams:
             raise ValueError("capital_fraction must be in (0, 1]")
 
     @property
+    def buy_rate_bps(self) -> float:
+        """Broker rate plus slippage paid when buying."""
+        commission = (
+            self.commission_bps if self.commission_buy_bps is None else self.commission_buy_bps
+        )
+        slippage = self.slippage_bps if self.slippage_buy_bps is None else self.slippage_buy_bps
+        return float(commission) + float(slippage)
+
+    @property
+    def sell_rate_bps(self) -> float:
+        """Broker rate plus slippage paid when selling."""
+        commission = (
+            self.commission_bps if self.commission_sell_bps is None else self.commission_sell_bps
+        )
+        slippage = self.slippage_bps if self.slippage_sell_bps is None else self.slippage_sell_bps
+        return float(commission) + float(slippage)
+
+    @property
     def round_trip_cost_bps(self) -> float:
-        return 2.0 * (self.commission_bps + self.slippage_bps)
+        """Long round trip: buy on entry, sell on exit."""
+        return self.buy_rate_bps + self.sell_rate_bps
 
     @property
     def cost_rate(self) -> float:
@@ -112,18 +156,41 @@ class Trade:
 
 
 def strategy_params_for_preset(
-    preset: str, *, lot_size: int = 1, capital: float = 100_000.0
+    preset: str,
+    *,
+    lot_size: int = 1,
+    capital: float = 100_000.0,
+    fee_profile: Any = None,
 ) -> StrategyParams:
-    """Preset-level cost/liquidity profile.
+    """Preset-level risk/liquidity profile and the **shared** cost scenario.
 
-    A preset changes *cost assumptions and thresholds*, never metric
-    definitions: no preset can make a weak strategy look strong.
+    A preset changes *risk and thresholds*, never the tariff: the audit found the
+    preset silently setting its own ``commission_bps``/``slippage_bps`` (5/4 in
+    «волатильный», 4/1 in «ликвидный»), so two runs with the same fee profile
+    produced different net numbers. Costs now come from one versioned
+    :class:`traider.research.fees.FeeProfile`; without one the module default is
+    used and clearly labelled as a scenario, not a tariff.
     """
+    from ..research import fees as FEES
+
+    profile = fee_profile or FEES.profile_from_payload(None)
+    cost_fields = {
+        "commission_buy_bps": float(profile.buy_bps),
+        "commission_sell_bps": float(profile.sell_bps),
+        "slippage_buy_bps": float(profile.slippage_buy_bps),
+        "slippage_sell_bps": float(profile.slippage_sell_bps),
+        # The symmetric fields mirror the buy side so legacy readers of
+        # ``commission_bps`` do not disagree with the per-side arithmetic.
+        "commission_bps": float(profile.buy_bps),
+        "slippage_bps": float(profile.slippage_buy_bps),
+        "fee_profile_id": profile.profile_id,
+        "fee_profile_version": int(profile.version),
+        "fee_profile_status": profile.status,
+    }
     normalized = (preset or "balanced").strip().lower()
     if normalized in {"volatile", "high_volatility", "волатильный"}:
         return StrategyParams(
-            commission_bps=5.0,
-            slippage_bps=4.0,
+            **cost_fields,
             max_participation=0.03,
             stop_atr_mult=2.0,
             take_atr_mult=4.0,
@@ -134,8 +201,7 @@ def strategy_params_for_preset(
         )
     if normalized in {"liquid", "ликвидный"}:
         return StrategyParams(
-            commission_bps=4.0,
-            slippage_bps=1.0,
+            **cost_fields,
             max_participation=0.08,
             stop_atr_mult=1.5,
             take_atr_mult=2.5,
@@ -144,7 +210,7 @@ def strategy_params_for_preset(
             momentum_min_roc=0.0005,
             atr_pct_max=0.03,
         )
-    return StrategyParams(lot_size=lot_size, capital=capital)
+    return StrategyParams(**cost_fields, lot_size=lot_size, capital=capital)
 
 
 def compute_signal(

@@ -648,6 +648,44 @@ def _is_finite(value: Any) -> bool:
     return isinstance(value, (int, float)) and math.isfinite(float(value))
 
 
+def test_screener_costs_come_from_the_fee_profile_not_the_preset(databases: Any) -> None:
+    """A preset must not invent its own tariff (audit §4 «Где подключать»)."""
+    from traider.research import fees as FEES
+    from traider.screener.strategies import strategy_params_for_preset
+
+    profile = FEES.profile_from_payload({"buy_bps": "0", "sell_bps": "3"})
+    for preset in ("balanced", "volatile", "liquid"):
+        params = strategy_params_for_preset(preset, fee_profile=profile)
+        assert params.fee_profile_id == profile.profile_id
+        assert params.fee_profile_status == "assumption"
+        assert params.commission_sell_bps == 3.0
+        assert params.commission_buy_bps == 0.0
+        # 0 % buy + 2 bps slippage in, 3 bps sell + 2 bps slippage out.
+        assert params.round_trip_cost_bps == pytest.approx(7.0), preset
+
+
+def test_two_presets_with_one_profile_charge_the_same_round_trip(databases: Any) -> None:
+    """The same fee scenario must give the same cost regardless of the preset."""
+    from traider.screener.strategies import strategy_params_for_preset
+
+    balanced = strategy_params_for_preset("balanced")
+    volatile = strategy_params_for_preset("volatile")
+    assert balanced.round_trip_cost_bps == volatile.round_trip_cost_bps
+    assert balanced.fee_profile_id == volatile.fee_profile_id
+
+
+def test_a_confirmed_tariff_is_reported_as_confirmed(databases: Any) -> None:
+    from traider.research import fees as FEES
+    from traider.screener.strategies import strategy_params_for_preset
+
+    profile = FEES.profile_from_spec(
+        {"buy_bps": "0", "sell_bps": "3", "status": "confirmed", "profile_id": "tariff"}
+    )
+    params = strategy_params_for_preset("balanced", fee_profile=profile)
+    assert params.fee_profile_status == "confirmed"
+    assert params.round_trip_cost_bps == pytest.approx(0 + 2 + 3 + 2)
+
+
 def test_screener_auto_prepare_matches_the_helper_signature(databases: Any, tmp_path: Path) -> None:
     """Regression for the historical ``market_db`` TypeError in auto-prepare.
 
