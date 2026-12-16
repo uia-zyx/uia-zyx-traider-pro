@@ -108,6 +108,7 @@ release-образ на `127.0.0.1:8000`, данные — реальная ис
 | `routers/jobs.py` | Смешанный курсор из двух списков | `kinds=` с одной сортировкой |
 | `research/protocol.py` | Стресс-сценарии объявлены, но не исполнялись | Реальный прогон каждого сценария |
 | `routers/research.py` | Приборная панель читала все партиции ради двух дат (5,2 с) | 18 мс из строки манифеста |
+| `research/trainer.py` | График теста показывал первые 2000 прогревочных шагов (прямая линия) и скрывал результат | Кривая от первого шага оценки, равномерное прореживание |
 | `views/DeploymentsView.vue` | Экрана развёртываний не было вовсе | Экран с честным «Ожидает исполнителя» |
 
 ## 7. Проверки
@@ -124,18 +125,20 @@ release-образ на `127.0.0.1:8000`, данные — реальная ис
 
 Скриншоты в `.ui-review/`: `overview-dark-1440-final.png`,
 `overview-light-1440-final.png`, `overview-light-390-final.png`,
-`overview-light-390-verdicts.png`, `deployments-dark-1440.png`,
-`deployments-light-1440.png`, `lab-dark-1440.png`, `lab-light-1440.png`,
+`overview-light-390-verdicts.png`, `lab-results-dark-1440.png`,
+`lab-stress-dark-1440.png`, `deployments-dark-1440.png`,
+`deployments-light-1440.png`, `deployments-dark-390.png`,
 `settings-light-390.png`.
 
 ## 8. Контрольные суммы
 
 | Артефакт | Значение |
 |---|---|
-| Эксперимент | `exp_12334ab2f05d48d0900bd9d3b06b6cda` |
-| SHA-256 метрик | `4406932a0cf50c2b095b94ca2e04e5a8520e6042069e587d2a3380eb6fb1e051` |
-| Хеш набора | `636fedb3c645ce5c7cd9d2e3e7d08b95` |
-| Хеш графа | см. `metrics.graph_hash` эксперимента |
+| Эксперимент | `exp_14b8405f59fc41ecbcacbe812a5367ca` |
+| SHA-256 метрик | `7c79887251e00977c15d12eeb6c9c2e092af0729bed19cc0feca6a6b36345d86` |
+| Набор | `ds_63aff5ef532e42059c959c5c605e5636` |
+| Хеш данных | `636fedb3c645ce5c7cd9d2e3e7d08b95` |
+| Задача | `job_b61e003e32dd4ac3aa46ce20689e2ac5` |
 
 ## 9. Что обосновано на новых данных
 
