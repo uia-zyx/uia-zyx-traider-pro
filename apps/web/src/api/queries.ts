@@ -622,7 +622,16 @@ function metricsFromResult(result: Record<string, unknown> | null | undefined): 
     ...(numberOrUndefined(cv.net_pnl_pct_mean) !== undefined
       ? { net_pnl_pct_mean: numberOrUndefined(cv.net_pnl_pct_mean) }
       : {}),
-    ...(testMetrics ? { validation: cv as Record<string, string | number | null>, test: testMetrics as Record<string, string | number | null> } : {}),
+    ...(testMetrics
+      ? {
+          validation: cv as Record<string, string | number | null>,
+          test: {
+            ...(testMetrics as Record<string, unknown>),
+            // The measured stress rows live next to the metrics, not inside them.
+            ...(Array.isArray(test?.stress) ? { stress: test.stress } : {}),
+          },
+        }
+      : {}),
   }
 }
 

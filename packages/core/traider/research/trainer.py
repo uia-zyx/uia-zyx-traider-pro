@@ -1238,6 +1238,34 @@ def _selection_score(cv: dict[str, Any]) -> tuple[float, float, float]:
     )
 
 
+def _equity_view(
+    equity: list[dict[str, Any]], *, first_step: int, limit: int = 3000
+) -> list[dict[str, Any]]:
+    """The part of the curve an evaluation actually covers, evenly thinned.
+
+    ``simulate`` returns the curve from step 0 so features can warm up, but the
+    warm-up contains no decisions: a 44 000-step panel began with 2 000 flat
+    points that passed the old ``[:2000]`` cap, so the chart showed a straight
+    line at the initial capital and hid the whole result. The view starts at the
+    first evaluated step; beyond ``limit`` points it is thinned evenly and keeps
+    the last point, so the shape of the full period survives.
+    """
+    window = [
+        point
+        for point in equity
+        if isinstance(point, dict) and int(point.get("step") or 0) >= first_step
+    ]
+    if not window:
+        return equity[-limit:]
+    if len(window) <= limit:
+        return window
+    stride = max(1, len(window) // limit)
+    thinned = window[::stride]
+    if thinned[-1] is not window[-1]:
+        thinned.append(window[-1])
+    return thinned
+
+
 def evaluate_test(
     panel: Panel,
     *,
@@ -1306,7 +1334,9 @@ def evaluate_test(
     payload: dict[str, Any] = {
         "available": True,
         "metrics": metrics,
-        "equity": result.equity[:2000],
+        "equity": _equity_view(
+            result.equity, first_step=(test_steps[0] if test_steps else 0)
+        ),
     }
     if stress:
         payload["stress"] = run_stress(panel, weights, config=config, step_mask=step_mask)

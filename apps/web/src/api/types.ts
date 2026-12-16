@@ -835,7 +835,7 @@ export interface ExperimentMetrics {
   coverage_ratio?: number | string
   benchmark_return?: string | number | null
   validation?: Record<string, string | number | null>
-  test?: Record<string, string | number | null>
+  test?: Record<string, unknown>
   [key: string]: unknown
 }
 

@@ -402,6 +402,22 @@ const testSection = computed<Record<string, unknown> | null>(() => {
   return raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null
 })
 
+/**
+ * Stress rows of the *stored* snapshot.
+ *
+ * Re-opening an experiment from history keeps only the flat test metrics plus the
+ * measured stress list, so the section itself (with its ``available`` flag) is
+ * gone. Reading stress from the snapshot keeps that panel, while the
+ * "test unavailable" banner stays driven by the section — mixing the two shapes
+ * made a finished run claim its holdout was missing.
+ */
+const storedStress = computed<unknown[]>(() => {
+  const stored = experimentMetrics.value?.test
+  if (!stored || typeof stored !== 'object') return []
+  const rows = (stored as Record<string, unknown>).stress
+  return Array.isArray(rows) ? rows : []
+})
+
 const testAvailable = computed(() => {
   if (testSection.value) return testSection.value.available === true
   // History rows: `validation`/`test` are only populated when the test was available.
@@ -702,7 +718,8 @@ const cvRows = computed(() => {
  * move; the scenario list itself comes from the server's protocol.
  */
 const stressRows = computed(() => {
-  const raw = testSection.value?.stress
+  const fromResult = testSection.value?.stress
+  const raw = Array.isArray(fromResult) ? fromResult : storedStress.value
   if (!Array.isArray(raw)) return []
   return raw
     .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')

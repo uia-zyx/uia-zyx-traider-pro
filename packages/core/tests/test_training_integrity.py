@@ -177,6 +177,28 @@ def test_selection_prefers_return_then_drawdown_then_turnover() -> None:
     assert T._selection_score(strong) > T._selection_score(fragile)
 
 
+def test_the_test_curve_starts_at_the_evaluated_window(tmp_path) -> None:
+    """A flat warm-up must not become the chart (it hid the whole result)."""
+    from traider.research.trainer import _equity_view
+
+    equity = [{"step": step, "equity": 1_000_000} for step in range(5000)]
+    equity += [{"step": step, "equity": 1_000_000 - (step - 5000) * 10} for step in range(5000, 6000)]
+    view = _equity_view(equity, first_step=5000, limit=1000)
+    assert view[0]["step"] == 5000, "the view starts at the first evaluated step"
+    assert view[-1]["step"] == 5999, "the last point is always kept"
+    assert len(view) <= 1001
+    assert min(point["equity"] for point in view) < 1_000_000, (
+        "the real result must be visible, not a straight line at the initial capital"
+    )
+
+
+def test_the_test_curve_keeps_every_point_when_it_is_short() -> None:
+    from traider.research.trainer import _equity_view
+
+    equity = [{"step": step, "equity": 1000 + step} for step in range(10)]
+    assert _equity_view(equity, first_step=0, limit=3000) == equity
+
+
 def test_a_step_without_a_positive_score_stays_in_cash() -> None:
     """Negative forecasts must not be turned into a compulsory long basket."""
     panel = _built()
