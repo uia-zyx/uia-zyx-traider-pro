@@ -616,18 +616,27 @@ function metricsFromResult(result: Record<string, unknown> | null | undefined): 
 
 function foldRows(result: Record<string, unknown> | null | undefined): ExperimentFold[] | undefined {
   if (!result || typeof result !== 'object') return undefined
-  const raw = result.folds
+  // Supervised runs return `folds` at the top level; RL runs keep per-fold
+  // results inside `cv.folds` (one row per fold and seed). Both are shown.
+  const raw = Array.isArray(result.folds)
+    ? result.folds
+    : Array.isArray((result.cv as Record<string, unknown> | undefined)?.folds)
+      ? ((result.cv as Record<string, unknown>).folds as unknown[])
+      : undefined
   if (!Array.isArray(raw)) return undefined
   return raw
     .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
-    .map((item) => ({
-      fold: numberOrUndefined(item.fold),
-      metrics: (item.metrics ?? {}) as ExperimentMetrics,
-      equity_points: numberOrUndefined(item.equity_points),
-      trades: numberOrUndefined(item.trades),
-      n_train: numberOrUndefined(item.n_train),
-      n_validation: numberOrUndefined(item.n_validation),
-    }))
+    .map((item) => {
+      const foldMetrics = (item.metrics ?? {}) as Record<string, unknown>
+      return {
+        fold: numberOrUndefined(item.fold),
+        metrics: foldMetrics as ExperimentMetrics,
+        equity_points: numberOrUndefined(item.equity_points),
+        trades: numberOrUndefined(item.trades ?? foldMetrics.trade_count),
+        n_train: numberOrUndefined(item.n_train ?? foldMetrics.n_train),
+        n_validation: numberOrUndefined(item.n_validation ?? foldMetrics.n_validation),
+      }
+    })
 }
 
 function experimentFromJob(job: Job): Experiment {
@@ -677,21 +686,35 @@ function experimentFromJob(job: Job): Experiment {
 }
 
 /**
- * Experiment history derived from real `train_experiment` jobs.
+ * Experiment history derived from real research jobs.
  *
  * The backend deliberately exposes no `/api/v1/experiments` list route; the job
- * registry is the single source of truth for what was run.
+ * registry is the single source of truth for what was run. Both supervised
+ * (`train_experiment`) and portfolio RL (`rl_train`) runs appear in one list,
+ * because they are experiments from the operator's point of view.
  */
 export function useExperiments() {
   return useQuery<ExperimentList, ApiError>({
     queryKey: queryKeys.experiments,
     queryFn: async ({ signal }) => {
-      const payload = await apiGet<JobList>('/api/v1/jobs', {
-        signal,
-        params: { kind: 'train_experiment', limit: 100 },
-      })
-      const items = (payload.items ?? []).map(experimentFromJob)
-      return { items, total: payload.total ?? items.length, next_cursor: payload.next_cursor ?? null }
+      const [supervised, portfolio] = await Promise.all([
+        apiGet<JobList>('/api/v1/jobs', {
+          signal,
+          params: { kind: 'train_experiment', limit: 100 },
+        }),
+        apiGet<JobList>('/api/v1/jobs', {
+          signal,
+          params: { kind: 'rl_train', limit: 100 },
+        }),
+      ])
+      const items = [...(supervised.items ?? []), ...(portfolio.items ?? [])]
+        .map(experimentFromJob)
+        .sort((left, right) => String(right.created_at).localeCompare(String(left.created_at)))
+      return {
+        items,
+        total: (supervised.total ?? 0) + (portfolio.total ?? 0),
+        next_cursor: supervised.next_cursor ?? portfolio.next_cursor ?? null,
+      }
     },
     staleTime: 15_000,
     retry: 1,
