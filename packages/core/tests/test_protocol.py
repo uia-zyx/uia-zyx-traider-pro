@@ -181,6 +181,98 @@ def test_stress_list_changes_costs_and_never_risk() -> None:
     assert combined.max_participation == 0.01
 
 
+def test_a_stress_scenario_changes_costs_but_not_risk() -> None:
+    """A scenario may not 'pass' by quietly taking more risk."""
+    from decimal import Decimal
+
+    from traider.research import fees as FEES
+    from traider.research import trainer as T
+
+    config = T.TrainerConfig(
+        dataset="d",
+        algorithms=["Ridge"],
+        fee_profile=FEES.profile_from_payload({"buy_bps": "0", "sell_bps": "3"}),
+        risk_limits={"max_positions": 5},
+        top_k=4,
+    )
+    doubled = next(s for s in P.STRESS_SCENARIOS if s.scenario_id == "impact")
+    stressed = T._stressed_config(config, doubled)
+    assert stressed.fee_profile.slippage_buy_bps == Decimal("4.00")
+    assert stressed.risk_limits == config.risk_limits, "risk must not move"
+    assert stressed.top_k == config.top_k
+    thin = next(s for s in P.STRESS_SCENARIOS if s.scenario_id == "thin")
+    assert T._stressed_config(config, thin).max_participation == 0.01
+    both = next(s for s in P.STRESS_SCENARIOS if s.scenario_id == "both_sides")
+    rates = T._stressed_config(config, both).fee_profile
+    assert (rates.buy_bps, rates.sell_bps) == (Decimal("3"), Decimal("3"))
+
+
+def test_stress_costs_change_the_result_they_are_measuring() -> None:
+    """The scenarios must actually move the simulation, not just be listed."""
+    import numpy as np
+
+    from traider.research import fees as FEES
+    from traider.research import trainer as T
+
+    config = T.TrainerConfig(
+        dataset="d",
+        algorithms=["Ridge"],
+        feature_ids=["ret_1"],
+        initial_cash="1000000",
+        fee_profile=FEES.profile_from_payload({"buy_bps": "0", "sell_bps": "3"}),
+    )
+    panel = _stress_panel()
+    weights = np.full(panel.prices.shape[1], 1.0 / panel.prices.shape[1])
+    weights = np.tile(weights, (panel.prices.shape[0], 1))
+    mask = np.zeros(panel.prices.shape[0], dtype=bool)
+    mask[:30] = True
+    rows = T.run_stress(panel, weights, config=config, step_mask=mask)
+    by_id = {row["scenario_id"]: row for row in rows}
+    assert len(rows) == len(P.STRESS_SCENARIOS)
+    assert all(row["status"] == "measured" for row in rows), rows
+    baseline = by_id["baseline"]["net_pnl_pct"]
+    assert by_id["impact"]["net_pnl_pct"] < baseline, "double slippage must cost more"
+    assert by_id["tariff_sensitivity"]["net_pnl_pct"] <= baseline
+    assert by_id["combined"]["net_pnl_pct"] <= baseline
+
+
+def _stress_panel():
+    """A tiny, always-trading panel so every scenario is measurable."""
+    import numpy as np
+    import polars as pl
+
+    from traider.research import trainer as T
+
+    steps, instruments = 40, 2
+    prices = np.empty((steps, instruments), dtype=np.float64)
+    for column in range(instruments):
+        prices[:, column] = 100.0 + column * 10.0 + np.arange(steps) * 0.5
+    features = pl.DataFrame(
+        {
+            "instrument_id": [f"I{column}" for _ in range(steps) for column in range(instruments)],
+            "ts": list(range(steps)) * instruments,
+        }
+    ).sort(["ts", "instrument_id"])
+    matrix = np.zeros((steps * instruments, 1), dtype=np.float64)
+    labels = np.zeros(steps * instruments, dtype=np.float64)
+    step_index = np.repeat(np.arange(steps), instruments)
+    step_instrument = np.tile(np.arange(instruments), steps)
+    return T.Panel(
+        frame=features,
+        feature_ids=["ret_1"],
+        instrument_ids=["I0", "I1"],
+        prices=prices,
+        lots=[1] * instruments,
+        steps=list(range(steps)),
+        matrix=matrix,
+        labels=labels,
+        step_index=step_index,
+        step_instrument=step_instrument,
+        available=np.ones((steps, instruments), dtype=bool),
+        tradable=np.ones((steps, instruments), dtype=bool),
+    )
+
+
 def test_plan_states_the_program_before_any_result() -> None:
     plan = P.describe_plan(
         history=_history("2024-01-01T00:00:00Z"),

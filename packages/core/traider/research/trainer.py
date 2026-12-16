@@ -21,6 +21,7 @@ Honesty rules encoded here:
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import time
@@ -1209,8 +1210,18 @@ def evaluate_test(
     dataset_hash: str,
     graph_hash: str,
     params: dict[str, Any] | None = None,
+    stress: bool = True,
 ) -> dict[str, Any]:
-    """Evaluate the held-out tail once, using rules frozen on the folds."""
+    """Evaluate the held-out tail once, using rules frozen on the folds.
+
+    With ``stress`` enabled the same frozen weights are also re-simulated under
+    every declared stress scenario from ``research.protocol``. Only *cost* inputs
+    move (slippage, latency, participation, side rates) — risk limits, weights
+    and the signal stay identical, so a scenario cannot "fix" a result by taking
+    more risk. The plan makes a positive median under the combined stress a
+    condition of the first paper approval, which is impossible to honour if the
+    scenarios are never actually run.
+    """
     test_indices = np.asarray(list(fold_set.test_indices), dtype=np.int64)
     if test_indices.size == 0:
         return {"available": False, "reason": "отложенная выборка пуста"}
@@ -1256,7 +1267,89 @@ def evaluate_test(
             "frozen_rules": True,
         }
     )
-    return {"available": True, "metrics": metrics, "equity": result.equity[:2000]}
+    payload: dict[str, Any] = {
+        "available": True,
+        "metrics": metrics,
+        "equity": result.equity[:2000],
+    }
+    if stress:
+        payload["stress"] = run_stress(panel, weights, config=config, step_mask=step_mask)
+    return payload
+
+
+def run_stress(
+    panel: Panel,
+    weights: np.ndarray,
+    *,
+    config: TrainerConfig,
+    step_mask: np.ndarray,
+) -> list[dict[str, Any]]:
+    """Re-simulate the *same* weights under each declared cost scenario."""
+    from . import protocol as P
+
+    rows: list[dict[str, Any]] = []
+    for scenario in P.STRESS_SCENARIOS:
+        variant = _stressed_config(config, scenario)
+        try:
+            outcome = simulate(panel, weights, config=variant, step_mask=step_mask)
+        except Exception as exc:  # noqa: BLE001 - one scenario must not abort the run
+            rows.append(
+                {
+                    **scenario.to_dict(),
+                    "status": "failed",
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            )
+            continue
+        net = float(outcome.metrics.get("net_pnl_pct", 0.0))
+        rows.append(
+            {
+                **scenario.to_dict(),
+                "status": "measured",
+                "net_pnl_pct": round(net, 6),
+                "max_drawdown": round(float(outcome.metrics.get("max_drawdown", 0.0)), 6),
+                "turnover": round(float(outcome.metrics.get("turnover", 0.0)), 6),
+                "trade_count": int(outcome.metrics.get("trade_count", 0)),
+                "passed": net > 0.0,
+            }
+        )
+    return rows
+
+
+def _stressed_config(config: TrainerConfig, scenario: Any) -> TrainerConfig:
+    """A copy of the config with **costs** changed and risk left untouched."""
+    base = config.fee_profile or FEES.symmetric_profile(
+        commission_bps=config.commission_bps, slippage_bps=config.slippage_bps
+    )
+    buy_bps = scenario.buy_bps if scenario.buy_bps is not None else base.buy_bps
+    sell_bps = scenario.sell_bps if scenario.sell_bps is not None else base.sell_bps
+    slippage = Decimal(str(base.slippage_buy_bps)) * Decimal(str(scenario.slippage_multiplier))
+    profile = FEES.FeeProfile(
+        profile_id=f"{base.profile_id}:stress:{scenario.scenario_id}",
+        version=base.version,
+        label=f"{base.label} — {scenario.label}",
+        status="stress",
+        source=base.source,
+        currency=base.currency,
+        buy_bps=Decimal(str(buy_bps)),
+        sell_bps=Decimal(str(sell_bps)),
+        slippage_buy_bps=slippage,
+        slippage_sell_bps=slippage,
+        exchange_buy_bps=base.exchange_buy_bps,
+        exchange_sell_bps=base.exchange_sell_bps,
+        monthly_rub=base.monthly_rub,
+        assumptions=base.assumptions,
+    )
+    participation = config.max_participation
+    if scenario.max_participation is not None:
+        participation = min(float(config.max_participation), float(scenario.max_participation))
+    return dataclasses.replace(
+        config,
+        fee_profile=profile,
+        commission_bps=float(profile.buy_bps),
+        slippage_bps=float(profile.slippage_buy_bps),
+        max_participation=participation,
+    )
 
 
 def build_checkpoint(
@@ -1600,6 +1693,14 @@ def _execute(
         graph_hash=run.graph_hash,
         params=dict(best["params"]),
     )
+    if isinstance(run.test_metrics, dict) and run.test_metrics.get("stress"):
+        rows = run.test_metrics["stress"]
+        measured = [row for row in rows if row.get("status") == "measured"]
+        passed = [row for row in measured if row.get("passed")]
+        run.warnings.append(
+            f"Стресс-сценарии: положительный результат в {len(passed)} из "
+            f"{len(measured)} измеренных (стоимость менялась, риск — нет)"
+        )
 
     ctx.progress(0.93, stage="checkpoints", message="Сохранение моделей")
     for algorithm_id in config.algorithms:
