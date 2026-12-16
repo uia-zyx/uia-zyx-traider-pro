@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -59,12 +60,31 @@ from .strategies import (
     STRATEGY_NAMES,
     StrategyParams,
     Trade,
+    compute_signal,
+    prepare_signal_series,
+    simulate_from_series,
     simulate_strategy,
     strategy_params_for_preset,
 )
 
-#: Horizons the screener evaluates, in minutes.
+#: Trading day length used to convert a horizon in days into minutes:
+#: the MOEX main session 10:00–18:40 MSK (520 minutes).
+TRADING_MINUTES_PER_DAY = 520
+
+#: Horizons the screener accepts, in trading days.
+SCREENER_HORIZON_DAYS: tuple[int, ...] = (1, 3, 5, 10, 20, 30)
+
+#: Default horizon in trading days.
+DEFAULT_SCREENER_HORIZON_DAYS = 5
+
+#: Horizons the screener evaluates, in minutes (legacy minute grid used by
+#: research/renderers; day-based screener runs convert via TRADING_MINUTES_PER_DAY).
 SCREENER_HORIZONS: tuple[int, ...] = (5, 15, 30, 60, 120, 180, 360)
+
+#: Horizons in minutes for the day-based screener grid.
+SCREENER_HORIZONS_MINUTES: tuple[int, ...] = tuple(
+    days * TRADING_MINUTES_PER_DAY for days in SCREENER_HORIZON_DAYS
+)
 
 #: Presets accepted by the API.
 SCREENER_PRESETS: tuple[str, ...] = ("balanced", "volatile", "liquid")
@@ -80,9 +100,8 @@ DEFAULT_LOOKBACK_DAYS = 30
 #: aggregated locally, so no separate source interval is needed.
 DEFAULT_SCREENER_INTERVAL_MIN = 60
 
-#: Default forecast horizon; matches the hourly bar so the label spans at least
-#: one bar.
-DEFAULT_SCREENER_HORIZON_MIN = 60
+#: Default forecast horizon; matches one trading day of the main session.
+DEFAULT_SCREENER_HORIZON_MIN = DEFAULT_SCREENER_HORIZON_DAYS * TRADING_MINUTES_PER_DAY
 
 #: Default staleness bound. It must scale with the bar interval: a fresh hourly
 #: bar is up to an hour old right after it closes, plus the source delay.
@@ -90,6 +109,13 @@ DEFAULT_MAX_STALENESS_MULTIPLE = 2
 
 #: Upper bound of instruments prepared automatically inside one screener job.
 AUTO_PREPARE_UNIVERSE_LIMIT = 50
+
+#: How many of the most liquid MOEX stocks a whole-market run evaluates.
+WHOLE_MARKET_LIMIT = 50
+
+#: Universe values accepted by a run: stored history only (default) or the
+#: whole MOEX catalogue ranked by the exchange's own day turnover.
+SCREENER_UNIVERSES: tuple[str, ...] = ("history", "all")
 
 #: Minimum bars an instrument must have at a cutoff to be considered at all.
 DEFAULT_MIN_OBSERVATIONS = 120
@@ -109,6 +135,7 @@ class ScreenerRequest:
 
     interval_min: int = DEFAULT_SCREENER_INTERVAL_MIN
     horizon_min: int = DEFAULT_SCREENER_HORIZON_MIN
+    horizon_days: int | None = DEFAULT_SCREENER_HORIZON_DAYS
     positions: int = 5
     candidates: int = 20
     preset: str = "balanced"
@@ -118,9 +145,10 @@ class ScreenerRequest:
     max_staleness_minutes: int = DEFAULT_SCREENER_INTERVAL_MIN * DEFAULT_MAX_STALENESS_MULTIPLE
     capital: float = 100_000.0
     instrument_ids: list[str] | None = None
-    horizons: tuple[int, ...] = SCREENER_HORIZONS
+    horizons: tuple[int, ...] = (DEFAULT_SCREENER_HORIZON_MIN,)
     as_of: str | None = None
     auto_prepare: bool = True
+    universe: str = "history"
 
     @classmethod
     def parse(cls, raw: dict[str, Any] | None) -> ScreenerRequest:
@@ -130,12 +158,32 @@ class ScreenerRequest:
         interval_min = validate_interval(
             int(request.get("interval_min", DEFAULT_SCREENER_INTERVAL_MIN) or DEFAULT_SCREENER_INTERVAL_MIN)
         )
-        horizons = _parse_horizons(request.get("horizons"))
-        horizon_min = int(
-            request.get("horizon_min", DEFAULT_SCREENER_HORIZON_MIN) or DEFAULT_SCREENER_HORIZON_MIN
-        )
-        if horizon_min not in horizons:
-            horizons = tuple(sorted({*horizons, horizon_min}))
+        raw_days = request.get("horizons_days")
+        raw_horizon_days = request.get("horizon_days")
+        legacy_requested = "horizons" in request or "horizon_min" in request
+        horizon_days: int | None
+        if raw_days is not None or raw_horizon_days is not None:
+            days = _parse_horizon_days(raw_days, raw_horizon_days)
+            horizon_days = (
+                int(raw_horizon_days) if raw_horizon_days is not None else days[0]
+            )
+            horizons = tuple(sorted({*days, horizon_days}))
+            horizons = tuple(day * TRADING_MINUTES_PER_DAY for day in horizons)
+            horizon_min = horizon_days * TRADING_MINUTES_PER_DAY
+        elif legacy_requested:
+            # Legacy callers still send horizons in minutes.
+            horizons = _parse_horizons(request.get("horizons"))
+            horizon_min = int(
+                request.get("horizon_min", DEFAULT_SCREENER_HORIZON_MIN)
+                or DEFAULT_SCREENER_HORIZON_MIN
+            )
+            if horizon_min not in horizons:
+                horizons = tuple(sorted({*horizons, horizon_min}))
+            horizon_days = None
+        else:
+            horizon_days = DEFAULT_SCREENER_HORIZON_DAYS
+            horizon_min = horizon_days * TRADING_MINUTES_PER_DAY
+            horizons = (horizon_min,)
 
         positions = int(request.get("positions", 5) or 5)
         default_candidates = positions * 4
@@ -170,6 +218,14 @@ class ScreenerRequest:
                 field_errors=[_fe("preset", f"допустимо: {list(SCREENER_PRESETS)}")],
             )
 
+        universe = str(request.get("universe") or "history").strip().lower()
+        if universe not in SCREENER_UNIVERSES:
+            raise ValidationError(
+                f"unknown universe {universe!r}",
+                code="invalid_universe",
+                field_errors=[_fe("universe", f"допустимо: {list(SCREENER_UNIVERSES)}")],
+            )
+
         lookback = int(request.get("lookback_days", DEFAULT_LOOKBACK_DAYS) or DEFAULT_LOOKBACK_DAYS)
         if lookback < 3:
             raise ValidationError(
@@ -198,6 +254,7 @@ class ScreenerRequest:
         return cls(
             interval_min=interval_min,
             horizon_min=horizon_min,
+            horizon_days=horizon_days,
             positions=positions,
             candidates=candidates,
             preset=preset,
@@ -215,6 +272,7 @@ class ScreenerRequest:
             horizons=horizons,
             as_of=request.get("as_of"),
             auto_prepare=bool(request.get("auto_prepare", True)),
+            universe=universe,
         )
 
     @property
@@ -389,6 +447,10 @@ def execute_screener(
     settings = get_settings()
     store = BarStore(settings.parquet_root)
     market_db = get_databases().market
+    timings: dict[str, int] = {}
+
+    def _mark(name: str, since: float) -> None:
+        timings[name] = int(round((time.perf_counter() - since) * 1000.0))
 
     history_end = as_of
     history_start = as_of - timedelta(days=request.lookback_days)
@@ -407,12 +469,15 @@ def execute_screener(
     # "нет истории" exclusions and drowned the real candidates. An explicit
     # ``instrument_ids`` list (the dataset's instruments) is always honoured.
     if not request.instrument_ids:
-        with_history = _instruments_with_any_bars(store, instruments)
-        if with_history:
-            instruments = with_history
+        if request.universe == "all":
+            instruments = _whole_market_universe(instruments)
+        else:
+            with_history = _instruments_with_any_bars(market_db, instruments)
+            if with_history:
+                instruments = with_history
 
     if ctx is not None:
-        ctx.progress(0.05, stage="Загрузка", message=f"Инструментов: {len(instruments)}")
+        ctx.progress(0.05, stage="Подготовка данных", message=f"Инструментов: {len(instruments)}")
 
     # Instruments with no stored history yet would otherwise all land in
     # ``excluded`` with "prepare the data" and make the run useless. Download
@@ -421,17 +486,21 @@ def execute_screener(
     # does not compete with anything else.
     prepared = 0
     if request.auto_prepare:
+        prep_started = time.perf_counter()
         prepared = _prepare_missing_history(
             ctx,
             request=request,
             instruments=instruments,
+            market_db=market_db,
             store=store,
             history_start=history_start,
             history_end=history_end,
         )
+        _mark("prepare_ms", prep_started)
         if prepared and ctx is not None:
-            ctx.progress(0.05, stage="Загрузка", message=f"Подготовлено инструментов: {prepared}")
+            ctx.progress(0.05, stage="Подготовка данных", message=f"Подготовлено инструментов: {prepared}")
 
+    read_started = time.perf_counter()
     datasets: list[InstrumentData] = []
     excluded: list[ExclusionRecord] = []
     for index, instrument in enumerate(instruments):
@@ -440,8 +509,8 @@ def execute_screener(
             if index % 10 == 0:
                 ctx.progress(
                     0.05 + 0.25 * (index / max(1, len(instruments))),
-                    stage="Загрузка",
-                    message=f"{instrument['secid']}",
+                    stage="Чтение истории",
+                    message=f"{instrument['secid']} ({index + 1}/{len(instruments)})",
                 )
         frame = store.read_bars(
             instrument["instrument_id"],
@@ -470,15 +539,18 @@ def execute_screener(
                 bars=frame,
             )
         )
+    _mark("read_ms", read_started)
 
     if not datasets:
-        return _empty_payload(
+        payload = _empty_payload(
             request=request,
             run_id=run_id,
             message="Нет загруженной истории: сначала выполните «Подготовить историю»",
             warning="Для выбранного интервала нет баров",
             excluded=excluded,
         )
+        payload["summary"]["timings_ms"] = timings
+        return payload
 
     tradable, filtered_out = _apply_tradability(
         datasets, request=request, as_of=as_of
@@ -513,6 +585,7 @@ def execute_screener(
         )
 
     per_instrument: list[dict[str, Any]] = []
+    eval_started = time.perf_counter()
     for index, data in enumerate(tradable):
         if ctx is not None:
             ctx.check_cancelled()
@@ -520,7 +593,7 @@ def execute_screener(
                 ctx.progress(
                     0.35 + 0.45 * (index / max(1, len(tradable))),
                     stage="Оценка",
-                    message=f"{data.secid}",
+                    message=f"{data.secid} ({index + 1}/{len(tradable)})",
                 )
         record = _evaluate_instrument(
             data,
@@ -532,6 +605,7 @@ def execute_screener(
         )
         if record is not None:
             per_instrument.append(record)
+    _mark("evaluate_ms", eval_started)
 
     if not per_instrument:
         payload = _empty_payload(
@@ -542,8 +616,10 @@ def execute_screener(
             excluded=excluded,
         )
         payload["summary"]["universe_size"] = len(tradable)
+        payload["summary"]["timings_ms"] = timings
         return payload
 
+    scoring_started = time.perf_counter()
     if ctx is not None:
         ctx.progress(0.85, stage="Скоринг", message="Ранжирование по walk-forward")
 
@@ -586,6 +662,7 @@ def execute_screener(
                     "selection_reason", "Недостаточно данных для ранжирования."
                 ),
                 "horizon_min": row["horizon_min"],
+                "horizon_days": _minutes_to_days(row["horizon_min"]),
                 "strategy": row["strategy"],
                 "net_expectancy": row["validation"].get("net_expectancy", 0.0),
                 "median_trade_return": row["validation"].get("median_trade_return", 0.0),
@@ -608,13 +685,16 @@ def execute_screener(
         item["rank"] = position
 
     selected = results[: request.positions]
+    _mark("scoring_ms", scoring_started)
     summary = {
         "universe_size": len(tradable),
         "evaluated": len(per_instrument),
         "excluded_count": len(excluded),
         "positions": len(selected),
         "candidates": request.candidates,
+        "horizon_days": request.horizon_days,
         "horizons": list(request.horizons),
+        "timings_ms": timings,
         "splits": {
             "train": {"start": splits["train_start"], "end": splits["train_end"]},
             "validation": {"start": splits["validation_start"], "end": splits["validation_end"]},
@@ -648,6 +728,7 @@ def execute_screener(
         "preset": request.preset,
         "interval_min": request.interval_min,
         "horizon_min": request.horizon_min,
+        "horizon_days": request.horizon_days,
         "positions": request.positions,
         "results": results,
         "selected": selected,
@@ -666,6 +747,7 @@ def _prepare_missing_history(
     *,
     request: ScreenerRequest,
     instruments: Sequence[dict[str, Any]],
+    market_db: Database,
     store: BarStore,
     history_start: datetime,
     history_end: datetime,
@@ -685,7 +767,7 @@ def _prepare_missing_history(
     from ..market.sync import SyncRequest, ensure_interval_history, sync_history
 
     missing = _instruments_without_bars(
-        store, instruments, request, history_start, history_end
+        market_db, store, instruments, request, history_start, history_end
     )
     if not missing:
         return 0
@@ -698,7 +780,7 @@ def _prepare_missing_history(
     )
 
     missing = _instruments_without_bars(
-        store, instruments, request, history_start, history_end
+        market_db, store, instruments, request, history_start, history_end
     )
     if not missing:
         return 0
@@ -706,7 +788,11 @@ def _prepare_missing_history(
     if not selected:
         return 0
 
-    ctx.progress(0.02, stage="Подготовка данных", message=f"Загрузка истории: {len(selected)}")
+    ctx.progress(
+        0.02,
+        stage="Подготовка данных",
+        message=f"Загрузка истории: {len(selected)} из {len(instruments)}",
+    )
     parsed = SyncRequest(
         interval_min=1,
         start_day=history_start.date(),
@@ -720,25 +806,104 @@ def _prepare_missing_history(
 
 
 def _instruments_with_any_bars(
-    store: BarStore, instruments: Sequence[dict[str, Any]]
+    market_db: Database, instruments: Sequence[dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    """Instrument rows that own at least one stored bar (any interval)."""
-    available: set[str] = set()
-    for path in store.list_partitions():
-        try:
-            available.add(path.parents[1].name.split("=", 1)[1])
-        except (IndexError, ValueError):
-            continue
+    """Instrument rows that own at least one stored bar (any interval).
+
+    Uses the indexed ``bar_coverage`` table instead of walking the parquet
+    filesystem; falls back to the caller's list when coverage is empty so a
+    store written without coverage metadata still works.
+    """
+    try:
+        rows = market_db.query_all(
+            "SELECT DISTINCT instrument_id FROM bar_coverage WHERE bar_count > 0"
+        )
+    except Exception:  # noqa: BLE001 - missing metadata must not stop the run
+        return []
+    available = {str(row["instrument_id"]) for row in rows}
+    if not available:
+        return []
     return [item for item in instruments if str(item["instrument_id"]) in available]
 
 
+def _whole_market_universe(
+    instruments: Sequence[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Most liquid MOEX stocks by today's exchange turnover (ISS ``VALTODAY``).
+
+    The run then evaluates this bounded top list, so a whole-market scan stays
+    inside the heavy-job budget while still ranking the exchange's real leaders
+    instead of an arbitrary catalogue slice. If the bulk market-data request
+    fails, the catalogue is returned unchanged and the usual history-based
+    filtering decides.
+    """
+    from ..market.iss import MoexClient, rows_to_dicts
+
+    try:
+        block = MoexClient().fetch_marketdata()
+    except Exception:  # noqa: BLE001 - a market-wide scan must not die on quotes
+        return list(instruments)
+
+    turnover: dict[str, float] = {}
+    for row in rows_to_dicts(block):
+        secid = str(row.get("SECID") or "").strip().upper()
+        if not secid:
+            continue
+        raw = row.get("VALTODAY")
+        try:
+            value = float(str(raw).replace(",", ".")) if raw not in (None, "") else 0.0
+        except ValueError:
+            value = 0.0
+        if math.isfinite(value) and value > 0:
+            turnover[secid] = value
+    if not turnover:
+        return list(instruments)
+
+    ranked = sorted(instruments, key=lambda item: -turnover.get(str(item["secid"]).upper(), 0.0))
+    return ranked[:WHOLE_MARKET_LIMIT]
+
+
 def _instruments_without_bars(
+    market_db: Database,
     store: BarStore,
     instruments: Sequence[dict[str, Any]],
     request: ScreenerRequest,
     history_start: datetime,
     history_end: datetime,
 ) -> list[dict[str, Any]]:
+    """Instruments with no bars in the window, resolved from ``bar_coverage``.
+
+    Only falls back to reading parquet when coverage metadata is missing for the
+    whole window, so a warm store performs a single SQL query instead of one
+    file read per instrument.
+    """
+    start_day = history_start.date().isoformat()
+    end_day = history_end.date().isoformat()
+    try:
+        rows = market_db.query_all(
+            "SELECT DISTINCT instrument_id FROM bar_coverage"
+            " WHERE interval_min=? AND day>=? AND day<=? AND bar_count>0",
+            (request.interval_min, start_day, end_day),
+        )
+    except Exception:  # noqa: BLE001 - fall back to a direct read below
+        rows = []
+    covered = {str(row["instrument_id"]) for row in rows}
+    if covered:
+        return [item for item in instruments if str(item["instrument_id"]) not in covered]
+    # Coverage may only be missing for this interval while other intervals have
+    # metadata; do not trust an empty set blindly — verify by reading.
+    any_coverage = False
+    try:
+        any_coverage = bool(
+            market_db.scalar(
+                "SELECT COUNT(*) FROM bar_coverage WHERE day>=? AND day<=?",
+                (start_day, end_day),
+            )
+        )
+    except Exception:  # noqa: BLE001
+        any_coverage = False
+    if any_coverage:
+        return list(instruments)
     missing: list[dict[str, Any]] = []
     for instrument in instruments:
         if not store.read_bars(
@@ -1057,15 +1222,20 @@ def _evaluate_instrument(
     best_key: tuple[float, float] | None = None
 
     for strategy in STRATEGY_NAMES:
+        enriched = compute_signal(
+            factor_frame, strategy, params, factor_params=factor_params
+        )
+        if not bool(enriched.get_column("signal").ne(0).any()):
+            continue
+        series = prepare_signal_series(enriched)
         for horizon in request.horizons:
-            trades = simulate_strategy(
-                factor_frame,
+            trades = simulate_from_series(
+                series,
                 strategy,  # type: ignore[arg-type]
                 horizon,
                 params,
                 interval_min=request.interval_min,
                 instrument_id=data.instrument_id,
-                factor_params=factor_params,
             )
             if not trades:
                 continue
@@ -1226,6 +1396,62 @@ def _min_trades_for(request: ScreenerRequest) -> int:
     return 5
 
 
+def _parse_horizon_days(raw_days: Any, raw_horizon_days: Any) -> tuple[int, ...]:
+    """Validate horizon values expressed in trading days."""
+    allowed = set(SCREENER_HORIZON_DAYS)
+    raw_items: list[Any]
+    field_name = "horizons_days"
+    if raw_days is not None:
+        if not isinstance(raw_days, (list, tuple)):
+            raise ValidationError(
+                "horizons_days must be a list of trading days",
+                code="invalid_horizons",
+                field_errors=[_fe("horizons_days", "ожидался список горизонтов в днях")],
+            )
+        raw_items = list(raw_days)
+        if raw_horizon_days is not None:
+            raw_items.append(raw_horizon_days)
+    else:
+        field_name = "horizon_days"
+        raw_items = [raw_horizon_days]
+    values: list[int] = []
+    for item in raw_items:
+        try:
+            days = int(item)
+        except (TypeError, ValueError):
+            continue
+        if days in allowed:
+            values.append(days)
+        else:
+            raise ValidationError(
+                f"unsupported horizon days: {item!r}",
+                code="invalid_horizons",
+                field_errors=[
+                    _fe(
+                        field_name,
+                        f"допустимо дней: {list(SCREENER_HORIZON_DAYS)}",
+                        "unsupported",
+                    )
+                ],
+            )
+    if not values:
+        return (DEFAULT_SCREENER_HORIZON_DAYS,)
+    return tuple(sorted(set(values)))
+
+
+def _minutes_to_days(minutes: Any) -> int | None:
+    """Whole trading days represented by a legacy minute horizon, if any."""
+    try:
+        value = int(minutes)
+    except (TypeError, ValueError):
+        return None
+    if value <= 0:
+        return None
+    if value % TRADING_MINUTES_PER_DAY == 0:
+        return value // TRADING_MINUTES_PER_DAY
+    return None
+
+
 def _parse_horizons(raw: Any) -> tuple[int, ...]:
     if not raw:
         return SCREENER_HORIZONS
@@ -1305,6 +1531,7 @@ def _request_payload(request: ScreenerRequest) -> dict[str, Any]:
     return {
         "interval_min": request.interval_min,
         "horizon_min": request.horizon_min,
+        "horizon_days": request.horizon_days,
         "positions": request.positions,
         "candidates": request.candidates,
         "preset": request.preset,
@@ -1314,6 +1541,7 @@ def _request_payload(request: ScreenerRequest) -> dict[str, Any]:
         "max_staleness_minutes": request.max_staleness_minutes,
         "capital": request.capital,
         "instrument_ids": request.instrument_ids,
+        "universe": request.universe,
         "horizons": list(request.horizons),
         "as_of": request.as_of,
         "fittable_splits": list(FITTABLE_SPLITS),
@@ -1375,10 +1603,43 @@ def list_runs(
         "SELECT * FROM screener_runs ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?",
         (limit, offset),
     )
-    return [_serialize_run(row) for row in rows], total
+    return [_serialize_run(row, light=True) for row in rows], total
 
 
-def _serialize_run(row: Any) -> dict[str, Any]:
+_LIGHT_RESULT_FIELDS: tuple[str, ...] = (
+    "instrument_id",
+    "secid",
+    "short_name",
+    "score",
+    "rank",
+    "score_components",
+    "selection_reason",
+    "horizon_min",
+    "horizon_days",
+    "strategy",
+    "net_expectancy",
+    "median_trade_return",
+    "share_positive_windows",
+    "max_drawdown",
+    "turnover",
+    "trade_count",
+    "uncertainty",
+    "liquidity",
+    "freshness",
+)
+
+
+def _strip_windows(item: dict[str, Any]) -> dict[str, Any]:
+    """Drop per-window arrays from split metrics (not used by the SPA)."""
+    cleaned = dict(item)
+    for split in ("train", "validation", "test"):
+        metrics = cleaned.get(split)
+        if isinstance(metrics, dict):
+            cleaned[split] = {key: value for key, value in metrics.items() if key != "windows"}
+    return cleaned
+
+
+def _serialize_run(row: Any, *, light: bool = False) -> dict[str, Any]:
     data = dict(row)
     for field_name, fallback in (
         ("params", {}),
@@ -1393,6 +1654,14 @@ def _serialize_run(row: Any) -> dict[str, Any]:
             data[field_name] = fallback
 
     results = [item for item in data["results"] if isinstance(item, dict)]
+    if light:
+        results = [
+            {key: item[key] for key in _LIGHT_RESULT_FIELDS if key in item}
+            for item in results
+        ]
+        data["excluded"] = []
+    else:
+        results = [_strip_windows(item) for item in results]
     data["results"] = results
     selected_limit = int(data.get("positions") or 0)
     data["selected"] = results[:selected_limit] if selected_limit > 0 else results
@@ -1440,8 +1709,11 @@ def _fe(field: str, message: str, code: str = "invalid") -> FieldError:
 __all__ = [
     "DEFAULT_LOOKBACK_DAYS",
     "DEFAULT_MIN_OBSERVATIONS",
+    "DEFAULT_SCREENER_HORIZON_DAYS",
     "SCREENER_HORIZONS",
+    "SCREENER_HORIZON_DAYS",
     "SCREENER_PRESETS",
+    "TRADING_MINUTES_PER_DAY",
     "ExclusionRecord",
     "InstrumentData",
     "ScreenerRequest",

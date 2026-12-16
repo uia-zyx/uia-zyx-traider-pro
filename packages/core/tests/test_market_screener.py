@@ -34,10 +34,13 @@ from traider.market.resample import (
     resample,
 )
 from traider.screener.engine import (
+    SCREENER_HORIZON_DAYS,
+    TRADING_MINUTES_PER_DAY,
     ExclusionRecord,
     InstrumentData,
     ScreenerRequest,
     _apply_tradability,
+    _serialize_run,
 )
 from traider.screener.factors import (
     FactorParams,
@@ -54,6 +57,8 @@ from traider.screener.strategies import (
     NO_SIGNAL,
     StrategyParams,
     compute_signal,
+    prepare_signal_series,
+    simulate_from_series,
     simulate_strategy,
 )
 
@@ -446,6 +451,14 @@ def test_tradability_excludes_short_history_and_bad_status() -> None:
     assert len(tradable) + len(excluded) == len(datasets)
 
 
+def test_screener_universe_defaults_to_history_and_accepts_all() -> None:
+    """A whole-market scan is an explicit opt-in, never the silent default."""
+    assert ScreenerRequest.parse({}).universe == "history"
+    assert ScreenerRequest.parse({"universe": "all"}).universe == "all"
+    with pytest.raises(Exception):
+        ScreenerRequest.parse({"universe": "everything"})
+
+
 # ---------------------------------------------------------------------------
 # 6. Auto-refresh is inert on an empty database
 # ---------------------------------------------------------------------------
@@ -633,3 +646,70 @@ def test_factors_do_not_reference_the_future() -> None:
 
 def _is_finite(value: Any) -> bool:
     return isinstance(value, (int, float)) and math.isfinite(float(value))
+
+
+def test_screener_horizon_is_configured_in_trading_days() -> None:
+    """Horizon options are trading days; minutes are derived internally."""
+    assert TRADING_MINUTES_PER_DAY == 520
+    assert SCREENER_HORIZON_DAYS == (1, 3, 5, 10, 20, 30)
+
+    parsed = ScreenerRequest.parse({"horizon_days": 5, "horizons_days": [5]})
+    assert parsed.horizon_days == 5
+    assert parsed.horizon_min == 5 * TRADING_MINUTES_PER_DAY
+    assert parsed.horizons == (5 * TRADING_MINUTES_PER_DAY,)
+
+    # A single selected day is evaluated, not the whole 7-horizon grid.
+    single = ScreenerRequest.parse({"horizon_days": 3, "horizons_days": [3]})
+    assert single.horizons == (3 * TRADING_MINUTES_PER_DAY,)
+
+    # Legacy callers that still send minutes keep working without a day label.
+    legacy = ScreenerRequest.parse({"horizon_min": 60})
+    assert legacy.horizon_days is None
+    assert 60 in legacy.horizons
+
+
+def test_screener_rejects_unsupported_horizon_days() -> None:
+    with pytest.raises(Exception):
+        ScreenerRequest.parse({"horizon_days": 7, "horizons_days": [7]})
+    with pytest.raises(Exception):
+        ScreenerRequest.parse({"horizons_days": "5"})
+
+
+def test_presimulated_signal_series_matches_simulate_strategy() -> None:
+    """Preparing a signal series once per strategy must not change trades."""
+    frame = frame_of(make_session_bars(SESSION_START, 180, drift=0.05))
+    params = StrategyParams(min_ready_bars=25)
+    direct = simulate_strategy(
+        frame, "breakout", 30, params, interval_min=1, instrument_id="x"
+    )
+
+    enriched = compute_signal(frame, "breakout", params)
+    series = prepare_signal_series(enriched)
+    reused = [
+        simulate_from_series(series, "breakout", horizon, params, interval_min=1, instrument_id="x")
+        for horizon in (30, 60)
+    ]
+    assert reused[0] == direct
+
+
+def test_light_run_list_strips_heavy_fields() -> None:
+    row = {
+        "params": "{\"horizon_days\": 5}",
+        "results": (
+            "[{\"instrument_id\": \"i1\", \"secid\": \"SBER\", \"score\": 1.0,"
+            " \"train\": {\"windows\": [1, 2], \"trade_count\": 3},"
+            " \"validation\": {\"windows\": [1]}, \"test\": {\"windows\": [1]}}]"
+        ),
+        "excluded": "[{\"reason\": \"x\"}]",
+        "summary": "{\"survivorship_bias_reason\": \"r\"}",
+        "positions": 1,
+    }
+    light = _serialize_run(row, light=True)
+    assert light["excluded"] == []
+    assert "train" not in light["results"][0]
+    assert light["results"][0]["secid"] == "SBER"
+    assert light["selected"] == light["results"]
+
+    full = _serialize_run(row)
+    assert "windows" not in full["results"][0]["train"]
+    assert full["results"][0]["train"]["trade_count"] == 3

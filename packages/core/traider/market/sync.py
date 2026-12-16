@@ -819,14 +819,18 @@ def ensure_interval_history(
         ids = sorted({path.parents[1].name.split("=", 1)[1] for path in partitions})
     written: dict[str, int] = {}
     for instrument_id in ids:
+        if _coverage_has_bars(market_db, instrument_id, interval_min, start_day, end_day):
+            continue
         existing = store.read_bars(
             instrument_id, interval_min, start_day=start_day, end_day=end_day
         )
         if existing.height > 0:
             continue
-        source = store.read_bars(instrument_id, 1, start_day=start_day, end_day=end_day)
-        if source.height == 0:
-            continue
+        has_source = _coverage_has_bars(market_db, instrument_id, 1, start_day, end_day)
+        if not has_source:
+            source = store.read_bars(instrument_id, 1, start_day=start_day, end_day=end_day)
+            if source.height == 0:
+                continue
         results = _aggregate_stored_intervals(
             market_db,
             store=store,
@@ -838,6 +842,30 @@ def ensure_interval_history(
         )
         written[instrument_id] = sum(results)
     return written
+
+
+def _coverage_has_bars(
+    market_db: Database,
+    instrument_id: str,
+    interval_min: int,
+    start_day: date,
+    end_day: date,
+) -> bool:
+    """True when coverage metadata confirms stored bars for the interval window."""
+    try:
+        rows = market_db.scalar(
+            "SELECT COUNT(*) FROM bar_coverage WHERE instrument_id=? AND interval_min=?"
+            " AND day>=? AND day<=? AND bar_count>0",
+            (
+                instrument_id,
+                int(interval_min),
+                start_day.isoformat(),
+                end_day.isoformat(),
+            ),
+        )
+    except Exception:  # noqa: BLE001 - missing metadata falls back to reads
+        return False
+    return bool(rows)
 
 
 def _group_by_session_day(rows: list[dict[str, Any]]) -> dict[date, list[dict[str, Any]]]:

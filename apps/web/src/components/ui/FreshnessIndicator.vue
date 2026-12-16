@@ -12,6 +12,12 @@ const props = withDefaults(
   defineProps<{
     /** ISO timestamp from the API (UTC with `Z`). */
     at?: string | null
+    /**
+     * Reference moment for the age/threshold comparison. Historical screener
+     * runs pass the run's decision moment (`as_of`) so data that was current at
+     * that moment is not flagged stale just because the clock moved on.
+     */
+    reference?: string | number | Date | null
     /** Prefix label, e.g. «свечи» or «котировка». */
     label?: string
     /** Seconds within which the data counts as fresh. */
@@ -26,6 +32,7 @@ const props = withDefaults(
   }>(),
   {
     at: null,
+    reference: null,
     label: '',
     warmSec: 60,
     staleSec: 600,
@@ -48,11 +55,22 @@ onBeforeUnmount(() => {
   if (timer) clearInterval(timer)
 })
 
+const referenceMs = computed(() => {
+  const raw = props.reference
+  if (raw === null || raw === undefined || raw === '') return now.value
+  const date = raw instanceof Date ? raw : new Date(raw)
+  return Number.isNaN(date.getTime()) ? now.value : date.getTime()
+})
+
 const level = computed<Freshness>(() =>
-  freshnessOf(props.at, { warmSec: props.warmSec, staleSec: props.staleSec }, now.value),
+  freshnessOf(
+    props.at,
+    { warmSec: props.warmSec, staleSec: props.staleSec },
+    referenceMs.value,
+  ),
 )
 
-const relative = computed(() => (props.at ? formatAge(props.at, now.value) : DASH))
+const relative = computed(() => (props.at ? formatAge(props.at, referenceMs.value) : DASH))
 const absolute = computed(() => formatDateTime(props.at))
 
 const icon = computed(() => {

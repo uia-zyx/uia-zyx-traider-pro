@@ -43,6 +43,7 @@ class ScreenerRunRequest(StrictRequest):
 
     interval_min: int = DEFAULT_SCREENER_INTERVAL_MIN
     horizon_min: int = DEFAULT_SCREENER_HORIZON_MIN
+    horizon_days: int | None = None
     positions: int = 5
     candidates: int = 20
     preset: str = "balanced"
@@ -53,8 +54,10 @@ class ScreenerRunRequest(StrictRequest):
     capital: float = 100_000.0
     instrument_ids: list[str] | None = None
     horizons: list[int] | None = None
+    horizons_days: list[int] | None = None
     as_of: str | None = None
     auto_prepare: bool = True
+    universe: str = "history"
 
 
 class ScreenerRunDto(ApiModel):
@@ -64,6 +67,7 @@ class ScreenerRunDto(ApiModel):
     as_of: str
     preset: str
     horizon_min: int
+    horizon_days: int | None = None
     interval_min: int
     positions: int
     params: dict[str, Any]
@@ -105,6 +109,7 @@ async def start_run(
         "run_id": run_id,
         "interval_min": parsed.interval_min,
         "horizon_min": parsed.horizon_min,
+        "horizon_days": parsed.horizon_days,
         "positions": parsed.positions,
         "candidates": parsed.candidates,
         "preset": parsed.preset,
@@ -117,6 +122,7 @@ async def start_run(
         "horizons": list(parsed.horizons),
         "as_of": parsed.as_of_iso,
         "auto_prepare": parsed.auto_prepare,
+        "universe": parsed.universe,
         "trigger": "manual",
     }
     request_id = getattr(request.state, "request_id", "")
@@ -207,16 +213,25 @@ def _dto(row: dict[str, Any]) -> ScreenerRunDto:
     events_url = (
         f"/api/v1/jobs/{row['job_id']}/events" if row.get("job_id") else None
     )
+    params = row.get("params") or {}
+    horizon_min = int(row["horizon_min"])
+    raw_days = params.get("horizon_days")
+    horizon_days = (
+        int(raw_days)
+        if raw_days is not None
+        else (horizon_min // 520 if horizon_min % 520 == 0 and horizon_min > 0 else None)
+    )
     return ScreenerRunDto(
         run_id=str(row["run_id"]),
         job_id=row.get("job_id"),
         status=str(row["status"]),
         as_of=str(row["as_of"]),
         preset=str(row["preset"]),
-        horizon_min=int(row["horizon_min"]),
+        horizon_min=horizon_min,
+        horizon_days=horizon_days,
         interval_min=int(row["interval_min"]),
         positions=int(row["positions"]),
-        params=row.get("params") or {},
+        params=params,
         results=row.get("results") or [],
         excluded=row.get("excluded") or [],
         summary=row.get("summary") or {},

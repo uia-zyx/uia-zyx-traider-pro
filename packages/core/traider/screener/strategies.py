@@ -216,33 +216,14 @@ def compute_signal(
     )
 
 
-def simulate_strategy(
-    frame: pl.DataFrame,
-    strategy: StrategyName,
-    horizon_min: int,
-    params: StrategyParams | None = None,
-    *,
-    interval_min: int | None = None,
-    instrument_id: str = "",
-    factor_params: FactorParams | None = None,
-) -> list[Trade]:
-    """One forward pass: signal on ``t``, execution on ``t+1``, management after.
+def prepare_signal_series(enriched: pl.DataFrame) -> dict[str, list[object]]:
+    """Convert a signal-enriched frame to Python lists once per strategy.
 
-    ``frame`` must be sorted by ``ts`` and describe a single instrument.
-    Positions do not overlap: while a trade is open, further signals are ignored.
+    The simulation loop is pure Python; converting the columns once and reusing
+    the lists across horizons avoids repeating the work for every horizon.
     """
-    cfg = params or StrategyParams()
-    if horizon_min <= 0:
-        raise ValueError("horizon_min must be positive")
-    if frame.height < cfg.min_ready_bars + 2:
-        return []
-
-    enriched = compute_signal(frame, strategy, cfg, factor_params=factor_params)
-    step_minutes = int(interval_min or _infer_interval_minutes(enriched))
-    bars_ahead = max(1, int(math.ceil(horizon_min / max(1, step_minutes))))
-
-    signals = [int(value or 0) for value in enriched.get_column("signal").to_list()]
-    series = {
+    return {
+        "signal": [int(value or 0) for value in enriched.get_column("signal").to_list()],
         "ts": enriched.get_column("ts").to_list(),
         "open": enriched.get_column("open").to_list(),
         "high": enriched.get_column("high").to_list(),
@@ -252,6 +233,27 @@ def simulate_strategy(
         "atr": enriched.get_column("atr_n").to_list(),
     }
 
+
+def simulate_from_series(
+    series: dict[str, list[object]],
+    strategy: StrategyName,
+    horizon_min: int,
+    params: StrategyParams | None = None,
+    *,
+    interval_min: int,
+    instrument_id: str = "",
+) -> list[Trade]:
+    """Forward pass over pre-prepared series (signal on ``t``, execution ``t+1``)."""
+    cfg = params or StrategyParams()
+    if horizon_min <= 0:
+        raise ValueError("horizon_min must be positive")
+    if len(series["signal"]) < cfg.min_ready_bars + 2:
+        return []
+
+    step_minutes = max(1, int(interval_min))
+    bars_ahead = max(1, int(math.ceil(horizon_min / step_minutes)))
+
+    signals = series["signal"]
     trades: list[Trade] = []
     index = 0
     total = len(signals)
@@ -276,6 +278,40 @@ def simulate_strategy(
         trades.append(trade)
         index = exit_index + 1
     return trades
+
+
+def simulate_strategy(
+    frame: pl.DataFrame,
+    strategy: StrategyName,
+    horizon_min: int,
+    params: StrategyParams | None = None,
+    *,
+    interval_min: int | None = None,
+    instrument_id: str = "",
+    factor_params: FactorParams | None = None,
+) -> list[Trade]:
+    """One forward pass: signal on ``t``, execution on ``t+1``, management after.
+
+    ``frame`` must be sorted by ``ts`` and describe a single instrument.
+    Positions do not overlap: while a trade is open, further signals are ignored.
+    """
+    cfg = params or StrategyParams()
+    if horizon_min <= 0:
+        raise ValueError("horizon_min must be positive")
+    if frame.height < cfg.min_ready_bars + 2:
+        return []
+
+    enriched = compute_signal(frame, strategy, cfg, factor_params=factor_params)
+    step_minutes = int(interval_min or _infer_interval_minutes(enriched))
+    series = prepare_signal_series(enriched)
+    return simulate_from_series(
+        series,
+        strategy,
+        horizon_min,
+        cfg,
+        interval_min=step_minutes,
+        instrument_id=instrument_id,
+    )
 
 
 def strategy_trade_summary(trades: list[Trade]) -> dict[str, float]:
@@ -485,6 +521,8 @@ __all__ = [
     "StrategyParams",
     "Trade",
     "compute_signal",
+    "prepare_signal_series",
+    "simulate_from_series",
     "simulate_strategy",
     "strategy_params_for_preset",
     "strategy_trade_summary",

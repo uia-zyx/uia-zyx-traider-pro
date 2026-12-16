@@ -14,6 +14,7 @@ import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
 import InputNumber from 'primevue/inputnumber'
+import InputText from 'primevue/inputtext'
 import DataTable from 'primevue/datatable'
 import type { DataTableSortEvent } from 'primevue/datatable'
 import Column from 'primevue/column'
@@ -23,25 +24,34 @@ import Tag from 'primevue/tag'
 import {
   Funnel,
   RefreshCw,
-  CircleAlert,
   ArrowRight,
   Bookmark,
   Ban,
   Star,
   CirclePlay,
   ChartCandlestick,
+  Search,
+  Download,
 } from 'lucide-vue-next'
 import CandleChart from '@/components/charts/CandleChart.vue'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
 import GlassToolbar from '@/components/ui/GlassToolbar.vue'
+import BarChart from '@/components/charts/BarChart.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
+import JobProgress from '@/components/domain/JobProgress.vue'
 import RetryPanel from '@/components/ui/RetryPanel.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
 import StatusIndicator from '@/components/ui/StatusIndicator.vue'
 import FreshnessIndicator from '@/components/ui/FreshnessIndicator.vue'
 import MoneyText from '@/components/ui/MoneyText.vue'
 import PercentText from '@/components/ui/PercentText.vue'
-import { useBars, useScreenerRun, useScreenerRuns } from '@/api/queries'
+import {
+  useBars,
+  useJob,
+  useMarketInstruments,
+  useScreenerRun,
+  useScreenerRuns,
+} from '@/api/queries'
 import { useBuildUniverse, useStartScreenerRun } from '@/api/mutations'
 import { useContextStore } from '@/stores/context'
 import { useTasksStore } from '@/stores/tasks'
@@ -55,7 +65,12 @@ import {
   formatNumber,
   formatRatio,
 } from '@/lib/format'
-import type { ScreenerCandidate, ScreenerHorizon, ScreenerPreset } from '@/api/types'
+import type {
+  MarketInstrument,
+  ScreenerCandidate,
+  ScreenerHorizon,
+  ScreenerPreset,
+} from '@/api/types'
 
 const router = useRouter()
 const context = useContextStore()
@@ -73,8 +88,8 @@ const PRESETS: Array<{ label: string; value: ScreenerPreset; hint: string }> = [
   { label: 'Ликвидные', value: 'liquid', hint: 'Только высоколиквидные бумаги' },
 ]
 
-const HORIZONS = ([5, 15, 30, 60, 120, 180, 360] as ScreenerHorizon[]).map((value) => ({
-  label: `${value} мин`,
+const HORIZONS = ([1, 3, 5, 10, 20, 30] as ScreenerHorizon[]).map((value) => ({
+  label: value === 1 ? '1 день' : `${value} дн.`,
   value,
 }))
 
@@ -84,7 +99,9 @@ const TIMEFRAMES: Array<{ label: string; value: number }> = [
   { label: '30 мин', value: 30 },
   { label: '15 мин', value: 15 },
   { label: '5 мин', value: 5 },
-  { label: '4 часа', value: 120 },
+  { label: '2 часа', value: 120 },
+  { label: '3 часа', value: 180 },
+  { label: '6 часов', value: 360 },
 ]
 
 /** Human-readable preset name for run metadata (API returns the code). */
@@ -93,10 +110,117 @@ function presetLabel(value: string | null | undefined): string {
   return found?.label ?? value ?? '—'
 }
 
+function timeframeLabel(minutes: number | null | undefined): string {
+  const found = TIMEFRAMES.find((item) => item.value === minutes)
+  return found?.label ?? (minutes ? `${minutes} мин` : '—')
+}
+
+/** Horizon label: days for new runs, minutes for legacy runs without days. */
+function horizonLabel(
+  days: number | null | undefined,
+  minutes: number | null | undefined,
+): string {
+  if (typeof days === 'number' && days > 0) {
+    return days === 1 ? '1 день' : `${days} дн.`
+  }
+  if (typeof minutes === 'number' && minutes > 0) return `${minutes} мин`
+  return '—'
+}
+
 const preset = ref<ScreenerPreset>('balanced')
 const interval = ref<number>(60)
-const horizon = ref<ScreenerHorizon>(60)
+const horizon = ref<ScreenerHorizon>(5)
 const topN = ref<number | null>(20)
+
+/* ----------------------------------------------------- API stock search */
+/**
+ * Step 1 of the flow: find MOEX stocks through the real catalogue API
+ * (`GET /api/v1/market/instruments?q=`), then hand them to the Data screen
+ * («Добавить в данные»), where their history can be downloaded. This list is
+ * independent of the screener run below: the run ranks history already stored.
+ */
+const marketSearch = ref('')
+const marketQuery = computed(() => marketSearch.value.trim())
+const marketInstruments = useMarketInstruments(marketQuery)
+
+const marketFound = computed<MarketInstrument[]>(() => marketInstruments.data.value?.items ?? [])
+const marketTotal = computed(() => marketInstruments.data.value?.total ?? marketFound.value.length)
+
+const pickedInstruments = ref<string[]>([])
+const pickedLabelById = ref<Record<string, string>>({})
+
+const pickedLabels = computed(() => {
+  const labels: Record<string, string> = {}
+  for (const id of pickedInstruments.value) {
+    labels[id] = pickedLabelById.value[id] ?? id
+  }
+  return labels
+})
+
+function labelOfInstrument(instrument: MarketInstrument): string {
+  if (!instrument.secid) return instrument.instrument_id
+  return instrument.short_name
+    ? `${instrument.secid} · ${instrument.short_name}`
+    : instrument.secid
+}
+
+function togglePick(instrument: MarketInstrument): void {
+  const id = instrument.instrument_id
+  if (pickedInstruments.value.includes(id)) {
+    pickedInstruments.value = pickedInstruments.value.filter((value) => value !== id)
+    return
+  }
+  pickedInstruments.value = [...pickedInstruments.value, id]
+  pickedLabelById.value = { ...pickedLabelById.value, [id]: labelOfInstrument(instrument) }
+}
+
+function toggleCandidatePick(candidate: ScreenerCandidate): void {
+  const id = candidate.instrument_id
+  if (pickedInstruments.value.includes(id)) {
+    pickedInstruments.value = pickedInstruments.value.filter((value) => value !== id)
+    return
+  }
+  pickedInstruments.value = [...pickedInstruments.value, id]
+  pickedLabelById.value = { ...pickedLabelById.value, [id]: tickerOf(candidate) }
+}
+
+function pickAllVisible(): void {
+  const next = [...pickedInstruments.value]
+  const nextLabels = { ...pickedLabelById.value }
+  for (const item of marketFound.value) {
+    if (!next.includes(item.instrument_id)) next.push(item.instrument_id)
+    nextLabels[item.instrument_id] = labelOfInstrument(item)
+  }
+  pickedInstruments.value = next
+  pickedLabelById.value = nextLabels
+}
+
+function clearPicked(): void {
+  pickedInstruments.value = []
+}
+
+const canAddToData = computed(() => pickedInstruments.value.length > 0)
+
+/**
+ * «Добавить в данные»: carry the picked instruments into the Data screen's
+ * download form, switch it to the download tab, and let the user start the
+ * download there from the server's real period/provider defaults.
+ */
+function addToData(): void {
+  if (!canAddToData.value) return
+  const labels = pickedLabels.value
+  const count = Object.keys(labels).length
+  context.setPendingDataInstruments(pickedInstruments.value, labels)
+  pickedInstruments.value = []
+  pickedLabelById.value = {}
+  tasks.notifyInfo(
+    'Инструменты добавлены в данные',
+    count === 1
+      ? 'Выбран 1 инструмент — выберите период и нажмите «Загрузить данные».'
+      : `Выбрано инструментов: ${count} — выберите период и нажмите «Загрузить данные».`,
+  )
+  void router.push({ name: 'data' })
+}
 
 const runs = useScreenerRuns()
 const startRun = useStartScreenerRun()
@@ -127,6 +251,12 @@ watch(
 
 const activeRunIdRef = computed(() => activeRunId.value)
 const activeRun = useScreenerRun(activeRunIdRef)
+const activeJobId = computed(() => {
+  const status = activeRun.data.value?.status
+  if (status !== 'running' && status !== 'queued') return null
+  return activeRun.data.value?.job_id ?? null
+})
+const activeJob = useJob(activeJobId, { refetchInterval: 1_500 })
 
 const isRunning = computed(
   () =>
@@ -134,9 +264,32 @@ const isRunning = computed(
     activeRun.data.value?.status === 'queued' ||
     startRun.isPending.value,
 )
+const activeJobData = computed(() => activeJob.data.value ?? null)
 
 const candidates = computed<ScreenerCandidate[]>(() => activeRun.data.value?.results ?? [])
 const runSummary = computed(() => activeRun.data.value ?? null)
+
+/**
+ * Freshness thresholds for a historical screener run. A candidate's last bar
+ * is compared with the run's decision moment (`as_of`), not with the wall
+ * clock: a month-old run must not mark every row as stale. The tolerance
+ * scales with the bar timeframe and the run's own max staleness setting.
+ */
+const screenerFreshness = computed(() => {
+  const run = runSummary.value
+  const barMinutes = Math.max(1, Number(run?.interval_min ?? interval.value ?? 60))
+  const rawStale = Number(
+    (run?.params as Record<string, unknown> | undefined)?.max_staleness_minutes ?? 0,
+  )
+  const staleMinutes = Math.max(
+    barMinutes,
+    Number.isFinite(rawStale) && rawStale > 0 ? rawStale : barMinutes * 2,
+  )
+  return { warmSec: barMinutes * 60, staleSec: staleMinutes * 60 }
+})
+
+/** A completed run is an event, not a market quote: never label it stale. */
+const RUN_EVENT_NEVER_STALE_SEC = 10 * 365 * 24 * 3600
 
 /* Sorting/filtering state is local UI state only. */
 const sortField = ref<string>('score')
@@ -174,24 +327,47 @@ const startError = ref<ApiError | null>(null)
 
 const excluded = ref(new Set<string>())
 
-function launchRun(): void {
+/**
+ * Start a screener run. Without `instrumentIds` the server itself prepares
+ * history and picks the top candidates (автоотбор); with them it ranks only the
+ * stocks the user picked.
+ */
+function launchRun(instrumentIds?: string[], universe: 'history' | 'all' = 'history'): void {
   startError.value = null
   const requested = topN.value ?? 20
   const candidatesCount = Math.max(1, Math.min(200, Math.round(requested)))
   const positionsCount = Math.max(1, Math.min(50, Math.min(5, candidatesCount)))
+  const ids = instrumentIds?.filter(Boolean) ?? []
+  const chosen = ids.length > 0
+  const wholeMarket = !chosen && universe === 'all'
   startRun.mutate(
     {
       preset: preset.value,
       interval_min: interval.value,
-      horizon_min: horizon.value,
+      horizon_min: horizon.value * 520,
+      horizon_days: horizon.value,
+      horizons_days: [horizon.value],
       positions: positionsCount,
       candidates: candidatesCount,
+      ...(chosen ? { instrument_ids: ids } : {}),
+      ...(wholeMarket ? { universe: 'all' as const } : {}),
     },
     {
       onSuccess: (result) => {
         activeRunId.value = result.run_id
         excluded.value = new Set()
-        tasks.notifyInfo('Сканирование запущено', 'Результаты появятся, когда прогон завершится.')
+        tasks.notifyInfo(
+          chosen
+            ? 'Проверяем выбранные акции'
+            : wholeMarket
+              ? 'Сканируем весь MOEX'
+              : 'Автоотбор запущен',
+          chosen
+            ? `Проверяется инструментов: ${ids.length}. Таблица появится, когда отбор завершится.`
+            : wholeMarket
+              ? 'Сервер берёт самые ликвидные бумаги по данным MOEX, догрузит историю и выберет лучших кандидатов.'
+              : 'Сервер сам обновит данные и выберет лучших кандидатов.',
+        )
         void runs.refetch()
       },
       onError: (error) => {
@@ -199,6 +375,15 @@ function launchRun(): void {
       },
     },
   )
+}
+
+function scanPicked(): void {
+  if (pickedInstruments.value.length === 0) return
+  launchRun(pickedInstruments.value)
+}
+
+function scanWholeMarket(): void {
+  launchRun(undefined, 'all')
 }
 
 /* ----------------------------------------------------------- row details */
@@ -267,6 +452,22 @@ function addToWatchlist(): void {
 
 const visibleCandidates = computed(() =>
   sortedCandidates.value.filter((candidate) => !excluded.value.has(candidate.instrument_id)),
+)
+
+/* ---------------------------------------------------------- infographics */
+
+const expectancyBars = computed(() =>
+  visibleCandidates.value
+    .filter((candidate) => typeof candidate.net_expectancy === 'number')
+    .slice()
+    .sort((a, b) => Number(b.net_expectancy ?? 0) - Number(a.net_expectancy ?? 0))
+    .slice(0, 10)
+    .map((candidate) => ({
+      label: tickerOf(candidate),
+      value: Number((Number(candidate.net_expectancy ?? 0) * 100).toFixed(3)),
+      suffix: ' %',
+      tone: 'neutral' as const,
+    })),
 )
 
 /* -------------------------------------------------------------- helpers */
@@ -342,20 +543,157 @@ const launchBlockReason = computed(() => {
         <p class="page-head__eyebrow">Исследования</p>
         <h1>Скринер MOEX</h1>
         <p class="page-head__lead">
-          Автоматический отбор по исторической результативности после издержек.
+          Найдите акции вручную или запустите автоотбор — затем отметьте кандидатов
+          и отправьте их в загрузку данных.
         </p>
       </div>
     </div>
+
+    <!-- ------------------------------------------------------- API search -->
+    <GlassPanel label="Поиск акций MOEX">
+      <div class="screener__search-row">
+        <div class="screener__search-field">
+          <label class="screener__label" for="screener-market-search">Тикер или название</label>
+          <div class="screener__search-input">
+            <InputText
+              id="screener-market-search"
+              v-model="marketSearch"
+              placeholder="Например, SBER или Газпром"
+              aria-label="Поиск акций MOEX по тикеру или названию"
+              class="screener__search-text"
+            />
+            <Button
+              :aria-label="'Найти акции MOEX'"
+              severity="secondary"
+              :loading="marketInstruments.isFetching.value"
+              @click="marketInstruments.refetch()"
+            >
+              <template #icon><Search :size="15" aria-hidden="true" /></template>
+            </Button>
+          </div>
+        </div>
+
+        <div class="screener__search-buttons">
+          <Button
+            label="Просканировать выбранные"
+            severity="secondary"
+            :loading="startRun.isPending.value"
+            :disabled="!canAddToData || !canLaunch"
+            :aria-describedby="!canAddToData ? 'screener-add-data-reason' : undefined"
+            @click="scanPicked"
+          >
+            <template #icon><Funnel :size="15" aria-hidden="true" /></template>
+          </Button>
+
+          <Button
+            label="Сканировать весь MOEX"
+            :loading="startRun.isPending.value"
+            :disabled="!canLaunch"
+            @click="scanWholeMarket"
+          >
+            <template #icon><Funnel :size="15" aria-hidden="true" /></template>
+          </Button>
+        </div>
+      </div>
+
+      <p v-if="!canAddToData" id="screener-add-data-reason" class="u-muted screener__search-note">
+        «Сканировать весь MOEX» берёт самые ликвидные бумаги по данным биржи, догружает историю
+        и выбирает лучших кандидатов. Для своего списка отметьте акции и нажмите
+        «Просканировать выбранные».
+      </p>
+      <p v-else class="u-muted screener__search-note">
+        Выбрано инструментов: {{ pickedInstruments.length }}. Кнопка «Добавить в данные» внизу
+        перенесёт их в форму загрузки.
+      </p>
+
+      <Message v-if="marketInstruments.isError.value" severity="error" :closable="false">
+        <strong>Поиск по справочнику MOEX не выполнен.</strong>
+        {{ marketInstruments.error.value?.displayMessage ?? 'Справочник недоступен.' }}
+      </Message>
+
+      <SkeletonBlock v-else-if="marketInstruments.isPending.value" :lines="2" />
+
+      <template v-else-if="marketQuery.length > 0 && marketFound.length > 0">
+        <div class="screener__search-head">
+          <span class="u-muted">
+            Найдено по запросу «{{ marketQuery }}»: {{ marketTotal }}
+            <template v-if="marketFound.length < marketTotal"> (показано {{ marketFound.length }})</template>
+          </span>
+          <div class="screener__search-actions">
+            <Button label="Выбрать все" severity="secondary" text size="small" @click="pickAllVisible" />
+            <Button
+              label="Снять выбор"
+              severity="secondary"
+              text
+              size="small"
+              :disabled="pickedInstruments.length === 0"
+              @click="clearPicked"
+            />
+          </div>
+        </div>
+
+        <DataTable
+          :value="marketFound"
+          data-key="instrument_id"
+          size="small"
+          scrollable
+          scroll-height="260px"
+          class="screener__search-table"
+          aria-label="Найденные акции MOEX"
+        >
+          <Column header="Выбор" style="width: 56px">
+            <template #body="{ data }">
+              <input
+                type="checkbox"
+                :checked="pickedInstruments.includes(data.instrument_id)"
+                :aria-label="`Выбрать ${data.secid}`"
+                @change="togglePick(data)"
+              />
+            </template>
+          </Column>
+          <Column field="secid" header="Тикер" sortable style="min-width: 76px">
+            <template #body="{ data }">
+              <span class="u-mono">{{ data.secid }}</span>
+            </template>
+          </Column>
+          <Column field="short_name" header="Название" sortable style="min-width: 160px">
+            <template #body="{ data }">
+              <span class="u-truncate">{{ data.short_name }}</span>
+            </template>
+          </Column>
+          <Column header="История" style="min-width: 110px">
+            <template #body="{ data }">
+              <Tag
+                v-if="data.has_bars"
+                value="история есть"
+                severity="success"
+                class="screener__search-tag"
+              />
+              <Tag v-else value="истории нет" severity="secondary" class="screener__search-tag" />
+            </template>
+          </Column>
+        </DataTable>
+      </template>
+
+      <p v-else-if="marketQuery.length > 0" class="u-muted screener__search-note">
+        По запросу «{{ marketQuery }}» акции не найдены. Попробуйте другой тикер или название.
+      </p>
+    </GlassPanel>
 
     <!-- ---------------------------------------------------------- toolbar -->
     <GlassToolbar sticky>
       <template #default>
         <div class="screener__toolbar">
           <div class="screener__toolbar-status">
-            <StatusIndicator
-              :status="isRunning ? 'running' : 'idle'"
-              :label="isRunning ? 'Сканирование идёт' : 'Готов к запуску'"
-            />
+            <div class="screener__status-line">
+              <StatusIndicator
+                :status="isRunning ? 'running' : 'idle'"
+                :label="isRunning ? 'Сканирование идёт' : 'Готов к запуску'"
+              />
+              <span v-if="launchBlockReason" id="screener-launch-reason" class="screener__block-reason">
+                {{ launchBlockReason }}
+              </span>
+            </div>
             <span class="u-muted screener__autoscan">{{ autoScanLabel }}</span>
           </div>
 
@@ -413,31 +751,20 @@ const launchBlockReason = computed(() => {
               />
             </div>
 
-            <Button
-              label="Сканировать сейчас"
-              :loading="startRun.isPending.value"
-              :disabled="!canLaunch"
-              :aria-describedby="launchBlockReason ? 'screener-launch-reason' : undefined"
-              @click="launchRun"
-            >
-              <template #icon><Funnel :size="15" aria-hidden="true" /></template>
-            </Button>
-
-            <Button
-              aria-label="Обновить список прогонов"
-              severity="secondary"
-              text
-              :loading="runs.isFetching.value"
-              @click="runs.refetch()"
-            >
-              <template #icon><RefreshCw :size="15" aria-hidden="true" /></template>
-            </Button>
+            <div class="screener__control screener__control--refresh">
+              <span class="screener__label screener__label--spacer" aria-hidden="true">Обновить</span>
+              <Button
+                :aria-label="'Обновить список прогонов'"
+                severity="secondary"
+                text
+                :loading="runs.isFetching.value"
+                @click="runs.refetch()"
+              >
+                <template #icon><RefreshCw :size="15" aria-hidden="true" /></template>
+              </Button>
+            </div>
           </div>
         </div>
-
-        <p v-if="launchBlockReason" id="screener-launch-reason" class="screener__block-reason">
-          {{ launchBlockReason }}
-        </p>
       </template>
     </GlassToolbar>
 
@@ -467,10 +794,10 @@ const launchBlockReason = computed(() => {
       <EmptyState
         v-else-if="!runSummary"
         title="Прогонов ещё не было"
-        description="Запустите сканирование: система проверит инструменты MOEX на исторических данных с walk-forward валидацией."
-        action-label="Сканировать сейчас"
+        description="Нажмите «Сканировать весь MOEX»: сервер сам найдёт ликвидные бумаги, подготовит данные и выберет лучших кандидатов."
+        action-label="Сканировать весь MOEX"
         :loading="startRun.isPending.value"
-        @action="launchRun"
+        @action="scanWholeMarket"
       />
 
       <template v-else>
@@ -478,9 +805,18 @@ const launchBlockReason = computed(() => {
           <div class="screener__run-meta">
             <StatusIndicator :status="runSummary.status" />
             <Tag :value="`пресет: ${presetLabel(runSummary.preset)}`" severity="secondary" />
-            <Tag :value="`таймфрейм: ${runSummary.interval_min ?? interval} мин`" severity="secondary" />
-            <Tag :value="`горизонт: ${runSummary.horizon_min ?? '—'} мин`" severity="secondary" />
-            <FreshnessIndicator :at="runSummary.finished_at" label="завершён" />
+            <Tag :value="`таймфрейм: ${timeframeLabel(runSummary.interval_min ?? interval)}`" severity="secondary" />
+            <Tag
+              :value="`горизонт: ${horizonLabel(runSummary.horizon_days, runSummary.horizon_min)}`"
+              severity="secondary"
+            />
+            <FreshnessIndicator
+              v-if="runSummary.finished_at"
+              :at="runSummary.finished_at"
+              :warm-sec="0"
+              :stale-sec="RUN_EVENT_NEVER_STALE_SEC"
+              label="завершён"
+            />
           </div>
           <div class="screener__run-figures">
             <span class="u-muted">
@@ -499,8 +835,9 @@ const launchBlockReason = computed(() => {
         </div>
 
         <div v-if="isRunning" class="screener__progress" role="status" aria-live="polite">
-          <SkeletonBlock :lines="1" />
-          <p class="u-muted">
+          <JobProgress v-if="activeJobData" :job="activeJobData" />
+          <p v-else class="u-muted">Задача поставлена в очередь — данные прогресса появятся через секунду.</p>
+          <p class="u-muted screener__progress-note">
             Идёт сканирование. Таблица обновится автоматически по завершении — страницу
             можно не закрывать.
           </p>
@@ -513,6 +850,15 @@ const launchBlockReason = computed(() => {
     </GlassPanel>
 
     <!-- ------------------------------------------------------------ table -->
+    <GlassPanel v-if="expectancyBars.length > 0" label="Ожидание по кандидатам">
+      <BarChart
+        :items="expectancyBars"
+        :description="'Ожидаемая доходность кандидатов за сделку, %'"
+        :height="170"
+        signed
+      />
+    </GlassPanel>
+
     <GlassPanel label="Кандидаты" flush>
       <RetryPanel
         v-if="runs.isError.value && !runSummary"
@@ -522,13 +868,17 @@ const launchBlockReason = computed(() => {
         @retry="runs.refetch()"
       />
 
+      <div v-else-if="visibleCandidates.length === 0 && isRunning" class="screener__table-skeleton" role="status" aria-live="polite">
+        <SkeletonBlock :lines="6" />
+      </div>
+
       <EmptyState
-        v-else-if="visibleCandidates.length === 0 && !isRunning"
+        v-else-if="visibleCandidates.length === 0"
         title="Кандидатов нет"
-        :description="
+        :aria-label="
           runSummary
             ? 'Ни один инструмент не прошёл порог ожидаемой доходности. Это нормальный результат: скринер не обязан находить сделки.'
-            : 'Запустите сканирование, чтобы получить список инструментов.'
+            : 'Запустите автоотбор, чтобы получить список кандидатов.'
         "
         compact
       />
@@ -538,19 +888,26 @@ const launchBlockReason = computed(() => {
         :value="visibleCandidates"
         :sort-field="sortField"
         :sort-order="sortOrder"
-        :loading="isRunning || activeRun.isPending.value"
+        :loading="activeRun.isPending.value"
         data-key="instrument_id"
         scrollable
         scroll-height="540px"
         removable-sort
         size="small"
-        selection-mode="single"
-        :selection="selected"
         class="screener__table"
         @sort="onSort"
-        @row-click="(event) => openDetails(event.data)"
-        @update:selection="(value) => (selected = value)"
       >
+        <Column header="Выбор" style="width: 56px">
+          <template #body="{ data }">
+            <input
+              type="checkbox"
+              :checked="pickedInstruments.includes(data.instrument_id)"
+              :aria-label="`Выбрать ${tickerOf(data)}`"
+              @change="toggleCandidatePick(data)"
+            />
+          </template>
+        </Column>
+
         <Column field="secid" header="Тикер" sortable frozen style="min-width: 76px">
           <template #body="{ data }">
             <span class="screener__symbol u-mono">{{ tickerOf(data) }}</span>
@@ -598,6 +955,10 @@ const launchBlockReason = computed(() => {
           <template #body="{ data }">
             <FreshnessIndicator
               :at="data.freshness?.last_available_at ?? data.freshness?.last_ts ?? null"
+              :reference="runSummary?.as_of ?? null"
+              :warm-sec="screenerFreshness.warmSec"
+              :stale-sec="screenerFreshness.staleSec"
+              :live="false"
               compact
             />
           </template>
@@ -612,7 +973,7 @@ const launchBlockReason = computed(() => {
         <Column header="" style="min-width: 40px">
           <template #body="{ data }">
             <Button
-              aria-label="Открыть детали"
+              :aria-label="'Открыть детали'"
               severity="secondary"
               text
               size="small"
@@ -624,8 +985,7 @@ const launchBlockReason = computed(() => {
         </Column>
       </DataTable>
 
-      <template #footer>
-        <div class="screener__footer" v-if="visibleCandidates.length > 0">
+      <div class="screener__footer" v-if="visibleCandidates.length > 0">
           <Button
             label="Сохранить набор"
             severity="secondary"
@@ -637,11 +997,10 @@ const launchBlockReason = computed(() => {
             <template #icon><Bookmark :size="14" aria-hidden="true" /></template>
           </Button>
           <span class="u-muted screener__footer-note">
-            Набор сохраняется на сервере и передаётся в лабораторию как стартовая вселенная для
-            обучения.
+            Отметьте строки в таблице, затем нажмите «Добавить в данные» внизу страницы —
+            инструменты перейдут в форму загрузки истории.
           </span>
-        </div>
-      </template>
+      </div>
     </GlassPanel>
 
     <!-- ---------------------------------------------------------- excluded -->
@@ -665,16 +1024,30 @@ const launchBlockReason = computed(() => {
       </DataTable>
     </GlassPanel>
 
-    <Message severity="warn" :closable="false" class="screener__disclaimer">
-      <div class="screener__disclaimer-body">
-        <CircleAlert :size="15" aria-hidden="true" />
-        <div>
-          <strong>Результаты не гарантируют будущую доходность.</strong>
-          Скринер ранжирует инструменты по историческим данным MOEX. Прошлые результаты не
-          являются обещанием прибыли, а приложение не даёт инвестиционных рекомендаций.
-        </div>
-      </div>
-    </Message>
+    <p class="screener__disclaimer-note u-muted">
+      Результаты не гарантируют будущую доходность. Скринер ранжирует инструменты по
+      историческим данным MOEX; приложение не даёт инвестиционных рекомендаций.
+    </p>
+
+    <!-- -------------------------------------------------- bottom action bar -->
+    <div class="screener__bottom-actions">
+      <span class="u-muted screener__bottom-note" role="status">
+        <template v-if="canAddToData">
+          Выбрано инструментов: <strong class="u-tabular">{{ pickedInstruments.length }}</strong>
+        </template>
+        <template v-else>
+          Отметьте акции в результатах поиска или в таблице кандидатов.
+        </template>
+      </span>
+      <Button
+        label="Добавить в данные"
+        :disabled="!canAddToData"
+        :aria-describedby="!canAddToData ? 'screener-add-data-reason' : undefined"
+        @click="addToData"
+      >
+        <template #icon><Download :size="15" aria-hidden="true" /></template>
+      </Button>
+    </div>
 
     <!-- ---------------------------------------------------- details drawer -->
     <Drawer
@@ -688,6 +1061,10 @@ const launchBlockReason = computed(() => {
           <div class="details__item">
             <dt>Оценка</dt>
             <dd class="u-tabular">{{ formatNumber(selected.score, 2) }}</dd>
+          </div>
+          <div class="details__item">
+            <dt>Горизонт</dt>
+            <dd class="u-tabular">{{ horizonLabel(selected.horizon_days, selected.horizon_min) }}</dd>
           </div>
           <div class="details__item">
             <dt>Ожидание за сделку</dt>
@@ -791,7 +1168,7 @@ const launchBlockReason = computed(() => {
 </template>
 
 <style scoped>
-.screener__toolbar {
+.screener__search-row {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -799,10 +1176,80 @@ const launchBlockReason = computed(() => {
   flex-wrap: wrap;
 }
 
+.screener__search-buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.screener__search-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.screener__search-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.screener__search-text {
+  width: 100%;
+  min-width: 0;
+}
+
+.screener__search-note {
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.screener__search-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+
+.screener__search-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.screener__search-tag {
+  flex-shrink: 0;
+  font-size: 10px;
+}
+
+.screener__toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+}
+
 .screener__toolbar-status {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+}
+
+.screener__status-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
   min-width: 0;
 }
 
@@ -813,14 +1260,16 @@ const launchBlockReason = computed(() => {
 .screener__toolbar-controls {
   display: flex;
   align-items: flex-end;
-  gap: var(--space-2);
+  gap: var(--space-3);
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .screener__control {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .screener__label {
@@ -831,22 +1280,36 @@ const launchBlockReason = computed(() => {
   color: var(--muted);
 }
 
+.screener__label--spacer {
+  visibility: hidden;
+}
+
 .screener__select {
-  min-width: 168px;
+  width: 212px;
+  min-width: 0;
 }
 
 .screener__select--sm {
-  min-width: 104px;
+  width: 112px;
+  min-width: 0;
 }
 
 .screener__number {
-  width: 108px;
+  width: 124px;
+}
+
+.screener__number :deep(.p-inputnumber-input) {
+  width: 68px;
+  min-width: 0;
+}
+
+.screener__control--refresh :deep(.btn) {
+  min-width: var(--control-md);
 }
 
 .screener__block-reason {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--warning);
-  margin-top: var(--space-1);
 }
 
 .screener__alert {
@@ -881,6 +1344,16 @@ const launchBlockReason = computed(() => {
   flex-direction: column;
   gap: var(--space-2);
   font-size: 11px;
+  margin-top: var(--space-2);
+}
+
+.screener__progress-note {
+  font-size: 11px;
+  margin: 0;
+}
+
+.screener__table-skeleton {
+  padding: var(--space-4);
 }
 
 .screener__table {
@@ -924,22 +1397,67 @@ const launchBlockReason = computed(() => {
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .screener__footer-note {
   font-size: 10px;
 }
 
-.screener__disclaimer {
-  font-size: var(--font-12);
+.screener__disclaimer-note {
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 0;
 }
 
-.screener__disclaimer-body {
+.screener__bottom-actions {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  line-height: 1.5;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 14px);
+  background: var(--glass);
+  backdrop-filter: blur(24px) saturate(115%);
+  -webkit-backdrop-filter: blur(24px) saturate(115%);
+  box-shadow: inset 0 1px 0 var(--glass-rim);
+}
+
+.screener__bottom-note {
+  font-size: 12px;
+  flex: 1 1 240px;
+  min-width: 0;
+  text-align: left;
+}
+
+@media (max-width: 640px) {
+  .screener__toolbar-controls {
+    gap: var(--space-2);
+  }
+
+  .screener__control {
+    flex: 1 1 140px;
+  }
+
+  .screener__select,
+  .screener__select--sm,
+  .screener__number {
+    width: 100%;
+  }
+
+  .screener__bottom-actions {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: left;
+  }
+
+  .screener__bottom-actions :deep(.btn) {
+    width: 100%;
+  }
 }
 
 .details {

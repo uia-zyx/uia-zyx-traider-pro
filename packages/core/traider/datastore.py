@@ -183,10 +183,10 @@ class BarStore:
         end_day: date | None = None,
         cutoff: str | None = None,
     ) -> pl.DataFrame:
-        frames: list[pl.DataFrame] = []
         base = self.root / "bars" / f"interval={int(interval_min)}" / f"instrument_id={instrument_id}"
         if not base.exists():
             return empty_bars()
+        paths: list[Path] = []
         for partition in sorted(base.glob("date=*")):
             day_str = partition.name.split("=", 1)[1]
             try:
@@ -198,13 +198,25 @@ class BarStore:
             if end_day and day_value > end_day:
                 continue
             part = partition / "part.parquet"
-            if not part.exists():
-                continue
-            with contextlib.suppress(Exception):
-                frames.append(pl.read_parquet(part))
-        if not frames:
+            if part.exists():
+                paths.append(part)
+        if not paths:
             return empty_bars()
-        frame = pl.concat(frames, how="vertical_relaxed").sort("ts")
+        frame: pl.DataFrame | None = None
+        if len(paths) > 1:
+            # One native multi-file read instead of N Python-level reads; falls
+            # back to the per-file loop if the files have mismatched schemas.
+            with contextlib.suppress(Exception):
+                frame = pl.read_parquet(paths)
+        if frame is None:
+            frames: list[pl.DataFrame] = []
+            for part in paths:
+                with contextlib.suppress(Exception):
+                    frames.append(pl.read_parquet(part))
+            if not frames:
+                return empty_bars()
+            frame = pl.concat(frames, how="vertical_relaxed")
+        frame = frame.sort("ts")
         if cutoff:
             moment = pl.Series([cutoff]).str.to_datetime(time_unit="ms", time_zone="UTC")[0]
             frame = frame.filter(pl.col("available_at") <= moment)
