@@ -48,6 +48,11 @@ PAPER_GATE = {
     "min_folds": 2,
     "max_drawdown_floor": -0.60,
     "min_spearman": -1.0,
+    # A model that loses money out of sample is not promotable, no matter how
+    # clean its artifact is: existence of a test number used to be enough.
+    "min_test_net_pnl_pct": 0.0,
+    # The promoted model must also beat the fixed cash baseline of zero return.
+    "require_positive_test": True,
 }
 
 
@@ -300,16 +305,54 @@ def validate_model(model_id: str) -> ValidationResultDto:
 
     if test.get("available") is False:
         warnings.append("Отложенная выборка не оценивалась: метрики test отсутствуют")
-    test_metrics = _json_dict(test.get("metrics")) if test.get("available") else _json_dict(test)
+    test_metrics = _test_metrics_of(test)
     if test_metrics:
+        net_pnl_pct = _as_float(test_metrics.get("net_pnl_pct"))
+        positive = net_pnl_pct is not None and net_pnl_pct > PAPER_GATE["min_test_net_pnl_pct"]
         checks.append(
             GateCheckDto(
                 name="held_out_test",
-                passed=True,
-                detail=f"test net_pnl_pct={test_metrics.get('net_pnl_pct')}",
+                passed=positive,
+                detail=(
+                    f"net PnL на отложенной выборке {net_pnl_pct:+.4%} "
+                    f"(нужно больше {PAPER_GATE['min_test_net_pnl_pct']:.2%})"
+                    if net_pnl_pct is not None
+                    else "метрика net PnL отложенной выборки отсутствует"
+                ),
             )
         )
-
+        if not positive:
+            blockers.append(
+                "Отложенная выборка не даёт положительного результата: "
+                "допуск к paper-торговле запрещён"
+            )
+        benchmarks = _json_dict(metrics.get("benchmarks"))
+        cash = _json_dict(benchmarks.get("cash"))
+        cash_return = _as_float(cash.get("net_pnl_pct"))
+        if cash_return is not None and net_pnl_pct is not None:
+            beats_cash = net_pnl_pct > cash_return
+            checks.append(
+                GateCheckDto(
+                    name="beats_cash",
+                    passed=beats_cash,
+                    detail=(
+                        f"модель {net_pnl_pct:+.4%} против денег {cash_return:+.4%}"
+                    ),
+                )
+            )
+            if not beats_cash:
+                blockers.append("Модель не превышает результат свободных денег")
+    else:
+        # No held-out evaluation must block promotion, not merely warn: a
+        # candidate with an empty test cannot be shown to work.
+        checks.append(
+            GateCheckDto(
+                name="held_out_test",
+                passed=False,
+                detail="отложенная выборка отсутствует",
+            )
+        )
+        blockers.append("Нет оценки на отложенной выборке: допуск невозможен")
     checkpoint_kind = str(data.get("checkpoint_kind") or "exact")
     # ``inference_artifact`` is a *loadable* SB3 archive whose SHA-256 is in the
     # checkpoint, and the trainer already reloaded it in a fresh object. It is
@@ -393,11 +436,16 @@ def approve_model(
     reason = (payload.reason or "").strip() or "Допуск к виртуальной торговле"
     actor = (payload.actor or "").strip() or "local-operator"
     row = _load_model(model_id)
-    if str(row["status"]) not in {"validated", "candidate", "paper_champion"}:
+    status = str(row["status"])
+    # ``candidate`` used to be admissible here, so a model could reach
+    # ``approved_paper`` without ever passing the gate. Approval now requires the
+    # gate to have run and to have set the status to ``validated``.
+    if status not in {"validated", "approved_paper", "paper_champion"}:
         raise ConflictError(
-            f"модель в статусе {row['status']} нельзя одобрить: сначала пройдите валидацию",
-            code="model_not_validatable",
-            details={"status": str(row["status"])},
+            f"модель в статусе {status} нельзя одобрить: сначала пройдите валидацию "
+            "POST /api/models/{model_id}/validate",
+            code="model_not_validated",
+            details={"status": status, "required": "validated"},
         )
     approval_id = f"apr_{utc_now_iso().replace(':', '').replace('-', '')[:14]}_{model_id[-6:]}"
     now = utc_now_iso()
@@ -553,6 +601,33 @@ def _json_dict(raw: Any) -> dict[str, Any]:
     except json.JSONDecodeError:
         return {}
     return parsed if isinstance(parsed, dict) else {}
+
+
+def _test_metrics_of(test: dict[str, Any]) -> dict[str, Any]:
+    """Held-out metrics in either persisted shape, and never a false positive.
+
+    A run stores ``{"available": bool, "metrics": {...}}``; older rows store the
+    metrics directly. ``available: false`` must yield an empty mapping even when a
+    stray ``metrics`` key exists, otherwise a missing test would look evaluated.
+    """
+    if test.get("available") is False:
+        return {}
+    if isinstance(test.get("metrics"), dict):
+        return _json_dict(test.get("metrics"))
+    if test.get("available") is True:
+        return {}
+    return _json_dict(test)
+
+
+def _as_float(value: Any) -> float | None:
+    """A metric as a float, or ``None`` when it is absent or not a number."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number == number and abs(number) != float("inf") else None
 
 
 def _offset(cursor: str | None) -> int:

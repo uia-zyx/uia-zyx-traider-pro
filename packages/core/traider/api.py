@@ -126,6 +126,7 @@ def _mount_routers(app: FastAPI) -> None:
         universes,
     )
     from .routers import cache as cache_router
+    from .routers import fee_profiles as fee_profiles_router
     from .routers import research as research_router
     from .routers import simulations as simulations_router
 
@@ -143,6 +144,7 @@ def _mount_routers(app: FastAPI) -> None:
         pipeline,
         research_router,
         models,
+        fee_profiles_router,
         accounts,
         portfolio,
         deployments,

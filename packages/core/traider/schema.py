@@ -417,6 +417,47 @@ MODELS_MIGRATIONS: list[list[str]] = [
         )
         """,
     ],
+    # 2 - versioned fee scenarios and the research preset catalogue. A tariff is
+    #     a *versioned* assumption: editing it creates a new version, so an old
+    #     run can always be explained by the profile it actually used.
+    [
+        """
+        CREATE TABLE IF NOT EXISTS fee_profiles (
+            profile_id      TEXT NOT NULL,
+            version         INTEGER NOT NULL,
+            label           TEXT NOT NULL,
+            status          TEXT NOT NULL DEFAULT 'assumption',
+            source          TEXT NOT NULL DEFAULT '',
+            currency        TEXT NOT NULL DEFAULT 'RUB',
+            buy_bps         TEXT NOT NULL DEFAULT '0',
+            sell_bps        TEXT NOT NULL DEFAULT '0',
+            slippage_buy_bps TEXT NOT NULL DEFAULT '2',
+            slippage_sell_bps TEXT NOT NULL DEFAULT '2',
+            exchange_buy_bps TEXT,
+            exchange_sell_bps TEXT,
+            monthly_rub     TEXT,
+            rounding        TEXT NOT NULL DEFAULT 'per_fill_half_up_to_kopeck',
+            assumptions     TEXT NOT NULL DEFAULT '[]',
+            payload         TEXT NOT NULL DEFAULT '{}',
+            created_at      TEXT NOT NULL,
+            PRIMARY KEY (profile_id, version)
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_fee_profiles_created ON fee_profiles(created_at)",
+        """
+        CREATE TABLE IF NOT EXISTS research_presets (
+            preset_id       TEXT PRIMARY KEY,
+            version         INTEGER NOT NULL DEFAULT 1,
+            label           TEXT NOT NULL,
+            aggressive      INTEGER NOT NULL DEFAULT 0,
+            family          TEXT NOT NULL DEFAULT 'ranking',
+            models          TEXT NOT NULL DEFAULT '[]',
+            payload         TEXT NOT NULL DEFAULT '{}',
+            created_at      TEXT NOT NULL,
+            updated_at      TEXT NOT NULL
+        )
+        """,
+    ],
 ]
 
 OMS_MIGRATIONS: list[list[str]] = [
@@ -615,5 +656,4 @@ MIGRATIONS: dict[str, list[list[str]]] = {
     "models": MODELS_MIGRATIONS,
     "oms": OMS_MIGRATIONS,
 }
-
 SCHEMA_VERSION: dict[str, int] = {key: len(value) for key, value in MIGRATIONS.items()}

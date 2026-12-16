@@ -2536,6 +2536,99 @@
     }
    }
   },
+  "/api/v1/fee-profiles": {
+   "get": {
+    "summary": "Версии тарифных сценариев",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/FeeProfileListDto"
+    }
+   },
+   "post": {
+    "summary": "Сохранить новую версию сценария",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/FeeProfileRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/FeeProfileDto"
+    }
+   }
+  },
+  "/api/v1/fee-profiles/active": {
+   "get": {
+    "summary": "Активный тарифный сценарий",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/FeeProfileDto"
+    }
+   }
+  },
+  "/api/v1/fee-profiles/preview": {
+   "post": {
+    "summary": "Расчёт входа и выхода по ставкам",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/FeePreviewRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/FeePreviewDto"
+    }
+   }
+  },
+  "/api/v1/fee-profiles/{profile_id}/versions": {
+   "post": {
+    "summary": "Сохранить новую версию существующего сценария",
+    "params": [
+     {
+      "name": "profile_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Profile Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/schemas/FeeProfileRequest"
+    },
+    "response": {
+     "$ref": "#/components/schemas/FeeProfileDto"
+    }
+   }
+  },
+  "/api/v1/fee-profiles/{profile_id}/{version}": {
+   "get": {
+    "summary": "Конкретная версия сценария",
+    "params": [
+     {
+      "name": "profile_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Profile Id"
+      }
+     },
+     {
+      "name": "version",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Version"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/FeeProfileDto"
+    }
+   }
+  },
   "/api/v1/jobs": {
    "get": {
     "summary": "Список задач",
@@ -3399,6 +3492,16 @@
     },
     "response": {
      "$ref": "#/components/schemas/PreflightResponse"
+    }
+   }
+  },
+  "/api/v1/research/presets": {
+   "get": {
+    "summary": "Контроль и исследовательские пресеты",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ResearchPresetListDto"
     }
    }
   },
@@ -6476,6 +6579,467 @@
     "label"
    ],
    "title": "FeatureGraphPresetDto"
+  },
+  "FeePreviewDto": {
+   "properties": {
+    "profile": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Profile"
+    },
+    "legs": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Legs"
+    },
+    "total_costs": {
+     "type": "string",
+     "title": "Total Costs"
+    },
+    "total_turnover": {
+     "type": "string",
+     "title": "Total Turnover"
+    },
+    "costs_bps_of_turnover": {
+     "type": "string",
+     "title": "Costs Bps Of Turnover"
+    },
+    "monthly_rub": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Monthly Rub"
+    },
+    "cash_change": {
+     "type": "string",
+     "title": "Cash Change"
+    },
+    "excluded_unconfirmed": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Excluded Unconfirmed"
+    },
+    "scenario_only": {
+     "type": "boolean",
+     "title": "Scenario Only"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "profile",
+    "legs",
+    "total_costs",
+    "total_turnover",
+    "costs_bps_of_turnover",
+    "monthly_rub",
+    "cash_change",
+    "excluded_unconfirmed",
+    "scenario_only",
+    "note"
+   ],
+   "title": "FeePreviewDto"
+  },
+  "FeePreviewRequest": {
+   "properties": {
+    "buy_bps": {
+     "type": "string",
+     "title": "Buy Bps",
+     "default": "0"
+    },
+    "sell_bps": {
+     "type": "string",
+     "title": "Sell Bps",
+     "default": "3"
+    },
+    "slippage_bps": {
+     "type": "string",
+     "title": "Slippage Bps",
+     "default": "2"
+    },
+    "slippage_buy_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Slippage Buy Bps"
+    },
+    "slippage_sell_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Slippage Sell Bps"
+    },
+    "buy_notional": {
+     "type": "string",
+     "title": "Buy Notional",
+     "default": "100000"
+    },
+    "sell_notional": {
+     "type": "string",
+     "title": "Sell Notional",
+     "default": "100000"
+    },
+    "price": {
+     "type": "string",
+     "title": "Price",
+     "default": "100"
+    },
+    "monthly_rub": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Monthly Rub"
+    },
+    "exchange_buy_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Exchange Buy Bps"
+    },
+    "exchange_sell_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Exchange Sell Bps"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "FeePreviewRequest"
+  },
+  "FeeProfileDto": {
+   "properties": {
+    "profile_id": {
+     "type": "string",
+     "title": "Profile Id"
+    },
+    "version": {
+     "type": "integer",
+     "title": "Version"
+    },
+    "label": {
+     "type": "string",
+     "title": "Label"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "source": {
+     "type": "string",
+     "title": "Source"
+    },
+    "currency": {
+     "type": "string",
+     "title": "Currency"
+    },
+    "buy_bps": {
+     "type": "string",
+     "title": "Buy Bps"
+    },
+    "sell_bps": {
+     "type": "string",
+     "title": "Sell Bps"
+    },
+    "slippage_buy_bps": {
+     "type": "string",
+     "title": "Slippage Buy Bps"
+    },
+    "slippage_sell_bps": {
+     "type": "string",
+     "title": "Slippage Sell Bps"
+    },
+    "exchange_buy_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Exchange Buy Bps"
+    },
+    "exchange_sell_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Exchange Sell Bps"
+    },
+    "monthly_rub": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Monthly Rub"
+    },
+    "rounding": {
+     "type": "string",
+     "title": "Rounding"
+    },
+    "round_trip_bps": {
+     "type": "number",
+     "title": "Round Trip Bps"
+    },
+    "is_confirmed_tariff": {
+     "type": "boolean",
+     "title": "Is Confirmed Tariff"
+    },
+    "assumptions": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Assumptions",
+     "default": []
+    },
+    "created_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Created At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "profile_id",
+    "version",
+    "label",
+    "status",
+    "source",
+    "currency",
+    "buy_bps",
+    "sell_bps",
+    "slippage_buy_bps",
+    "slippage_sell_bps",
+    "rounding",
+    "round_trip_bps",
+    "is_confirmed_tariff"
+   ],
+   "title": "FeeProfileDto"
+  },
+  "FeeProfileListDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/FeeProfileDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "active": {
+     "$ref": "#/components/schemas/FeeProfileDto"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "active",
+    "note"
+   ],
+   "title": "FeeProfileListDto"
+  },
+  "FeeProfileRequest": {
+   "properties": {
+    "label": {
+     "type": "string",
+     "title": "Label",
+     "default": "Сценарий ставок"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status",
+     "default": "assumption"
+    },
+    "buy_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Buy Bps"
+    },
+    "sell_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Sell Bps"
+    },
+    "commission_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Commission Bps"
+    },
+    "slippage_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Slippage Bps"
+    },
+    "slippage_buy_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Slippage Buy Bps"
+    },
+    "slippage_sell_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Slippage Sell Bps"
+    },
+    "exchange_buy_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Exchange Buy Bps"
+    },
+    "exchange_sell_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Exchange Sell Bps"
+    },
+    "monthly_rub": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Monthly Rub"
+    },
+    "currency": {
+     "type": "string",
+     "title": "Currency",
+     "default": "RUB"
+    },
+    "profile_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Profile Id"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Reason"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "FeeProfileRequest"
   },
   "FillDto": {
    "properties": {
@@ -10285,6 +10849,161 @@
     "note"
    ],
    "title": "ResearchIndexDto"
+  },
+  "ResearchPresetDto": {
+   "properties": {
+    "preset_id": {
+     "type": "string",
+     "title": "Preset Id"
+    },
+    "label": {
+     "type": "string",
+     "title": "Label"
+    },
+    "aggressive": {
+     "type": "boolean",
+     "title": "Aggressive"
+    },
+    "family": {
+     "type": "string",
+     "title": "Family"
+    },
+    "models": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Models"
+    },
+    "available": {
+     "type": "boolean",
+     "title": "Available"
+    },
+    "unavailable_reason": {
+     "type": "string",
+     "title": "Unavailable Reason",
+     "default": ""
+    },
+    "principle": {
+     "type": "string",
+     "title": "Principle"
+    },
+    "rebalance_bars": {
+     "type": "integer",
+     "title": "Rebalance Bars"
+    },
+    "position_cap": {
+     "type": "number",
+     "title": "Position Cap"
+    },
+    "gross_cap": {
+     "type": "number",
+     "title": "Gross Cap"
+    },
+    "max_positions": {
+     "type": "integer",
+     "title": "Max Positions"
+    },
+    "risk_per_trade": {
+     "type": "number",
+     "title": "Risk Per Trade"
+    },
+    "daily_loss_trigger": {
+     "type": "number",
+     "title": "Daily Loss Trigger"
+    },
+    "drawdown_trigger": {
+     "type": "number",
+     "title": "Drawdown Trigger"
+    },
+    "turnover_daily_cap": {
+     "type": "number",
+     "title": "Turnover Daily Cap"
+    },
+    "edge_buffer_bps": {
+     "type": "integer",
+     "title": "Edge Buffer Bps"
+    },
+    "bar_min": {
+     "type": "integer",
+     "title": "Bar Min"
+    },
+    "horizon_bars": {
+     "type": "integer",
+     "title": "Horizon Bars"
+    },
+    "stop_atr": {
+     "type": "number",
+     "title": "Stop Atr"
+    },
+    "take_atr": {
+     "type": "number",
+     "title": "Take Atr"
+    },
+    "payload": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Payload"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "preset_id",
+    "label",
+    "aggressive",
+    "family",
+    "models",
+    "available",
+    "principle",
+    "rebalance_bars",
+    "position_cap",
+    "gross_cap",
+    "max_positions",
+    "risk_per_trade",
+    "daily_loss_trigger",
+    "drawdown_trigger",
+    "turnover_daily_cap",
+    "edge_buffer_bps",
+    "bar_min",
+    "horizon_bars",
+    "stop_atr",
+    "take_atr",
+    "payload"
+   ],
+   "title": "ResearchPresetDto"
+  },
+  "ResearchPresetListDto": {
+   "properties": {
+    "spec_version": {
+     "type": "integer",
+     "title": "Spec Version"
+    },
+    "ui_default": {
+     "type": "string",
+     "title": "Ui Default"
+    },
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/ResearchPresetDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "spec_version",
+    "ui_default",
+    "items",
+    "note"
+   ],
+   "title": "ResearchPresetListDto"
   },
   "ResumeResponse": {
    "properties": {

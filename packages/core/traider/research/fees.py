@@ -371,7 +371,7 @@ def profile_from_spec(spec: dict[str, Any]) -> FeeProfile:
         currency=str(payload.get("currency") or "RUB"),
         rounding=str(payload.get("rounding") or "per_fill_half_up_to_kopeck"),
         status=str(payload.get("status") or "assumption"),
-        profile_id=str(payload.get("id") or "custom"),
+        profile_id=str(payload.get("profile_id") or payload.get("id") or "custom"),
         version=int(payload.get("version") or 1),
         label=str(payload.get("label") or "Пользовательский сценарий"),
         source=str(payload.get("sell_source") or "user"),

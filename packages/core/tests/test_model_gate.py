@@ -38,8 +38,10 @@ def _insert_model(*, model_id: str, checkpoint_kind: str, checkpoint: dict) -> N
                         "fold_count": 3,
                         "max_drawdown_worst": -0.12,
                     },
+                    # A promotable candidate needs a positive held-out result that
+                    # also beats the cash baseline of this gate.
                     "test": {"available": True, "metrics": {"net_pnl_pct": 0.03}},
-                    "benchmarks": {},
+                    "benchmarks": {"cash": {"net_pnl_pct": 0.0}},
                 }
             ),
             "{}",
@@ -109,3 +111,96 @@ def test_rl_drawdown_uses_the_worst_fold(client: TestClient) -> None:
     drawdown = next(item for item in body["checks"] if item["name"] == "max_drawdown")
     assert "-12.00%" in drawdown["detail"]
     assert drawdown["passed"] is True
+
+
+def test_a_negative_holdout_blocks_promotion(client: TestClient) -> None:
+    """A clean artifact with a losing test is not a promotable model."""
+    _insert_model(
+        model_id="mdl_gate_loss",
+        checkpoint_kind="inference_artifact",
+        checkpoint={"load_check": {"loaded": True}},
+    )
+    db = get_databases().models
+    db.execute(
+        "UPDATE models SET metrics=? WHERE model_id=?",
+        (
+            json.dumps(
+                {
+                    "cv": {"fold_count": 3, "max_drawdown_worst": -0.10},
+                    "test": {"available": True, "metrics": {"net_pnl_pct": -0.02}},
+                    "benchmarks": {"cash": {"net_pnl_pct": 0.0}},
+                }
+            ),
+            "mdl_gate_loss",
+        ),
+    )
+    response = client.post("/api/models/mdl_gate_loss/validate")
+    body = response.json()
+    assert body["passed"] is False
+    check = next(item for item in body["checks"] if item["name"] == "held_out_test")
+    assert check["passed"] is False
+    assert any("отложенная выборка" in blocker.lower() for blocker in body["blockers"])
+
+
+def test_a_missing_holdout_blocks_promotion(client: TestClient) -> None:
+    _insert_model(
+        model_id="mdl_gate_empty",
+        checkpoint_kind="inference_artifact",
+        checkpoint={"load_check": {"loaded": True}},
+    )
+    db = get_databases().models
+    db.execute(
+        "UPDATE models SET metrics=? WHERE model_id=?",
+        (
+            json.dumps(
+                {
+                    "cv": {"fold_count": 3, "max_drawdown_worst": -0.10},
+                    "test": {"available": False},
+                    "benchmarks": {},
+                }
+            ),
+            "mdl_gate_empty",
+        ),
+    )
+    response = client.post("/api/models/mdl_gate_empty/validate")
+    body = response.json()
+    assert body["passed"] is False
+    assert any("отложенной выборке" in blocker for blocker in body["blockers"])
+
+
+def test_a_model_below_cash_is_blocked(client: TestClient) -> None:
+    _insert_model(
+        model_id="mdl_gate_cash",
+        checkpoint_kind="inference_artifact",
+        checkpoint={"load_check": {"loaded": True}},
+    )
+    db = get_databases().models
+    db.execute(
+        "UPDATE models SET metrics=? WHERE model_id=?",
+        (
+            json.dumps(
+                {
+                    "cv": {"fold_count": 3, "max_drawdown_worst": -0.10},
+                    "test": {"available": True, "metrics": {"net_pnl_pct": 0.001}},
+                    "benchmarks": {"cash": {"net_pnl_pct": 0.002}},
+                }
+            ),
+            "mdl_gate_cash",
+        ),
+    )
+    body = client.post("/api/models/mdl_gate_cash/validate").json()
+    assert body["passed"] is False
+    cash_check = next(item for item in body["checks"] if item["name"] == "beats_cash")
+    assert cash_check["passed"] is False
+
+
+def test_a_candidate_cannot_be_approved_without_validation(client: TestClient) -> None:
+    """The direct candidate -> approved_paper shortcut is closed."""
+    _insert_model(
+        model_id="mdl_gate_shortcut",
+        checkpoint_kind="inference_artifact",
+        checkpoint={"load_check": {"loaded": True}},
+    )
+    response = client.post("/api/models/mdl_gate_shortcut/approvals", json={"kind": "paper"})
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "model_not_validated"
