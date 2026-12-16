@@ -15,7 +15,7 @@ declare module 'vue-router' {
     /** Longer description for the header subtitle. */
     subtitle?: string
     /** Sidebar / bottom-nav identity; omitted for non-navigational routes. */
-    nav?: 'overview' | 'screener' | 'lab' | 'models' | 'simulations' | 'terminal' | 'accounts' | 'data' | 'jobs' | 'settings'
+    nav?: 'overview' | 'screener' | 'lab' | 'models' | 'simulations' | 'deployments' | 'terminal' | 'accounts' | 'data' | 'jobs' | 'settings'
     /** Icon name resolved by the shell (see `AppSidebar`). */
     icon?: string
     /** Hide the page header (the Terminal docks its own toolbar). */
@@ -72,6 +72,17 @@ const routes: RouteRecordRaw[] = [
       subtitle: 'Replay без доступа к будущим данным',
       nav: 'simulations',
       icon: 'CirclePlay',
+    },
+  },
+  {
+    path: '/deployments',
+    name: 'deployments',
+    component: () => import('@/views/DeploymentsView.vue'),
+    meta: {
+      title: 'Развёртывания',
+      subtitle: 'Модель, счёт и набор; исполнителя нет',
+      nav: 'deployments',
+      icon: 'Bot',
     },
   },
   {

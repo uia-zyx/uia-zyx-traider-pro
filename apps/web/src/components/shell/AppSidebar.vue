@@ -14,6 +14,7 @@ import {
   Layers,
   CirclePlay,
   ChartCandlestick,
+  Bot,
   Wallet,
   Database,
   ListChecks,
@@ -44,6 +45,12 @@ const GROUPS: NavGroup[] = [
     items: [
       { name: 'terminal', label: 'Терминал', icon: ChartCandlestick, hint: 'График и заявки' },
       { name: 'accounts', label: 'Счета', icon: Wallet, hint: 'Виртуальные счета' },
+      {
+        name: 'deployments',
+        label: 'Развёртывания',
+        icon: Bot,
+        hint: 'Модель и счёт; исполнителя нет',
+      },
     ],
   },
   {
