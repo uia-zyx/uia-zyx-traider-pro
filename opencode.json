@@ -1,0 +1,24 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "playwright": {
+      "type": "local",
+      "command": [
+        "npx",
+        "-y",
+        "@playwright/mcp@0.0.87",
+        "--headless",
+        "--isolated",
+        "--browser",
+        "chrome",
+        "--viewport-size",
+        "1440x900",
+        "--output-dir",
+        ".ui-review",
+        "--image-responses",
+        "allow"
+      ],
+      "enabled": true
+    }
+  }
+}

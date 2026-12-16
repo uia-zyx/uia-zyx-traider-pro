@@ -28,3 +28,8 @@ trace.db
 
 # Local UI review artifacts (Playwright MCP screenshots/snapshots)
 .ui-review/
+*-review.jpeg
+*.ui-review.jpeg
+
+# Generated single-file source export (scripts/dump_project_code.py)
+project-code.txt
