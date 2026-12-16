@@ -267,6 +267,11 @@ def sync_history(ctx: JobContext, parsed: SyncRequest, *, manifest_id: str | Non
             failures=[],
             detail=detail,
         )
+        # The manifest still has to learn the measured facts: a dataset created
+        # for history that is already stored used to return here and stay at
+        # bar_count=0 for ever, so the catalog showed an empty dataset over a
+        # full local store.
+        _refresh_manifest(manifest_id or ctx.request.get("manifest_id"), parsed=parsed, detail=detail)
         ctx.progress(1.0, stage="Готово", message="Данные уже актуальны")
         return detail
 

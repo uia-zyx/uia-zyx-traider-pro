@@ -183,3 +183,52 @@ def test_a_year_is_requested_month_by_month() -> None:
         now=datetime(2024, 8, 1, tzinfo=UTC),
     )
     assert len(client.requests) == 3, "one request per calendar month"
+
+
+def test_up_to_date_sync_still_measures_the_manifest(data_dir) -> None:
+    """A dataset over already-stored history must not stay empty forever."""
+    import json as _json
+
+    from traider.config import get_settings
+    from traider.market.sync import _refresh_manifest
+
+    database = get_databases()
+    store = BarStore(get_settings().parquet_root)
+    store.write_bars("inst_cached", 15, _bars(date(2024, 6, 3)))
+    database.models.execute(
+        "INSERT OR REPLACE INTO dataset_manifests(manifest_id, name, symbol, source,"
+        " interval_min, start_at, end_at, instruments, bar_count, content_hash, quality,"
+        " coverage, availability, created_at, updated_at)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            "ds_cached",
+            "кэш",
+            "",
+            "moex-iss",
+            15,
+            "2024-06-01T00:00:00Z",
+            "2024-06-30T23:59:59Z",
+            _json.dumps(["inst_cached"]),
+            0,
+            "",
+            "{}",
+            "{}",
+            "unverified",
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T00:00:00Z",
+        ),
+    )
+    parsed = SyncRequest.parse(
+        {"start_day": "2024-06-01", "end_day": "2024-06-30", "interval_min": 15}
+    )
+    _refresh_manifest(
+        "ds_cached",
+        parsed=parsed,
+        detail={"status": "up_to_date", "per_instrument": [{"instrument_id": "inst_cached"}]},
+    )
+    row = database.models.query_one(
+        "SELECT bar_count, start_at, end_at FROM dataset_manifests WHERE manifest_id=?",
+        ("ds_cached",),
+    )
+    assert int(row["bar_count"]) == 3, "the stored bars must be counted"
+    assert str(row["start_at"]).startswith("2024-06-03")
