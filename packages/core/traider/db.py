@@ -209,6 +209,57 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
+def _process_identity(pid: int) -> str:
+    """A value that distinguishes *this* process from a later one reusing its pid.
+
+    Inside a container the pid space restarts at 1, so after ``docker compose up
+    --force-recreate`` the app is often pid 7 again while the lock file still
+    names the *previous* pid 7. ``os.kill(pid, 0)`` then succeeds and the stale
+    lock looks live forever, bricking every restart. The kernel's process start
+    time (field 22 of ``/proc/<pid>/stat``) is stable for one process and
+    different for the next one that gets the same pid, so it separates them.
+    """
+    if os.name == "nt":
+        return ""
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    # The comm field is parenthesised and may contain spaces: split after it.
+    tail = raw.rsplit(")", 1)[-1].split()
+    # ``tail[0]`` is field 3 (state), so field 22 sits at index 19.
+    if len(tail) <= 19:
+        return ""
+    return f"{_boot_id()}:{tail[19]}"
+
+
+def _boot_id() -> str:
+    try:
+        return Path("/proc/sys/kernel/random/boot_id").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def _lock_is_stale(raw: str) -> bool:
+    """Decide whether the lock file belongs to a process that is really gone."""
+    parts = raw.split(":")
+    try:
+        owner_pid = int(parts[0]) if parts and parts[0] else 0
+    except ValueError:
+        return True
+    if not _pid_alive(owner_pid):
+        return True
+    # Older locks wrote ``pid:timestamp`` only: without an identity there is
+    # nothing to compare, so a live pid keeps the lock (the safe direction).
+    stored = ":".join(parts[2:]) if len(parts) > 2 else ""
+    if not stored:
+        return False
+    current = _process_identity(owner_pid)
+    if not current:
+        return False
+    return current != stored
+
+
 def acquire_write_ownership(data_dir: Path, *, force: bool = False) -> Path:
     """Take the single-writer lock for this data directory.
 
@@ -227,20 +278,22 @@ def acquire_write_ownership(data_dir: Path, *, force: bool = False) -> Path:
             except FileExistsError:
                 try:
                     raw = lock_path.read_text(encoding="utf-8").strip()
-                    owner_pid = int(raw.split(":")[0]) if raw else 0
-                except (OSError, ValueError):
-                    owner_pid = 0
-                if force or not _pid_alive(owner_pid):
+                except OSError:
+                    raw = ""
+                if force or _lock_is_stale(raw):
                     with contextlib.suppress(OSError):
                         lock_path.unlink()
                     continue
+                owner_pid = int(raw.split(":")[0]) if raw and raw.split(":")[0] else 0
                 raise WriteOwnershipError(
                     f"data dir {data_dir} is already owned by pid {owner_pid}; "
                     "stop the other instance (production and dev must not share a database)"
                 ) from None
             else:
                 with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                    handle.write(f"{os.getpid()}:{int(time.time())}")
+                    handle.write(
+                        f"{os.getpid()}:{int(time.time())}:{_process_identity(os.getpid())}"
+                    )
                 _OWNED_LOCKS.add(lock_path)
                 return lock_path
         raise WriteOwnershipError(f"could not acquire write ownership for {data_dir}")
