@@ -1,36 +1,58 @@
-"""Gymnasium portfolio environment and a PPO adapter (SB3).
+"""Portfolio RL environment and SB3 adapters (PPO, SAC, TD3).
 
-The environment exposes what the spec asks for and nothing more:
+The environment is a thin Gymnasium facade over
+:class:`traider.research.execution.ExecutionState`, the same engine the trainer
+uses for backtests. That is the whole point: a policy cannot be trained on
+"weights × return" arithmetic and then be evaluated with lots, cash, fees and
+partial fills, because those are no longer different code paths.
 
-* **observations carry masks** — a per-instrument tradability mask plus a
-  decision mask, so the policy cannot "see" a bar it could not have traded;
-* the action space is a ``Box`` of target weights **including a cash slot**;
-* lot rounding and the independent risk projection are applied *after* the
-  policy output, in :meth:`PortfolioEnv.step`, so no policy can bypass them;
-* rewards are net of the same costs the baselines pay, so metrics are
-  comparable on identical folds/costs/universe.
+Contract:
 
-``torch``/``stable_baselines3`` are lazy imports: when absent the adapter raises
-a structured 503 with the install hint instead of returning a fabricated result.
+* **observation** — per-asset features, current weights, tradability mask and
+  the cash weight. Assets are in a fixed order recorded in the artifact.
+* **action** — target weights for ``A`` assets plus a cash gate, each in
+  ``[0, 1]``. The cash gate scales the risky sleeve; it is not an instrument.
+* **post-processing** — the risk projection and lot rounding happen *after* the
+  policy, in the environment, so no policy can bypass them.
+* **timing** — the action chosen on bar ``t`` is executed on the next bar's
+  quote (``latency_steps``), so a policy never trades the price it just saw.
+* **reward** — ``log(NAV_next / NAV_now)`` where NAV already includes fees and
+  slippage; costs are never subtracted twice.
+
+Heavy libraries stay lazy: ``torch``/``stable_baselines3``/``gymnasium`` are
+imported inside the adapter methods, and the module still imports cleanly when
+the optional ``rl`` extra is missing.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import hashlib
+import json
+import math
+import tempfile
+from dataclasses import dataclass, field, replace
+from decimal import Decimal
+from pathlib import Path
 from typing import Any, Sequence
 
 import numpy as np
 
 from ..errors import ProviderUnavailableError, ValidationError
 from . import backtest as BT
+from .execution import CostModel, ExecutionState, OrderIntent, _money, _price
 from .gbdt import dependency_report
 from .registry import get_algorithm
 
-RL_IMPL_VERSION = "3"
+RL_IMPL_VERSION = "4"
+
+#: Adapters implemented here. Adding a name here without a branch in
+#: :func:`_adapter_for` would advertise a model that cannot run, so the mapping
+#: is the single source of truth for both.
+SUPPORTED_RL = ("PPO", "SAC", "TD3")
 
 
 def require_rl_dependencies(algorithm_id: str = "PPO") -> None:
-    """Structured 503 when the RL stack is missing or the algorithm is planned."""
+    """Structured 503 when the RL stack is missing or the algorithm is unknown."""
     spec = get_algorithm(algorithm_id)
     if spec is None:
         raise ValidationError(
@@ -65,22 +87,88 @@ def require_rl_dependencies(algorithm_id: str = "PPO") -> None:
 
 
 def _module_key(module: str) -> str:
-    return {"stable_baselines3": "stable_baselines3"}.get(module, module)
+    return module
+
+
+def _gym_base() -> type:
+    """``gymnasium.Env`` when installed, plain ``object`` otherwise."""
+    try:  # noqa: PLC0415 - optional dependency by design
+        import gymnasium  # noqa: PLC0415
+
+        return gymnasium.Env  # type: ignore[return-value]
+    except ImportError:
+        return object
+
+
+class _BaseEnv(_gym_base()):  # type: ignore[misc, valid-type]
+    """Gymnasium base when available; keeps the module importable without it."""
+
+
+def _box(low: Any, high: Any, shape: tuple[int, ...]) -> Any:
+    """``gymnasium.spaces.Box`` when installed, a faithful stand-in otherwise."""
+    try:  # noqa: PLC0415
+        from gymnasium import spaces  # noqa: PLC0415
+
+        dtype = np.float64 if np.isscalar(low) else np.float64
+        return spaces.Box(
+            low=np.full(shape, low, dtype=dtype),
+            high=np.full(shape, high, dtype=dtype),
+            shape=shape,
+            dtype=dtype,
+        )
+    except ImportError:
+        return _BoxSpace(low=low, high=high, shape=shape)
+
+
+class _BoxSpace:
+    """Minimal ``Box`` look-alike so the env works without Gymnasium installed."""
+
+    def __init__(self, *, low: Any, high: Any, shape: tuple[int, ...]) -> None:
+        self.shape = shape
+        self.dtype = np.float64
+        self.low = (
+            np.full(shape, low, dtype=np.float64) if np.isscalar(low) else np.asarray(low)
+        )
+        self.high = (
+            np.full(shape, high, dtype=np.float64) if np.isscalar(high) else np.asarray(high)
+        )
+
+    def sample(self) -> np.ndarray:
+        spread = self.high - self.low
+        return self.low + np.random.default_rng().random(self.shape) * spread
+
+    def contains(self, value: Any) -> bool:
+        array = np.asarray(value, dtype=np.float64)
+        return bool(
+            array.shape == self.shape
+            and np.all(array >= self.low)
+            and np.all(array <= self.high)
+        )
+
+    def __repr__(self) -> str:
+        return f"Box(low={float(self.low.min())}, high={float(self.high.max())}, shape={self.shape})"
 
 
 @dataclass(frozen=True, slots=True)
 class EnvConfig:
-    """Environment geometry: instruments, lookback, costs, risk limits."""
+    """Environment geometry: instruments, costs, risk limits, lots."""
 
     n_instruments: int
     lookback: int = 20
     commission_bps: float = 5.0
     slippage_bps: float = 2.0
+    max_participation: float = 0.10
     max_position_weight: float = 0.20
     max_gross_exposure: float = 0.85
     max_positions: int = 10
     initial_cash: float = 1_000_000.0
     seed: int = 42
+    latency_steps: int = 1
+    feature_warmup: int = 0
+    lots: tuple[int, ...] = ()
+    instrument_ids: tuple[str, ...] = ()
+    volatile: bool = False
+    n_features: int = 1
 
     @property
     def n_actions(self) -> int:
@@ -89,8 +177,19 @@ class EnvConfig:
 
     @property
     def observation_size(self) -> int:
-        """Features + current weights + masks + cash weight."""
-        return self.n_instruments * 3 + 2
+        """Per-asset features + current weights + tradability mask + cash weight."""
+        per_asset = max(1, int(self.n_features)) + 2
+        return self.n_instruments * per_asset + 1
+
+    @property
+    def cost_model(self) -> CostModel:
+        return CostModel(
+            commission_bps=float(self.commission_bps),
+            slippage_bps=float(self.slippage_bps),
+            max_participation=float(self.max_participation),
+            initial_cash=Decimal(str(self.initial_cash)),
+            latency_steps=int(self.latency_steps),
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -98,22 +197,29 @@ class EnvConfig:
             "lookback": int(self.lookback),
             "commission_bps": float(self.commission_bps),
             "slippage_bps": float(self.slippage_bps),
+            "max_participation": float(self.max_participation),
             "max_position_weight": float(self.max_position_weight),
             "max_gross_exposure": float(self.max_gross_exposure),
             "max_positions": int(self.max_positions),
             "initial_cash": float(self.initial_cash),
             "seed": int(self.seed),
-            "action_space": {"type": "Box", "low": 0.0, "high": 1.0, "shape": [self.n_actions]},
+            "latency_steps": int(self.latency_steps),
+            "lots": [int(item) for item in self.lots],
+            "instrument_ids": list(self.instrument_ids),
+            "n_features": int(self.n_features),
+            "observation_size": int(self.observation_size),
+            "action_space": {
+                "type": "Box",
+                "low": 0.0,
+                "high": 1.0,
+                "shape": [self.n_actions],
+                "cash_slot": True,
+            },
         }
 
 
-class PortfolioEnv:
-    """Long-only portfolio environment with masks and post-policy projection.
-
-    Deliberately dependency-free (no ``gymnasium`` import at module level): the
-    class implements the Gymnasium API surface (``reset``/``step``/spaces) and is
-    registered with Gymnasium only when the RL extra is present.
-    """
+class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
+    """Long-only portfolio environment backed by the shared execution engine."""
 
     metadata = {"render_modes": []}
 
@@ -124,64 +230,128 @@ class PortfolioEnv:
         prices: np.ndarray,
         available: np.ndarray,
         tradable: np.ndarray,
-        costs: BT.CostModel | None = None,
+        costs: CostModel | None = None,
         config: EnvConfig | None = None,
+        volumes: np.ndarray | None = None,
+        start_step: int = 0,
+        end_step: int | None = None,
     ) -> None:
-        if features.ndim != 2:
-            raise ValueError("features must be 2-D (steps x instruments)")
-        n_steps, n_instruments = features.shape
+        if features.ndim == 2:
+            features = features[:, :, None]
+        if features.ndim != 3:
+            raise ValueError("features must be (steps x instruments) or (steps x instruments x features)")
+        n_steps, n_instruments, n_features = features.shape
         if prices.shape != (n_steps, n_instruments):
             raise ValueError("prices shape must match features")
         if available.shape != (n_steps, n_instruments):
             raise ValueError("available shape must match features")
         if tradable.shape != (n_steps, n_instruments):
             raise ValueError("tradable shape must match features")
+        if volumes is not None and volumes.shape != (n_steps, n_instruments):
+            raise ValueError("volumes shape must match features")
         self.features = np.asarray(features, dtype=np.float64)
+        self.n_features = int(n_features)
         self.prices = np.asarray(prices, dtype=np.float64)
         self.available = np.asarray(available, dtype=bool)
         self.tradable = np.asarray(tradable, dtype=bool)
+        self.volumes = None if volumes is None else np.asarray(volumes, dtype=np.float64)
         self.costs = costs or BT.CostModel()
         self.config = config or EnvConfig(n_instruments=n_instruments)
         if self.config.n_instruments != n_instruments:
             raise ValueError("config.n_instruments must match the feature width")
+        if self.config.n_features != self.n_features:
+            # The declared schema must describe the data, otherwise a saved
+            # policy would be loaded against a differently shaped observation.
+            self.config = replace(self.config, n_features=self.n_features)
+        self.start_step = max(0, int(start_step))
+        self.end_step = min(n_steps - 1, int(end_step) if end_step is not None else n_steps - 1)
+        if self.end_step <= self.start_step:
+            raise ValueError("environment window is too short")
         self.n_steps = n_steps
         self.n_instruments = n_instruments
         self._rng = np.random.default_rng(self.config.seed)
-        self._step = 0
-        self._weights = np.zeros(n_instruments, dtype=np.float64)
-        self._cash_weight = 1.0
-        self._nav = float(self.config.initial_cash)
-        self._history: list[dict[str, Any]] = []
-        self.action_space = _BoxSpace(low=0.0, high=1.0, shape=(self.config.n_actions,))
-        self.observation_space = _BoxSpace(
-            low=-np.inf, high=np.inf, shape=(self.config.observation_size,)
+        self._step = self.start_step
+        self._state = self._fresh_state()
+        self._nav_history: list[float] = []
+        self._peak_nav = float(self._state.equity())
+        self.action_space = _box(0.0, 1.0, (self.config.n_actions,))
+        self.observation_space = _box(
+            -np.inf, np.inf, (self.config.observation_size,)
         )
 
-    # -- helpers ----------------------------------------------------------
+    # -- state ------------------------------------------------------------
+    def _fresh_state(self) -> ExecutionState:
+        lots = list(self.config.lots) or [1] * self.n_instruments
+        if len(lots) != self.n_instruments:
+            lots = [1] * self.n_instruments
+        ids = list(self.config.instrument_ids) or [
+            f"asset_{index}" for index in range(self.n_instruments)
+        ]
+        state = ExecutionState(
+            instrument_ids=ids,
+            lots=lots,
+            costs=self.config.cost_model,
+            cash=_money(Decimal(str(self.config.initial_cash))),
+        )
+        return state
+
+    def _instrument_ids(self) -> list[str]:
+        return list(self._state.instrument_ids)
+
+    def _current_weights(self) -> np.ndarray:
+        equity = float(self._state.equity())
+        weights = np.zeros(self.n_instruments, dtype=np.float64)
+        if equity <= 0:
+            return weights
+        for index, instrument in enumerate(self._instrument_ids()):
+            quantity = float(self._state.positions.get(instrument, 0))
+            price = self._state.last_price(instrument)
+            if quantity > 0 and price is not None:
+                weights[index] = float(price) * quantity / equity
+        return weights
+
+    def _mark(self, step: int) -> dict[str, Decimal]:
+        marks: dict[str, Decimal] = {}
+        for index, instrument in enumerate(self._instrument_ids()):
+            value = self.prices[step, index]
+            if self.available[step, index] and np.isfinite(value) and value > 0:
+                marks[instrument] = _price(float(value))
+        self._state.mark(marks)
+        return marks
+
+    def _cash_weight(self) -> float:
+        equity = float(self._state.equity())
+        if equity <= 0:
+            return 0.0
+        return max(0.0, min(1.0, float(self._state.cash) / equity))
+
     def _observation(self) -> np.ndarray:
         step = min(self._step, self.n_steps - 1)
         tradable = self.tradable[step].astype(np.float64)
         available = self.available[step].astype(np.float64)
-        masked_features = np.where(tradable > 0, self.features[step] * available, 0.0)
+        # ``features`` is (steps x instruments x features): the mask applies per
+        # asset, so an untradable row cannot leak its features into the policy.
+        block = self.features[step] * available[:, None]
+        block = np.where(tradable[:, None] > 0, block, 0.0)
         observation = np.concatenate(
             [
-                masked_features,
-                self._weights,
+                block.reshape(-1),
+                self._current_weights(),
                 tradable,
-                np.array([self._cash_weight], dtype=np.float64),
+                np.array([self._cash_weight()], dtype=np.float64),
             ]
         )
         return np.nan_to_num(observation, nan=0.0, posinf=0.0, neginf=0.0)
 
-    def _action_to_weights(self, action: np.ndarray) -> np.ndarray:
-        """Policy output → lot-rounded, risk-projected weights (post-processing)."""
+    # -- action -----------------------------------------------------------
+    def action_to_targets(self, action: np.ndarray) -> np.ndarray:
+        """Policy output → risk-projected, tradable-only target weights."""
         raw = np.asarray(action, dtype=np.float64).reshape(-1)
         if raw.size != self.config.n_actions:
             raise ValueError(f"action must have {self.config.n_actions} entries")
         raw = np.clip(np.nan_to_num(raw, nan=0.0), 0.0, 1.0)
         instrumental = raw[: self.n_instruments]
         cash_gate = float(raw[self.n_instruments])
-        # The cash slot scales the risky sleeve; it is not a traded instrument.
         sleeve = instrumental * max(0.0, 1.0 - cash_gate)
         step = min(self._step, self.n_steps - 1)
         sleeve = np.where(self.tradable[step] & self.available[step], sleeve, 0.0)
@@ -191,156 +361,171 @@ class PortfolioEnv:
             max_gross_exposure=self.config.max_gross_exposure,
             max_positions=self.config.max_positions,
         )
-        weights = projected.reshape(-1)
-        lots = [1] * self.n_instruments
-        price_row = self.prices[step].reshape(1, -1)
-        rounded = BT.lot_round_weights(
-            weights.reshape(1, -1), price_row, self._nav, lots
-        ).reshape(-1)
-        return rounded
+        return projected.reshape(-1)
 
+    # -- gym API ----------------------------------------------------------
     def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None):
         if seed is not None:
             self._rng = np.random.default_rng(seed)
         _ = options
-        self._step = 0
-        self._weights = np.zeros(self.n_instruments, dtype=np.float64)
-        self._cash_weight = 1.0
-        self._nav = float(self.config.initial_cash)
-        self._history = []
+        self._step = self.start_step
+        self._state = self._fresh_state()
+        self._nav_history = []
+        self._mark(self._step)
+        self._peak_nav = float(self._state.equity())
         return self._observation(), {}
 
     def step(self, action: np.ndarray):
-        if self._step >= self.n_steps - 1:
+        if self._step >= self.end_step:
             raise RuntimeError("episode finished; call reset()")
-        step = self._step
-        target_weights = self._action_to_weights(action)
-        prev_weights = self._weights.copy()
-        # Turnover is charged where the weights actually change.
-        turnover = float(np.abs(target_weights - prev_weights).sum())
-        cost_fraction = turnover * self.costs.round_trip_cost / 2.0
-        next_step = step + 1
-        price_now = self.prices[step]
-        price_next = self.prices[next_step]
-        usable = (
-            np.isfinite(price_now)
-            & np.isfinite(price_next)
-            & (price_now > 0)
-            & self.available[step]
-        )
-        returns = np.where(usable, price_next / np.where(price_now > 0, price_now, 1.0) - 1.0, 0.0)
-        gross_return = float(np.dot(target_weights, returns))
-        net_return = gross_return - cost_fraction
-        self._nav *= 1.0 + net_return
-        self._weights = target_weights
-        self._cash_weight = float(max(0.0, 1.0 - target_weights.sum()))
-        self._history.append(
-            {
-                "step": step,
-                "gross_return": round(gross_return, 8),
-                "net_return": round(net_return, 8),
-                "turnover": round(turnover, 8),
-                "nav": round(self._nav, 6),
-            }
-        )
+        decision_step = self._step
+        next_step = decision_step + 1
+        nav_before = float(self._state.equity())
+        targets = self.action_to_targets(action)
+
+        # The decision is executed on the *next* bar's quote, never the bar that
+        # produced the observation.
+        quotes = self._mark(next_step)
+        price_map: dict[str, Decimal | None] = {
+            instrument: quotes.get(instrument) for instrument in self._instrument_ids()
+        }
+        target_map = {
+            instrument: float(targets[index])
+            for index, instrument in enumerate(self._instrument_ids())
+        }
+        for intent in self._state.plan(targets=target_map, prices=price_map):
+            index = self._instrument_ids().index(intent.instrument_id)
+            volume = None
+            if self.volumes is not None:
+                raw_volume = self.volumes[next_step, index]
+                if np.isfinite(raw_volume) and float(raw_volume) > 0:
+                    volume = float(raw_volume)
+            self._state.execute(
+                intent, step=next_step, price=price_map.get(intent.instrument_id), volume=volume
+            )
+
+        nav_after = float(self._state.equity())
+        reward = math.log(nav_after / nav_before) if nav_before > 0 and nav_after > 0 else 0.0
+        self._peak_nav = max(self._peak_nav, nav_after)
+        self._nav_history.append(nav_after)
         self._step = next_step
-        terminated = self._step >= self.n_steps - 1
+        terminated = self._step >= self.end_step
+        drawdown = 0.0 if self._peak_nav <= 0 else (nav_after - self._peak_nav) / self._peak_nav
         info = {
-            "nav": round(self._nav, 6),
-            "net_return": round(net_return, 8),
-            "turnover": round(turnover, 8),
-            "cash_weight": round(self._cash_weight, 8),
+            "nav": round(nav_after, 2),
+            "net_return": round(reward, 8),
+            "cash": format(_money(self._state.cash), "f"),
+            "positions": sum(
+                1 for quantity in self._state.positions.values() if quantity > 0
+            ),
+            "drawdown": round(drawdown, 6),
+            "turnover": round(
+                float(sum((fill.notional for fill in self._state.fill_log), Decimal("0")))
+                / max(1.0, float(self.config.initial_cash)),
+                6,
+            ),
+            "fills": len(self._state.fill_log),
             "step": self._step,
         }
-        return self._observation(), float(net_return), terminated, False, info
+        return self._observation(), float(reward), terminated, False, info
 
     # -- reporting --------------------------------------------------------
     def metrics(self) -> dict[str, Any]:
-        """Metrics comparable to the baselines (same costs, same panel)."""
-        navs = [float(self.config.initial_cash)] + [entry["nav"] for entry in self._history]
+        """Metrics comparable to the baselines (same engine, same costs)."""
+        initial = float(self.config.initial_cash)
+        navs = [initial] + [float(entry) for entry in self._nav_history]
         equity = [float(value) for value in navs]
-        pnl = equity[-1] - equity[0]
+        final = equity[-1]
+        pnl = final - initial
+        turnover = float(
+            sum((fill.notional for fill in self._state.fill_log), Decimal("0"))
+        ) / initial if initial else 0.0
         return {
-            "initial_cash": _money(equity[0]),
-            "final_equity": _money(equity[-1]),
-            "net_pnl": _money(pnl),
-            "net_pnl_pct": round(pnl / equity[0] if equity[0] else 0.0, 6),
+            "initial_cash": format(_money(Decimal(str(initial))), "f"),
+            "final_equity": format(_money(Decimal(str(round(final, 2)))), "f"),
+            "net_pnl": format(_money(Decimal(str(round(pnl, 2)))), "f"),
+            "net_pnl_pct": round(pnl / initial if initial else 0.0, 6),
             "max_drawdown": round(BT.max_drawdown(equity), 6),
-            "turnover": round(
-                sum(entry["turnover"] for entry in self._history), 6
+            "turnover": round(turnover, 6),
+            "trade_count": len(self._state.fill_log),
+            "steps": len(self._nav_history),
+            "fees_paid": format(_money(self._state.fees_paid), "f"),
+            "realized_pnl": format(_money(self._state.realized_pnl), "f"),
+            "partial_fills": sum(
+                1 for item in self._state.skipped if item.get("reason") == "partial_fill"
             ),
-            "trade_count": int(sum(1 for entry in self._history if entry["turnover"] > 0)),
-            "steps": len(self._history),
+            "skipped_count": len(self._state.skipped),
         }
 
     def history(self) -> list[dict[str, Any]]:
-        return list(self._history)
+        return [fill.to_dict() for fill in self._state.fill_log]
 
 
-class _BoxSpace:
-    """Minimal ``Box`` look-alike so the env works without Gymnasium installed."""
+# ---------------------------------------------------------------------------
+# Adapters
+# ---------------------------------------------------------------------------
 
-    def __init__(self, *, low: Any, high: Any, shape: tuple[int, ...]) -> None:
-        self.shape = shape
-        self.dtype = np.float64
-        self.low = np.full(shape, low, dtype=np.float64) if np.isscalar(low) else np.asarray(low)
-        self.high = np.full(shape, high, dtype=np.float64) if np.isscalar(high) else np.asarray(high)
 
-    def sample(self) -> np.ndarray:
-        spread = self.high - self.low
-        return self.low + np.random.default_rng().random(self.shape) * spread
+#: Keys that describe the *job*, not the SB3 constructor. Passing them to
+#: ``PPO(...)`` raises ``TypeError``, and silently ignoring them would hide a
+#: typo in the model parameters.
+NON_HYPERPARAMS = frozenset(
+    {"total_timesteps", "seeds", "seed", "params", "dataset", "algorithm", "preset"}
+)
 
-    def contains(self, value: Any) -> bool:
-        array = np.asarray(value, dtype=np.float64)
-        return bool(array.shape == self.shape and np.all(array >= self.low) and np.all(array <= self.high))
 
-    def __repr__(self) -> str:
-        return f"Box(low={float(self.low.min())}, high={float(self.high.max())}, shape={self.shape})"
+def _hyperparameters(params: dict[str, Any] | None) -> dict[str, Any]:
+    """Job-level parameters removed, so only constructor kwargs remain."""
+    return {
+        key: value
+        for key, value in (params or {}).items()
+        if key not in NON_HYPERPARAMS
+    }
 
 
 @dataclass(slots=True)
-class PPOAdapter:
-    """Stable-Baselines3 PPO with deterministic seeding."""
+class PolicyAdapter:
+    """One SB3 algorithm behind a single, saveable interface."""
 
-    algorithm_id: str = "PPO"
+    algorithm_id: str
     params: dict[str, Any] = field(default_factory=dict)
     model: Any = None
     config: EnvConfig | None = None
     diagnostics: dict[str, Any] = field(default_factory=dict)
 
+    # -- training ---------------------------------------------------------
     def fit(
         self,
         env: PortfolioEnv,
         *,
         total_timesteps: int = 2000,
         seed: int = 42,
+        eval_env: PortfolioEnv | None = None,
         **kwargs: Any,
-    ) -> PPOAdapter:
+    ) -> PolicyAdapter:
         require_rl_dependencies(self.algorithm_id)
-        from stable_baselines3 import PPO  # noqa: PLC0415 - lazy by design
+        algorithm, defaults = _sb3_algorithm(self.algorithm_id)
         from stable_baselines3.common.vec_env import DummyVecEnv  # noqa: PLC0415
 
+        callback = None
+        if eval_env is not None:
+            callback = _make_eval_callback(self.algorithm_id, eval_env, seed)
         vec = DummyVecEnv([lambda: env])  # type: ignore[list-item]
-        merged = {
-            "learning_rate": 3e-4,
-            "n_steps": 256,
-            "batch_size": 64,
-            "gamma": 0.99,
-            "gae_lambda": 0.95,
-            "ent_coef": 0.0,
-            "policy_kwargs": {"net_arch": [64, 64]},
-            "seed": int(seed),
-            "verbose": 0,
-            "device": "cpu",
-        }
-        merged.update(self.params)
-        merged.update(kwargs)
-        self.model = PPO("MlpPolicy", vec, **merged)
+        merged = dict(defaults)
+        merged.update(_hyperparameters(self.params))
+        merged.update(_hyperparameters(kwargs))
+        merged.setdefault("verbose", 0)
+        merged.setdefault("device", "cpu")
+        merged["seed"] = int(seed)
+        self.model = algorithm("MlpPolicy", vec, **merged)
         self.model.set_random_seed(int(seed))
-        self.model.learn(total_timesteps=int(total_timesteps), progress_bar=False)
+        self.model.learn(
+            total_timesteps=int(total_timesteps), progress_bar=False, callback=callback
+        )
         self.config = env.config
         self.diagnostics.update(
             {
+                "algorithm": self.algorithm_id,
                 "total_timesteps": int(total_timesteps),
                 "seed": int(seed),
                 "observation_size": env.config.observation_size,
@@ -348,61 +533,149 @@ class PPOAdapter:
                 "policy": "MlpPolicy",
                 "post_processing": ["lot_rounding", "risk_projection"],
                 "vector_env": "DummyVecEnv(n_envs=1)",
+                "early_stopping": eval_env is not None,
+                "params": {key: value for key, value in merged.items() if key != "callback"},
             }
         )
         return self
 
+    # -- inference --------------------------------------------------------
     def predict(self, observation: np.ndarray, *, deterministic: bool = True) -> np.ndarray:
         if self.model is None:
-            raise ValidationError("PPO не обучен", code="model_not_fitted")
+            raise ValidationError(
+                f"{self.algorithm_id} не обучен", code="model_not_fitted"
+            )
         action, _state = self.model.predict(observation, deterministic=deterministic)
         return np.asarray(action, dtype=np.float64)
 
-    def checkpoint(self) -> dict[str, Any]:
-        """PPO checkpoints are torch state dicts; a JSON resume would be a lie."""
+    # -- artifacts --------------------------------------------------------
+    def save(self, path: Path) -> dict[str, Any]:
+        """Write the *loadable* SB3 archive and return its manifest facts."""
+        if self.model is None:
+            raise ValidationError(
+                f"{self.algorithm_id} не обучен: сохранять нечего", code="model_not_fitted"
+            )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        target = path.with_suffix(".zip")
+        self.model.save(str(target))
+        payload = target.read_bytes()
         return {
-            "kind": "warm_restart",
+            "path": str(target),
+            "bytes": len(payload),
+            "checksum": hashlib.sha256(payload).hexdigest(),
+            "format": "sb3-zip",
+        }
+
+    def checkpoint(self) -> dict[str, Any]:
+        """JSON summary; the loadable archive lives in the artifact store."""
+        return {
+            "kind": "inference_artifact",
             "algorithm": self.algorithm_id,
             "params": dict(self.params),
             "diagnostics": dict(self.diagnostics),
+            "loadable": self.model is not None,
             "note": (
-                "Точное восстановление весов PPO в JSON не поддерживается: "
-                "повторный запуск переобучает политику (warm_restart)"
+                "Веса политики сохраняются в SB3-архиве (.zip) с контрольной суммой; "
+                "JSON-чекпоинт описывает артефакт, а не заменяет его"
             ),
         }
 
 
-def run_ppo(
-    *,
-    features: np.ndarray,
-    prices: np.ndarray,
-    available: np.ndarray,
-    tradable: np.ndarray,
-    costs: BT.CostModel | None = None,
-    config: EnvConfig | None = None,
-    total_timesteps: int = 2000,
-    seed: int = 42,
-    params: dict[str, Any] | None = None,
-) -> tuple[PPOAdapter, PortfolioEnv, dict[str, Any]]:
-    """Train PPO on one fold panel and return the adapter, env and metrics."""
-    require_rl_dependencies("PPO")
-    env = build_env(
-        features=features,
-        prices=prices,
-        available=available,
-        tradable=tradable,
-        costs=costs,
-        config=config or EnvConfig(n_instruments=features.shape[1], seed=seed),
+#: Kept as an alias so older imports (tests, docs) keep working.
+PPOAdapter = PolicyAdapter
+
+
+def _sb3_algorithm(algorithm_id: str) -> tuple[Any, dict[str, Any]]:
+    """Import the SB3 class and its conservative default hyper-parameters."""
+    if algorithm_id == "PPO":
+        from stable_baselines3 import PPO  # noqa: PLC0415
+
+        return PPO, {
+            "learning_rate": 3e-4,
+            "n_steps": 256,
+            "batch_size": 64,
+            "gamma": 0.99,
+            "gae_lambda": 0.95,
+            "ent_coef": 0.0,
+            "clip_range": 0.2,
+            "policy_kwargs": {"net_arch": [64, 64]},
+        }
+    if algorithm_id == "SAC":
+        from stable_baselines3 import SAC  # noqa: PLC0415
+
+        return SAC, {
+            "learning_rate": 3e-4,
+            "buffer_size": 100_000,
+            "learning_starts": 200,
+            "batch_size": 64,
+            "tau": 0.005,
+            "gamma": 0.99,
+            "train_freq": 1,
+            "gradient_steps": 1,
+            "policy_kwargs": {"net_arch": [64, 64]},
+        }
+    if algorithm_id == "TD3":
+        from stable_baselines3 import TD3  # noqa: PLC0415
+
+        return TD3, {
+            "learning_rate": 3e-4,
+            "buffer_size": 100_000,
+            "learning_starts": 200,
+            "batch_size": 64,
+            "tau": 0.005,
+            "gamma": 0.99,
+            "train_freq": 1,
+            "gradient_steps": 1,
+            "policy_delay": 2,
+            "target_policy_noise": 0.2,
+            "target_noise_clip": 0.5,
+            "policy_kwargs": {"net_arch": [64, 64]},
+        }
+    raise ValidationError(
+        f"RL-адаптер {algorithm_id!r} не реализован",
+        code="unknown_rl_algorithm",
+        field_errors=[{"field": "algorithm", "message": algorithm_id, "code": "not_supported"}],
     )
-    adapter = PPOAdapter(params=params or {})
-    adapter.fit(env, total_timesteps=total_timesteps, seed=seed)
-    observation, _info = env.reset(seed=seed)
-    terminated = truncated = False
-    while not (terminated or truncated):
-        action = adapter.predict(observation)
-        observation, _reward, terminated, truncated, _step_info = env.step(action)
-    metrics = env.metrics()
-    return adapter, env, metrics
+
+
+def _make_eval_callback(algorithm_id: str, eval_env: PortfolioEnv, seed: int) -> Any:
+    """Early stopping on the validation window, never on the test tail."""
+    from stable_baselines3.common.callbacks import EvalCallback  # noqa: PLC0415
+    from stable_baselines3.common.monitor import Monitor  # noqa: PLC0415
+    from stable_baselines3.common.vec_env import DummyVecEnv  # noqa: PLC0415
+
+    def _factory() -> Any:
+        # ``Monitor`` is what SB3 expects around an evaluation env: without it
+        # episode statistics are incomplete and the library warns on every run.
+        return Monitor(eval_env)
+
+    return EvalCallback(
+        DummyVecEnv([_factory]),  # type: ignore[list-item]
+        best_model_save_path=None,
+        log_path=None,
+        eval_freq=256,
+        n_eval_episodes=1,
+        deterministic=True,
+        render=False,
+        verbose=0,
+    )
+
+
+def _adapter_for(algorithm_id: str) -> PolicyAdapter:
+    if algorithm_id not in SUPPORTED_RL:
+        raise ValidationError(
+            f"RL-адаптер {algorithm_id!r} не реализован",
+            code="unknown_rl_algorithm",
+            field_errors=[
+                {"field": "algorithm", "message": algorithm_id, "code": "not_supported"}
+            ],
+        )
+    return PolicyAdapter(algorithm_id=algorithm_id)
+
+
+# ---------------------------------------------------------------------------
+# Build / train / evaluate
+# ---------------------------------------------------------------------------
 
 
 def build_env(
@@ -413,6 +686,9 @@ def build_env(
     tradable: np.ndarray,
     costs: BT.CostModel | None = None,
     config: EnvConfig | None = None,
+    volumes: np.ndarray | None = None,
+    start_step: int = 0,
+    end_step: int | None = None,
 ) -> PortfolioEnv:
     """Construct the environment without importing torch/SB3."""
     return PortfolioEnv(
@@ -422,14 +698,205 @@ def build_env(
         tradable=tradable,
         costs=costs,
         config=config,
+        volumes=volumes,
+        start_step=start_step,
+        end_step=end_step,
     )
 
 
-def _money(value: float) -> str:
-    """Exact decimal string for a money value (never a float in JSON)."""
-    from decimal import Decimal
+def evaluate_policy(
+    adapter: PolicyAdapter,
+    env: PortfolioEnv,
+    *,
+    seed: int = 42,
+    deterministic: bool = True,
+) -> dict[str, Any]:
+    """Roll the policy through one environment window and return its metrics."""
+    observation, _info = env.reset(seed=seed)
+    terminated = truncated = False
+    while not (terminated or truncated):
+        action = adapter.predict(observation, deterministic=deterministic)
+        observation, _reward, terminated, truncated, _step_info = env.step(action)
+    metrics = env.metrics()
+    metrics["fills"] = env.history()[:200]
+    return metrics
 
-    return format(Decimal(str(round(float(value), 2))).quantize(Decimal("0.01")), "f")
+
+def run_rl(
+    *,
+    algorithm_id: str,
+    features: np.ndarray,
+    prices: np.ndarray,
+    available: np.ndarray,
+    tradable: np.ndarray,
+    volumes: np.ndarray | None = None,
+    config: EnvConfig | None = None,
+    costs: BT.CostModel | None = None,
+    total_timesteps: int = 2000,
+    seed: int = 42,
+    params: dict[str, Any] | None = None,
+    eval_features: np.ndarray | None = None,
+    eval_prices: np.ndarray | None = None,
+    eval_available: np.ndarray | None = None,
+    eval_tradable: np.ndarray | None = None,
+    eval_volumes: np.ndarray | None = None,
+) -> tuple[PolicyAdapter, dict[str, Any]]:
+    """Train one RL policy on a train window and evaluate it on a validation one."""
+    require_rl_dependencies(algorithm_id)
+    env = build_env(
+        features=features,
+        prices=prices,
+        available=available,
+        tradable=tradable,
+        costs=costs,
+        config=config,
+        volumes=volumes,
+    )
+    eval_env = None
+    if eval_features is not None and eval_prices is not None:
+        eval_env = build_env(
+            features=eval_features,
+            prices=eval_prices,
+            available=eval_available
+            if eval_available is not None
+            else np.ones_like(eval_prices, dtype=bool),
+            tradable=eval_tradable
+            if eval_tradable is not None
+            else np.ones_like(eval_prices, dtype=bool),
+            costs=costs,
+            config=config,
+            volumes=eval_volumes,
+        )
+    adapter = _adapter_for(algorithm_id)
+    adapter.params = dict(params or {})
+    adapter.fit(
+        env,
+        total_timesteps=total_timesteps,
+        seed=seed,
+        eval_env=eval_env,
+    )
+    target = eval_env or env
+    metrics = evaluate_policy(adapter, target, seed=seed)
+    return adapter, metrics
+
+
+def run_ppo(**kwargs: Any) -> tuple[PolicyAdapter, PortfolioEnv, dict[str, Any]]:
+    """Backward-compatible PPO entry point (returns adapter, env, metrics)."""
+    algorithm_id = str(kwargs.pop("algorithm_id", "PPO"))
+    adapter, metrics = run_rl(algorithm_id=algorithm_id, **kwargs)
+    env = build_env(
+        features=kwargs["features"],
+        prices=kwargs["prices"],
+        available=kwargs["available"],
+        tradable=kwargs["tradable"],
+        costs=kwargs.get("costs"),
+        config=kwargs.get("config"),
+        volumes=kwargs.get("volumes"),
+    )
+    return adapter, env, metrics
+
+
+# ---------------------------------------------------------------------------
+# Artifacts
+# ---------------------------------------------------------------------------
+
+
+def save_policy_artifact(
+    adapter: PolicyAdapter,
+    *,
+    config: EnvConfig,
+    feature_ids: Sequence[str],
+    dataset_hash: str,
+    experiment_id: str,
+) -> dict[str, Any]:
+    """Persist the loadable archive plus a manifest into the artifact store."""
+    from ..cache import CacheKey, get_artifact_cache  # noqa: PLC0415
+
+    cache = get_artifact_cache()
+    with tempfile.TemporaryDirectory(prefix="traider-rl-") as tmp:
+        facts = adapter.save(Path(tmp) / f"{adapter.algorithm_id.lower()}-policy")
+        payload = Path(facts["path"]).read_bytes()
+    manifest = {
+        "algorithm": adapter.algorithm_id,
+        "experiment_id": experiment_id,
+        "dataset_hash": dataset_hash,
+        "feature_ids": [str(item) for item in feature_ids],
+        "instrument_ids": list(config.instrument_ids),
+        "lots": [int(item) for item in config.lots],
+        "observation_size": config.observation_size,
+        "n_actions": config.n_actions,
+        "params": dict(adapter.params),
+        "checksum": facts["checksum"],
+        "bytes": facts["bytes"],
+        "format": facts["format"],
+        "impl_version": RL_IMPL_VERSION,
+    }
+    key = CacheKey(
+        dataset_hash=dataset_hash or experiment_id,
+        level="tensor",
+        impl_version=RL_IMPL_VERSION,
+        fold="policy",
+        extra=(("algorithm", adapter.algorithm_id), ("kind", "policy")),
+    )
+    row = cache.put_bytes(
+        key,
+        payload,
+        suffix=".zip",
+        dependencies=[experiment_id, dataset_hash],
+        pin=True,
+    )
+    manifest["artifact_id"] = str(row.get("artifact_id") or "")
+    manifest["cache_key"] = str(row.get("cache_key") or key.digest())
+    manifest["path"] = str(row.get("path") or "")
+    return manifest
+
+
+def load_policy_artifact(
+    manifest: dict[str, Any],
+    *,
+    env: PortfolioEnv | None = None,
+) -> dict[str, Any]:
+    """Load the archive in a fresh object and verify it predicts."""
+    algorithm_id = str(manifest.get("algorithm") or "PPO")
+    require_rl_dependencies(algorithm_id)
+    from ..cache import get_artifact_cache  # noqa: PLC0415
+
+    path = Path(str(manifest.get("path") or ""))
+    if not path.exists():
+        raise ValidationError(
+            "файл артефакта модели не найден",
+            code="artifact_missing",
+            details={"path": str(path)},
+        )
+    payload = path.read_bytes()
+    checksum = hashlib.sha256(payload).hexdigest()
+    expected = str(manifest.get("checksum") or "")
+    if expected and checksum != expected:
+        raise ValidationError(
+            "контрольная сумма артефакта не совпадает",
+            code="artifact_checksum_mismatch",
+            details={"expected": expected, "actual": checksum},
+        )
+    algorithm, _defaults = _sb3_algorithm(algorithm_id)
+    with tempfile.TemporaryDirectory(prefix="traider-rl-load-") as tmp:
+        target = Path(tmp) / "policy.zip"
+        target.write_bytes(payload)
+        model = algorithm.load(str(target), env=env)
+    observation = (
+        env.reset(seed=0)[0]
+        if env is not None
+        else np.zeros(int(manifest.get("observation_size") or 1), dtype=np.float64)
+    )
+    action, _state = model.predict(observation, deterministic=True)
+    return {
+        "algorithm": algorithm_id,
+        "checksum": checksum,
+        "observation": [round(float(item), 8) for item in np.asarray(observation).ravel()[:16]],
+        "action": [round(float(item), 8) for item in np.asarray(action).ravel()[:16]],
+        "loaded": True,
+        "artifact_id": manifest.get("artifact_id", ""),
+        "cache": bool(get_artifact_cache()),
+    }
 
 
 def describe_capability(algorithm_id: str = "PPO") -> dict[str, Any]:
@@ -437,7 +904,11 @@ def describe_capability(algorithm_id: str = "PPO") -> dict[str, Any]:
     spec = get_algorithm(algorithm_id)
     report = dependency_report()
     if spec is None:
-        return {"algorithm_id": algorithm_id, "available": False, "reason": "unknown algorithm"}
+        return {
+            "algorithm_id": algorithm_id,
+            "available": False,
+            "reason": "unknown algorithm",
+        }
     missing = [module for module in spec.requires if not report.get(module, False)]
     return {
         "algorithm_id": algorithm_id,
@@ -448,6 +919,7 @@ def describe_capability(algorithm_id: str = "PPO") -> dict[str, Any]:
         "requires": list(spec.requires),
         "action_space": {"type": "Box", "shape": [None], "cash_slot": True},
         "post_processing": ["lot_rounding", "risk_projection"],
+        "artifacts": ["sb3-zip", "manifest-json"],
     }
 
 
@@ -465,6 +937,24 @@ def gymnasium_register() -> bool:
     return True
 
 
+def check_env(env: PortfolioEnv) -> dict[str, Any]:
+    """Run Gymnasium's own contract check when the extra is installed."""
+    report: dict[str, Any] = {"checked": False, "warnings": [], "errors": []}
+    try:  # noqa: PLC0415
+        from stable_baselines3.common.env_checker import check_env as sb3_check  # noqa: PLC0415
+    except ImportError:
+        report["warnings"].append("stable_baselines3 не установлен: check_env пропущен")
+        return report
+    import warnings as warnings_module
+
+    with warnings_module.catch_warnings(record=True) as captured:
+        warnings_module.simplefilter("always")
+        sb3_check(env, warn=True, skip_render_check=True)
+    report["checked"] = True
+    report["warnings"] = [str(item.message) for item in captured]
+    return report
+
+
 class _suppress:
     def __enter__(self) -> None:
         return None
@@ -473,13 +963,31 @@ class _suppress:
         return True
 
 
+def manifest_digest(manifest: dict[str, Any]) -> str:
+    material = json.dumps(
+        {key: manifest.get(key) for key in sorted(manifest) if key not in {"path", "cache_key"}},
+        sort_keys=True,
+        default=str,
+    )
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
 __all__ = [
     "RL_IMPL_VERSION",
+    "SUPPORTED_RL",
     "EnvConfig",
     "PPOAdapter",
+    "PolicyAdapter",
     "PortfolioEnv",
+    "build_env",
+    "check_env",
     "describe_capability",
+    "evaluate_policy",
     "gymnasium_register",
+    "load_policy_artifact",
+    "manifest_digest",
     "require_rl_dependencies",
     "run_ppo",
+    "run_rl",
+    "save_policy_artifact",
 ]

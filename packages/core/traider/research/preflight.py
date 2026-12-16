@@ -119,6 +119,111 @@ def hash_config(config: dict[str, Any]) -> str:
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:32]
 
 
+def _validate_params(
+    algorithm_id: str,
+    params: dict[str, Any] | None,
+    *,
+    errors: list[Issue],
+) -> dict[str, Any]:
+    """Resolve model parameters against the catalog schema.
+
+    The schema is the contract: an unknown key is a typo the server must reject
+    (otherwise it silently does nothing), and a value outside the declared range
+    is a configuration mistake. Defaults are filled in so the effective config
+    shows exactly what will be trained.
+    """
+    spec = get_algorithm(algorithm_id)
+    if spec is None:
+        return {}
+    provided = dict(params or {})
+    known = {item.name: item for item in spec.param_schema}
+    unknown = sorted(set(provided) - set(known))
+    if unknown:
+        errors.append(
+            Issue(
+                code="unknown_param",
+                message=f"{algorithm_id}: неизвестные параметры {', '.join(unknown)}",
+                field="params",
+                hint="Допустимо: " + ", ".join(sorted(known)) if known else "Параметров нет",
+            )
+        )
+    resolved: dict[str, Any] = {}
+    for name, item in known.items():
+        value = provided.get(name, item.default)
+        if item.kind == "int":
+            try:
+                number = int(value)
+            except (TypeError, ValueError):
+                errors.append(
+                    Issue(
+                        code="invalid_param",
+                        message=f"{algorithm_id}.{name}: ожидается целое число",
+                        field=f"params.{name}",
+                    )
+                )
+                continue
+            if item.minimum is not None and number < item.minimum:
+                errors.append(
+                    Issue(
+                        code="param_out_of_range",
+                        message=f"{algorithm_id}.{name}: не меньше {item.minimum}",
+                        field=f"params.{name}",
+                    )
+                )
+                continue
+            if item.maximum is not None and number > item.maximum:
+                errors.append(
+                    Issue(
+                        code="param_out_of_range",
+                        message=f"{algorithm_id}.{name}: не больше {item.maximum}",
+                        field=f"params.{name}",
+                    )
+                )
+                continue
+            resolved[name] = number
+        elif item.kind == "float":
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                errors.append(
+                    Issue(
+                        code="invalid_param",
+                        message=f"{algorithm_id}.{name}: ожидается число",
+                        field=f"params.{name}",
+                    )
+                )
+                continue
+            if (item.minimum is not None and number < item.minimum) or (
+                item.maximum is not None and number > item.maximum
+            ):
+                errors.append(
+                    Issue(
+                        code="param_out_of_range",
+                        message=f"{algorithm_id}.{name}: допустимо {item.minimum}..{item.maximum}",
+                        field=f"params.{name}",
+                    )
+                )
+                continue
+            resolved[name] = number
+        elif item.kind == "bool":
+            resolved[name] = bool(value)
+        elif item.kind == "enum":
+            text = str(value)
+            if item.options and text not in item.options:
+                errors.append(
+                    Issue(
+                        code="invalid_param",
+                        message=f"{algorithm_id}.{name}: допустимо {', '.join(item.options)}",
+                        field=f"params.{name}",
+                    )
+                )
+                continue
+            resolved[name] = text
+        else:
+            resolved[name] = value
+    return resolved
+
+
 def _cache_estimate(
     dataset: DatasetFacts,
     *,
@@ -174,6 +279,7 @@ def run_preflight(
     feature_ids: Iterable[str] | None = None,
     graph_payload: dict[str, Any] | None = None,
     known_risk_profiles: Iterable[str] = ("conservative", "default", "aggressive"),
+    params: dict[str, Any] | None = None,
 ) -> PreflightResult:
     """Resolve and validate a training request without touching heavy work."""
     errors: list[Issue] = []
@@ -181,6 +287,9 @@ def run_preflight(
     checks: list[dict[str, Any]] = []
     algorithms = list(dict.fromkeys(str(item) for item in algorithm_ids))
     deps = dependency_report()
+    resolved_params = _validate_params(
+        algorithms[0] if algorithms else "", params, errors=errors
+    )
 
     if not algorithms:
         errors.append(
@@ -492,6 +601,7 @@ def run_preflight(
             "limits": dict(profile or {}),
             "capital": format(capital_value, "f") if capital_value is not None else None,
         },
+        "model_params": resolved_params,
         "seed": 42,
     }
     config_hash = hash_config(effective_config)

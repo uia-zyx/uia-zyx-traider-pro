@@ -2879,6 +2879,74 @@
     "response": null
    }
   },
+  "/api/v1/market/instruments": {
+   "get": {
+    "summary": "Поиск инструментов MOEX по справочнику",
+    "params": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "description": "Тикер, название или ISIN",
+       "default": "",
+       "title": "Q"
+      }
+     },
+     {
+      "name": "board",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Режим торгов, например TQBR",
+       "title": "Board"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Курсор следующей страницы",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/InstrumentSearchDto"
+    }
+   }
+  },
   "/api/v1/market/orderbook": {
    "get": {
     "summary": "Биржевой стакан (недоступно для исторического источника)",
@@ -3660,6 +3728,70 @@
    ],
    "title": "AccountListDto"
   },
+  "AccountSummaryDto": {
+   "properties": {
+    "account_id": {
+     "type": "string",
+     "title": "Account Id"
+    },
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "kind": {
+     "type": "string",
+     "title": "Kind"
+    },
+    "mode": {
+     "type": "string",
+     "title": "Mode"
+    },
+    "currency": {
+     "type": "string",
+     "title": "Currency"
+    },
+    "cash": {
+     "type": "string",
+     "title": "Cash"
+    },
+    "equity": {
+     "type": "string",
+     "title": "Equity"
+    },
+    "positions_value": {
+     "type": "string",
+     "title": "Positions Value"
+    },
+    "realized_pnl": {
+     "type": "string",
+     "title": "Realized Pnl"
+    },
+    "positions_count": {
+     "type": "integer",
+     "title": "Positions Count"
+    },
+    "as_of": {
+     "type": "string",
+     "title": "As Of"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "account_id",
+    "name",
+    "kind",
+    "mode",
+    "currency",
+    "cash",
+    "equity",
+    "positions_value",
+    "realized_pnl",
+    "positions_count",
+    "as_of"
+   ],
+   "title": "AccountSummaryDto"
+  },
   "AccountSummaryListDto": {
    "properties": {
     "items": {
@@ -3721,6 +3853,17 @@
      },
      "type": "array",
      "title": "Items"
+    },
+    "tasks": {
+     "items": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Tasks",
+     "default": []
     }
    },
    "additionalProperties": false,
@@ -3730,6 +3873,272 @@
     "items"
    ],
    "title": "AlgorithmCatalogDto"
+  },
+  "AlgorithmEntry": {
+   "properties": {
+    "algorithm_id": {
+     "type": "string",
+     "title": "Algorithm Id"
+    },
+    "label": {
+     "type": "string",
+     "title": "Label"
+    },
+    "family": {
+     "type": "string",
+     "title": "Family"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "reason": {
+     "type": "string",
+     "title": "Reason"
+    },
+    "requires": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Requires"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "algorithm_id",
+    "label",
+    "family",
+    "status",
+    "reason",
+    "requires"
+   ],
+   "title": "AlgorithmEntry"
+  },
+  "AlgorithmLinkDto": {
+   "properties": {
+    "algorithm_id": {
+     "type": "string",
+     "title": "Algorithm Id"
+    },
+    "href": {
+     "type": "string",
+     "title": "Href"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "algorithm_id",
+    "href",
+    "status"
+   ],
+   "title": "AlgorithmLinkDto"
+  },
+  "AlgorithmParamDto": {
+   "properties": {
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "label": {
+     "type": "string",
+     "title": "Label"
+    },
+    "kind": {
+     "type": "string",
+     "title": "Kind"
+    },
+    "default": {
+     "title": "Default"
+    },
+    "minimum": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Minimum"
+    },
+    "maximum": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Maximum"
+    },
+    "step": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Step"
+    },
+    "options": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Options",
+     "default": []
+    },
+    "help": {
+     "type": "string",
+     "title": "Help",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "name",
+    "label",
+    "kind",
+    "default"
+   ],
+   "title": "AlgorithmParamDto"
+  },
+  "AlgorithmSchemaDto": {
+   "properties": {
+    "algorithm_id": {
+     "type": "string",
+     "title": "Algorithm Id"
+    },
+    "label": {
+     "type": "string",
+     "title": "Label"
+    },
+    "family": {
+     "type": "string",
+     "title": "Family"
+    },
+    "task": {
+     "type": "string",
+     "title": "Task"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "reason": {
+     "type": "string",
+     "title": "Reason"
+    },
+    "requires": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Requires"
+    },
+    "dependencies_available": {
+     "type": "boolean",
+     "title": "Dependencies Available"
+    },
+    "missing": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Missing"
+    },
+    "default_params": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Default Params"
+    },
+    "supported_horizons": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array",
+     "title": "Supported Horizons"
+    },
+    "prediction_horizons": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array",
+     "title": "Prediction Horizons"
+    },
+    "observation_intervals": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array",
+     "title": "Observation Intervals"
+    },
+    "param_schema": {
+     "items": {
+      "$ref": "#/components/schemas/AlgorithmParamDto"
+     },
+     "type": "array",
+     "title": "Param Schema"
+    },
+    "input_schema": {
+     "type": "string",
+     "title": "Input Schema",
+     "default": ""
+    },
+    "output_schema": {
+     "type": "string",
+     "title": "Output Schema",
+     "default": ""
+    },
+    "limitations": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Limitations",
+     "default": []
+    },
+    "supports_resume": {
+     "type": "boolean",
+     "title": "Supports Resume",
+     "default": false
+    },
+    "artifact_format": {
+     "type": "string",
+     "title": "Artifact Format",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "algorithm_id",
+    "label",
+    "family",
+    "task",
+    "status",
+    "reason",
+    "requires",
+    "dependencies_available",
+    "missing",
+    "default_params",
+    "supported_horizons",
+    "prediction_horizons",
+    "observation_intervals",
+    "param_schema"
+   ],
+   "title": "AlgorithmSchemaDto"
   },
   "ApprovalDto": {
    "properties": {
@@ -3862,6 +4271,45 @@
     "end"
    ],
    "title": "ArenaCreateRequest"
+  },
+  "ArenaMetricsDto": {
+   "properties": {
+    "net_pnl": {
+     "type": "string",
+     "title": "Net Pnl"
+    },
+    "net_pnl_pct": {
+     "type": "number",
+     "title": "Net Pnl Pct"
+    },
+    "max_drawdown": {
+     "type": "number",
+     "title": "Max Drawdown"
+    },
+    "turnover": {
+     "type": "number",
+     "title": "Turnover"
+    },
+    "trade_count": {
+     "type": "integer",
+     "title": "Trade Count"
+    },
+    "fill_rate": {
+     "type": "number",
+     "title": "Fill Rate"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "net_pnl",
+    "net_pnl_pct",
+    "max_drawdown",
+    "turnover",
+    "trade_count",
+    "fill_rate"
+   ],
+   "title": "ArenaMetricsDto"
   },
   "ArenaResultsDto": {
    "properties": {
@@ -4021,6 +4469,60 @@
     "total"
    ],
    "title": "ArenaSessionListDto"
+  },
+  "BarDto": {
+   "properties": {
+    "ts": {
+     "type": "string",
+     "title": "Ts"
+    },
+    "available_at": {
+     "type": "string",
+     "title": "Available At"
+    },
+    "open": {
+     "type": "string",
+     "title": "Open"
+    },
+    "high": {
+     "type": "string",
+     "title": "High"
+    },
+    "low": {
+     "type": "string",
+     "title": "Low"
+    },
+    "close": {
+     "type": "string",
+     "title": "Close"
+    },
+    "volume": {
+     "type": "string",
+     "title": "Volume"
+    },
+    "value": {
+     "type": "string",
+     "title": "Value"
+    },
+    "revision": {
+     "type": "integer",
+     "title": "Revision",
+     "default": 1
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "ts",
+    "available_at",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "value"
+   ],
+   "title": "BarDto"
   },
   "BcsConnectionDto": {
    "properties": {
@@ -4389,6 +4891,18 @@
    ],
    "title": "CacheVerifyResponse"
   },
+  "CancelRequest": {
+   "properties": {
+    "reason": {
+     "type": "string",
+     "title": "Reason",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "CancelRequest"
+  },
   "CapabilitiesResponse": {
    "properties": {
     "environment": {
@@ -4465,6 +4979,59 @@
     "limits"
    ],
    "title": "CapabilitiesResponse"
+  },
+  "CatalogStatusDto": {
+   "properties": {
+    "instruments": {
+     "type": "integer",
+     "title": "Instruments"
+    },
+    "updated_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Updated At"
+    },
+    "age_seconds": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Age Seconds"
+    },
+    "max_age_seconds": {
+     "type": "integer",
+     "title": "Max Age Seconds"
+    },
+    "last_run": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Last Run"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "instruments",
+    "max_age_seconds"
+   ],
+   "title": "CatalogStatusDto"
   },
   "CausalityReportDto": {
    "properties": {
@@ -4630,6 +5197,102 @@
    ],
    "title": "CheckpointListDto"
   },
+  "CheckpointRowDto": {
+   "properties": {
+    "model_id": {
+     "type": "string",
+     "title": "Model Id"
+    },
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "algorithm": {
+     "type": "string",
+     "title": "Algorithm"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "checkpoint_kind": {
+     "type": "string",
+     "title": "Checkpoint Kind"
+    },
+    "dataset": {
+     "type": "string",
+     "title": "Dataset"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "updated_at": {
+     "type": "string",
+     "title": "Updated At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "model_id",
+    "name",
+    "algorithm",
+    "status",
+    "checkpoint_kind",
+    "dataset",
+    "created_at",
+    "updated_at"
+   ],
+   "title": "CheckpointRowDto"
+  },
+  "CheckpointSummaryDto": {
+   "properties": {
+    "kind": {
+     "type": "string",
+     "title": "Kind"
+    },
+    "has_weights": {
+     "type": "boolean",
+     "title": "Has Weights"
+    },
+    "features": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Features",
+     "default": []
+    },
+    "dataset_hash": {
+     "type": "string",
+     "title": "Dataset Hash",
+     "default": ""
+    },
+    "graph_hash": {
+     "type": "string",
+     "title": "Graph Hash",
+     "default": ""
+    },
+    "scaler_id": {
+     "type": "string",
+     "title": "Scaler Id",
+     "default": ""
+    },
+    "note": {
+     "type": "string",
+     "title": "Note",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "kind",
+    "has_weights"
+   ],
+   "title": "CheckpointSummaryDto"
+  },
   "ClaimRequest": {
    "properties": {
     "worker": {
@@ -4648,6 +5311,68 @@
     "worker"
    ],
    "title": "ClaimRequest"
+  },
+  "CoverageStatusDto": {
+   "properties": {
+    "partitions": {
+     "type": "integer",
+     "title": "Partitions"
+    },
+    "bars": {
+     "type": "integer",
+     "title": "Bars"
+    },
+    "first_day": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "First Day"
+    },
+    "last_day": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Last Day"
+    },
+    "updated_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Updated At"
+    },
+    "parquet_partitions": {
+     "type": "integer",
+     "title": "Parquet Partitions"
+    },
+    "checked_at": {
+     "type": "string",
+     "title": "Checked At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "partitions",
+    "bars",
+    "parquet_partitions",
+    "checked_at"
+   ],
+   "title": "CoverageStatusDto"
   },
   "CsvImportRequest": {
    "properties": {
@@ -4885,6 +5610,77 @@
    ],
    "title": "DatasetCoverageDto"
   },
+  "DatasetInstrumentDto": {
+   "properties": {
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "secid": {
+     "type": "string",
+     "title": "Secid",
+     "default": ""
+    },
+    "short_name": {
+     "type": "string",
+     "title": "Short Name",
+     "default": ""
+    },
+    "board": {
+     "type": "string",
+     "title": "Board",
+     "default": ""
+    },
+    "lot_size": {
+     "type": "integer",
+     "title": "Lot Size",
+     "default": 1
+    },
+    "currency": {
+     "type": "string",
+     "title": "Currency",
+     "default": "RUB"
+    },
+    "trading_status": {
+     "type": "string",
+     "title": "Trading Status",
+     "default": "unknown"
+    },
+    "bars": {
+     "type": "integer",
+     "title": "Bars",
+     "default": 0
+    },
+    "first_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "First Ts"
+    },
+    "last_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Last Ts"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "instrument_id"
+   ],
+   "title": "DatasetInstrumentDto"
+  },
   "DatasetInstrumentsDto": {
    "properties": {
     "manifest_id": {
@@ -4932,6 +5728,93 @@
     "total"
    ],
    "title": "DatasetInstrumentsDto"
+  },
+  "DecisionItem": {
+   "properties": {
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "side": {
+     "type": "string",
+     "title": "Side"
+    },
+    "quantity": {
+     "type": "integer",
+     "title": "Quantity"
+    },
+    "price": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Price"
+    },
+    "order_type": {
+     "type": "string",
+     "title": "Order Type",
+     "default": "limit"
+    },
+    "client_order_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Client Order Id"
+    },
+    "weight": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Weight"
+    },
+    "confidence": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Confidence"
+    },
+    "reason": {
+     "type": "string",
+     "title": "Reason",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "instrument_id",
+    "side",
+    "quantity"
+   ],
+   "title": "DecisionItem"
   },
   "DecisionsRequest": {
    "properties": {
@@ -5208,6 +6091,32 @@
    ],
    "title": "DeploymentListDto"
   },
+  "DiscoveryRequest": {
+   "properties": {
+    "boards": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Boards"
+    },
+    "force": {
+     "type": "boolean",
+     "title": "Force",
+     "default": false
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "DiscoveryRequest"
+  },
   "EquityQueryRequest": {
    "properties": {
     "experiment_id": {
@@ -5329,6 +6238,14 @@
     "note": {
      "type": "string",
      "title": "Note"
+    },
+    "graph_presets": {
+     "items": {
+      "$ref": "#/components/schemas/FeatureGraphPresetDto"
+     },
+     "type": "array",
+     "title": "Graph Presets",
+     "default": []
     }
    },
    "additionalProperties": false,
@@ -5463,6 +6380,102 @@
    "additionalProperties": false,
    "type": "object",
    "title": "FeatureComputeRequest"
+  },
+  "FeatureDto": {
+   "properties": {
+    "feature_id": {
+     "type": "string",
+     "title": "Feature Id"
+    },
+    "description": {
+     "type": "string",
+     "title": "Description"
+    },
+    "units": {
+     "type": "string",
+     "title": "Units"
+    },
+    "warmup": {
+     "type": "integer",
+     "title": "Warmup"
+    },
+    "preset": {
+     "type": "string",
+     "title": "Preset"
+    },
+    "source": {
+     "type": "string",
+     "title": "Source"
+    },
+    "inputs": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Inputs"
+    },
+    "causal": {
+     "type": "boolean",
+     "title": "Causal"
+    },
+    "params": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Params"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "feature_id",
+    "description",
+    "units",
+    "warmup",
+    "preset",
+    "source",
+    "inputs",
+    "causal",
+    "params"
+   ],
+   "title": "FeatureDto"
+  },
+  "FeatureGraphPresetDto": {
+   "properties": {
+    "preset_id": {
+     "type": "string",
+     "title": "Preset Id"
+    },
+    "label": {
+     "type": "string",
+     "title": "Label"
+    },
+    "description": {
+     "type": "string",
+     "title": "Description",
+     "default": ""
+    },
+    "feature_ids": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Feature Ids",
+     "default": []
+    },
+    "graph": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Graph",
+     "default": {}
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "preset_id",
+    "label"
+   ],
+   "title": "FeatureGraphPresetDto"
   },
   "FillDto": {
    "properties": {
@@ -5605,6 +6618,67 @@
     "price"
    ],
    "title": "FillRequestDto"
+  },
+  "GateCheckDto": {
+   "properties": {
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "passed": {
+     "type": "boolean",
+     "title": "Passed"
+    },
+    "detail": {
+     "type": "string",
+     "title": "Detail"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "name",
+    "passed",
+    "detail"
+   ],
+   "title": "GateCheckDto"
+  },
+  "GcEntry": {
+   "properties": {
+    "artifact_id": {
+     "type": "string",
+     "title": "Artifact Id"
+    },
+    "kind": {
+     "type": "string",
+     "title": "Kind"
+    },
+    "size_bytes": {
+     "type": "integer",
+     "title": "Size Bytes"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "reasons": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Reasons",
+     "default": []
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "artifact_id",
+    "kind",
+    "size_bytes",
+    "created_at"
+   ],
+   "title": "GcEntry"
   },
   "GcPreviewResponse": {
    "properties": {
@@ -6094,7 +7168,7 @@
    "properties": {
     "items": {
      "items": {
-      "$ref": "#/components/schemas/InstrumentRowDto"
+      "$ref": "#/components/schemas/traider__routers__catalog__InstrumentRowDto"
      },
      "type": "array",
      "title": "Items"
@@ -6245,6 +7319,44 @@
     "instrument_id"
    ],
    "title": "InstrumentRuleRequest"
+  },
+  "InstrumentSearchDto": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/traider__routers__market__InstrumentRowDto"
+     },
+     "type": "array",
+     "title": "Items"
+    },
+    "total": {
+     "type": "integer",
+     "title": "Total"
+    },
+    "next_cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next Cursor"
+    },
+    "query": {
+     "type": "string",
+     "title": "Query",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "items",
+    "total"
+   ],
+   "title": "InstrumentSearchDto"
   },
   "IntentCancelRequest": {
    "properties": {
@@ -6679,6 +7791,82 @@
     "reason"
    ],
    "title": "KillSwitchRequest"
+  },
+  "LedgerEntryDto": {
+   "properties": {
+    "entry_id": {
+     "type": "string",
+     "title": "Entry Id"
+    },
+    "account_id": {
+     "type": "string",
+     "title": "Account Id"
+    },
+    "seq": {
+     "type": "integer",
+     "title": "Seq"
+    },
+    "entry_type": {
+     "type": "string",
+     "title": "Entry Type"
+    },
+    "instrument_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Instrument Id"
+    },
+    "amount": {
+     "type": "string",
+     "title": "Amount"
+    },
+    "quantity": {
+     "type": "integer",
+     "title": "Quantity"
+    },
+    "balance_after": {
+     "type": "string",
+     "title": "Balance After"
+    },
+    "reference_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Reference Id"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "checksum": {
+     "type": "string",
+     "title": "Checksum"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "entry_id",
+    "account_id",
+    "seq",
+    "entry_type",
+    "amount",
+    "quantity",
+    "balance_after",
+    "created_at",
+    "checksum"
+   ],
+   "title": "LedgerEntryDto"
   },
   "LedgerListDto": {
    "properties": {
@@ -7136,6 +8324,31 @@
    ],
    "title": "ModelListDto"
   },
+  "ModelMetricsDto": {
+   "properties": {
+    "cv": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Cv",
+     "default": {}
+    },
+    "test": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Test",
+     "default": {}
+    },
+    "benchmarks": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Benchmarks",
+     "default": {}
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "ModelMetricsDto"
+  },
   "MoexDatasetRequest": {
    "properties": {
     "instrument_ids": {
@@ -7287,6 +8500,35 @@
     "message"
    ],
    "title": "MoexDatasetResponse"
+  },
+  "NodeIssueDto": {
+   "properties": {
+    "code": {
+     "type": "string",
+     "title": "Code"
+    },
+    "message": {
+     "type": "string",
+     "title": "Message"
+    },
+    "node_id": {
+     "type": "string",
+     "title": "Node Id"
+    },
+    "severity": {
+     "type": "string",
+     "title": "Severity"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "code",
+    "message",
+    "node_id",
+    "severity"
+   ],
+   "title": "NodeIssueDto"
   },
   "OrderCreateRequest": {
    "properties": {
@@ -7631,6 +8873,56 @@
    ],
    "title": "OrderPreviewRequest"
   },
+  "OutboxFillItem": {
+   "properties": {
+    "quantity": {
+     "type": "integer",
+     "title": "Quantity"
+    },
+    "price": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      }
+     ],
+     "title": "Price"
+    },
+    "fee": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "string"
+      }
+     ],
+     "title": "Fee",
+     "default": "0"
+    },
+    "executed_at": {
+     "anyOf": [
+      {
+       "type": "string",
+       "format": "date-time"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Executed At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "quantity",
+    "price"
+   ],
+   "title": "OutboxFillItem"
+  },
   "OutboxFillsRequest": {
    "properties": {
     "expert": {
@@ -7824,6 +9116,45 @@
    ],
    "title": "PipelineVersionRequest"
   },
+  "PositionDto": {
+   "properties": {
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "quantity": {
+     "type": "integer",
+     "title": "Quantity"
+    },
+    "avg_price": {
+     "type": "string",
+     "title": "Avg Price"
+    },
+    "book_value": {
+     "type": "string",
+     "title": "Book Value"
+    },
+    "realized_pnl": {
+     "type": "string",
+     "title": "Realized Pnl"
+    },
+    "updated_at": {
+     "type": "string",
+     "title": "Updated At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "instrument_id",
+    "quantity",
+    "avg_price",
+    "book_value",
+    "realized_pnl",
+    "updated_at"
+   ],
+   "title": "PositionDto"
+  },
   "PositionListDto": {
    "properties": {
     "account_id": {
@@ -7955,6 +9286,18 @@
       }
      ],
      "title": "Interval Min"
+    },
+    "params": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Params"
     }
    },
    "additionalProperties": false,
@@ -8043,6 +9386,56 @@
     "dataset"
    ],
    "title": "PreflightResponse"
+  },
+  "ProviderDto": {
+   "properties": {
+    "provider_id": {
+     "type": "string",
+     "title": "Provider Id"
+    },
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "kind": {
+     "type": "string",
+     "title": "Kind"
+    },
+    "available": {
+     "type": "boolean",
+     "title": "Available"
+    },
+    "detail": {
+     "type": "string",
+     "title": "Detail"
+    },
+    "endpoints": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Endpoints"
+    },
+    "notes": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Notes"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "provider_id",
+    "name",
+    "kind",
+    "available",
+    "detail",
+    "endpoints",
+    "notes"
+   ],
+   "title": "ProviderDto"
   },
   "ProviderListDto": {
    "properties": {
@@ -8154,6 +9547,129 @@
    ],
    "title": "QualityDto"
   },
+  "QuoteDto": {
+   "properties": {
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "secid": {
+     "type": "string",
+     "title": "Secid"
+    },
+    "short_name": {
+     "type": "string",
+     "title": "Short Name"
+    },
+    "board": {
+     "type": "string",
+     "title": "Board"
+    },
+    "last": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Last"
+    },
+    "bid": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Bid"
+    },
+    "ask": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Ask"
+    },
+    "currency": {
+     "type": "string",
+     "title": "Currency",
+     "default": "RUB"
+    },
+    "lot_size": {
+     "type": "integer",
+     "title": "Lot Size",
+     "default": 1
+    },
+    "bar_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Bar Ts"
+    },
+    "available_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Available At"
+    },
+    "delay_seconds": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Delay Seconds"
+    },
+    "source": {
+     "type": "string",
+     "title": "Source",
+     "default": "moex-iss"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status",
+     "default": "stale"
+    },
+    "reasons": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Reasons",
+     "default": []
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "instrument_id",
+    "secid",
+    "short_name",
+    "board"
+   ],
+   "title": "QuoteDto"
+  },
   "QuotesResponse": {
    "properties": {
     "status": {
@@ -8242,6 +9758,30 @@
    ],
    "title": "QuotesResponse"
   },
+  "ReadyCheck": {
+   "properties": {
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "ok": {
+     "type": "boolean",
+     "title": "Ok"
+    },
+    "detail": {
+     "type": "string",
+     "title": "Detail",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "name",
+    "ok"
+   ],
+   "title": "ReadyCheck"
+  },
   "ReadyResponse": {
    "properties": {
     "ready": {
@@ -8263,6 +9803,40 @@
     "checks"
    ],
    "title": "ReadyResponse"
+  },
+  "ReconcileFinding": {
+   "properties": {
+    "check": {
+     "type": "string",
+     "title": "Check"
+    },
+    "ok": {
+     "type": "boolean",
+     "title": "Ok"
+    },
+    "severity": {
+     "type": "string",
+     "title": "Severity"
+    },
+    "detail": {
+     "type": "string",
+     "title": "Detail"
+    },
+    "manual_action": {
+     "type": "string",
+     "title": "Manual Action"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "check",
+    "ok",
+    "severity",
+    "detail",
+    "manual_action"
+   ],
+   "title": "ReconcileFinding"
   },
   "ReconcileReportDto": {
    "properties": {
@@ -8353,6 +9927,72 @@
    "additionalProperties": false,
    "type": "object",
    "title": "ReconcileRequest"
+  },
+  "RendererDto": {
+   "properties": {
+    "renderer_id": {
+     "type": "string",
+     "title": "Renderer Id"
+    },
+    "title": {
+     "type": "string",
+     "title": "Title"
+    },
+    "description": {
+     "type": "string",
+     "title": "Description"
+    },
+    "available": {
+     "type": "boolean",
+     "title": "Available"
+    },
+    "kind": {
+     "type": "string",
+     "title": "Kind"
+    },
+    "source": {
+     "type": "string",
+     "title": "Source"
+    },
+    "fields": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Fields"
+    },
+    "x": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "X"
+    },
+    "series": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Series",
+     "default": []
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "renderer_id",
+    "title",
+    "description",
+    "available",
+    "kind",
+    "source",
+    "fields"
+   ],
+   "title": "RendererDto"
   },
   "RendererListDto": {
    "properties": {
@@ -8669,6 +10309,41 @@
    ],
    "title": "ResumeResponse"
   },
+  "RiskProfileDto": {
+   "properties": {
+    "profile_id": {
+     "type": "string",
+     "title": "Profile Id"
+    },
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "version": {
+     "type": "integer",
+     "title": "Version"
+    },
+    "limits": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Limits"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "profile_id",
+    "name",
+    "version",
+    "limits",
+    "created_at"
+   ],
+   "title": "RiskProfileDto"
+  },
   "ScreenerRunDto": {
    "properties": {
     "run_id": {
@@ -8701,6 +10376,17 @@
     "horizon_min": {
      "type": "integer",
      "title": "Horizon Min"
+    },
+    "horizon_days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Horizon Days"
     },
     "interval_min": {
      "type": "integer",
@@ -8802,12 +10488,23 @@
     "interval_min": {
      "type": "integer",
      "title": "Interval Min",
-     "default": 5
+     "default": 60
     },
     "horizon_min": {
      "type": "integer",
      "title": "Horizon Min",
-     "default": 30
+     "default": 2600
+    },
+    "horizon_days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Horizon Days"
     },
     "positions": {
      "type": "integer",
@@ -8877,6 +10574,20 @@
      ],
      "title": "Horizons"
     },
+    "horizons_days": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Horizons Days"
+    },
     "as_of": {
      "anyOf": [
       {
@@ -8887,12 +10598,147 @@
       }
      ],
      "title": "As Of"
+    },
+    "auto_prepare": {
+     "type": "boolean",
+     "title": "Auto Prepare",
+     "default": true
+    },
+    "universe": {
+     "type": "string",
+     "title": "Universe",
+     "default": "history"
     }
    },
    "additionalProperties": false,
    "type": "object",
    "title": "ScreenerRunRequest",
    "description": "Request body for a historical screener run."
+  },
+  "ScreenerRunRowDto": {
+   "properties": {
+    "run_id": {
+     "type": "string",
+     "title": "Run Id"
+    },
+    "job_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Job Id"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "as_of": {
+     "type": "string",
+     "title": "As Of"
+    },
+    "preset": {
+     "type": "string",
+     "title": "Preset"
+    },
+    "horizon_min": {
+     "type": "integer",
+     "title": "Horizon Min"
+    },
+    "positions": {
+     "type": "integer",
+     "title": "Positions"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    },
+    "finished_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Finished At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "run_id",
+    "status",
+    "as_of",
+    "preset",
+    "horizon_min",
+    "positions",
+    "created_at"
+   ],
+   "title": "ScreenerRunRowDto"
+  },
+  "SimulationMetricsDto": {
+   "properties": {
+    "initial_cash": {
+     "type": "string",
+     "title": "Initial Cash"
+    },
+    "final_equity": {
+     "type": "string",
+     "title": "Final Equity"
+    },
+    "net_pnl": {
+     "type": "string",
+     "title": "Net Pnl"
+    },
+    "net_pnl_pct": {
+     "type": "number",
+     "title": "Net Pnl Pct"
+    },
+    "max_drawdown": {
+     "type": "number",
+     "title": "Max Drawdown"
+    },
+    "turnover": {
+     "type": "number",
+     "title": "Turnover"
+    },
+    "trade_count": {
+     "type": "integer",
+     "title": "Trade Count"
+    },
+    "skipped_count": {
+     "type": "integer",
+     "title": "Skipped Count"
+    },
+    "steps": {
+     "type": "integer",
+     "title": "Steps"
+    },
+    "fill_rate": {
+     "type": "number",
+     "title": "Fill Rate"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "initial_cash",
+    "final_equity",
+    "net_pnl",
+    "net_pnl_pct",
+    "max_drawdown",
+    "turnover",
+    "trade_count",
+    "skipped_count",
+    "steps",
+    "fill_rate"
+   ],
+   "title": "SimulationMetricsDto"
   },
   "SimulationRequest": {
    "properties": {
@@ -9059,6 +10905,55 @@
    ],
    "title": "SimulationResponse"
   },
+  "SimulationTradeDto": {
+   "properties": {
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "side": {
+     "type": "string",
+     "title": "Side"
+    },
+    "quantity": {
+     "type": "integer",
+     "title": "Quantity"
+    },
+    "price": {
+     "type": "string",
+     "title": "Price"
+    },
+    "notional": {
+     "type": "string",
+     "title": "Notional"
+    },
+    "cost": {
+     "type": "string",
+     "title": "Cost"
+    },
+    "executed_at": {
+     "type": "string",
+     "title": "Executed At"
+    },
+    "reason": {
+     "type": "string",
+     "title": "Reason"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "instrument_id",
+    "side",
+    "quantity",
+    "price",
+    "notional",
+    "cost",
+    "executed_at",
+    "reason"
+   ],
+   "title": "SimulationTradeDto"
+  },
   "SuspendDto": {
    "properties": {
     "model_id": {
@@ -9101,6 +10996,117 @@
     "reason"
    ],
    "title": "SuspendRequest"
+  },
+  "SyncRequestDto": {
+   "properties": {
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min",
+     "default": 1
+    },
+    "start_day": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Start Day"
+    },
+    "end_day": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "End Day"
+    },
+    "days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Days"
+    },
+    "instrument_ids": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Instrument Ids"
+    },
+    "force": {
+     "type": "boolean",
+     "title": "Force",
+     "default": false
+    },
+    "max_pages": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Max Pages"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "SyncRequestDto"
+  },
+  "TrialDto": {
+   "properties": {
+    "trial_number": {
+     "type": "integer",
+     "title": "Trial Number"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "params": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Params"
+    },
+    "metrics": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Metrics"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "trial_number",
+    "status",
+    "params",
+    "metrics",
+    "created_at"
+   ],
+   "title": "TrialDto"
   },
   "TrialListDto": {
    "properties": {
@@ -9315,6 +11321,131 @@
     "total"
    ],
    "title": "UniverseListDto"
+  },
+  "UniverseMemberDto": {
+   "properties": {
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "secid": {
+     "type": "string",
+     "title": "Secid"
+    },
+    "short_name": {
+     "type": "string",
+     "title": "Short Name",
+     "default": ""
+    },
+    "score": {
+     "type": "number",
+     "title": "Score",
+     "default": 0.0
+    },
+    "rank": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Rank"
+    },
+    "selection_reason": {
+     "type": "string",
+     "title": "Selection Reason",
+     "default": ""
+    },
+    "strategy": {
+     "type": "string",
+     "title": "Strategy",
+     "default": ""
+    },
+    "horizon_min": {
+     "type": "integer",
+     "title": "Horizon Min",
+     "default": 0
+    },
+    "net_expectancy": {
+     "type": "number",
+     "title": "Net Expectancy",
+     "default": 0.0
+    },
+    "max_drawdown": {
+     "type": "number",
+     "title": "Max Drawdown",
+     "default": 0.0
+    },
+    "trade_count": {
+     "type": "integer",
+     "title": "Trade Count",
+     "default": 0
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "instrument_id",
+    "secid"
+   ],
+   "title": "UniverseMemberDto"
+  },
+  "UniverseRowDto": {
+   "properties": {
+    "universe_id": {
+     "type": "string",
+     "title": "Universe Id"
+    },
+    "name": {
+     "type": "string",
+     "title": "Name"
+    },
+    "as_of": {
+     "type": "string",
+     "title": "As Of"
+    },
+    "size": {
+     "type": "integer",
+     "title": "Size"
+    },
+    "k_candidates": {
+     "type": "integer",
+     "title": "K Candidates"
+    },
+    "source_run_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Source Run Id"
+    },
+    "content_hash": {
+     "type": "string",
+     "title": "Content Hash"
+    },
+    "created_at": {
+     "type": "string",
+     "title": "Created At"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "universe_id",
+    "name",
+    "as_of",
+    "size",
+    "k_candidates",
+    "content_hash",
+    "created_at"
+   ],
+   "title": "UniverseRowDto"
   },
   "UniverseRowListDto": {
    "properties": {
@@ -9667,6 +11798,52 @@
    ],
    "title": "WarmupResponse"
   },
+  "traider__routers__catalog__InstrumentRowDto": {
+   "properties": {
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "bars": {
+     "type": "integer",
+     "title": "Bars"
+    },
+    "first_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "First Ts"
+    },
+    "last_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Last Ts"
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "instrument_id",
+    "bars",
+    "interval_min"
+   ],
+   "title": "InstrumentRowDto"
+  },
   "traider__routers__catalog__ScreenerRunListDto": {
    "properties": {
     "items": {
@@ -9699,6 +11876,55 @@
     "total"
    ],
    "title": "ScreenerRunListDto"
+  },
+  "traider__routers__market__InstrumentRowDto": {
+   "properties": {
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "secid": {
+     "type": "string",
+     "title": "Secid"
+    },
+    "short_name": {
+     "type": "string",
+     "title": "Short Name"
+    },
+    "board": {
+     "type": "string",
+     "title": "Board"
+    },
+    "currency": {
+     "type": "string",
+     "title": "Currency",
+     "default": "RUB"
+    },
+    "lot_size": {
+     "type": "integer",
+     "title": "Lot Size",
+     "default": 1
+    },
+    "trading_status": {
+     "type": "string",
+     "title": "Trading Status",
+     "default": "unknown"
+    },
+    "has_bars": {
+     "type": "boolean",
+     "title": "Has Bars",
+     "default": false
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "instrument_id",
+    "secid",
+    "short_name",
+    "board"
+   ],
+   "title": "InstrumentRowDto"
   },
   "traider__routers__screener__ScreenerRunListDto": {
    "properties": {

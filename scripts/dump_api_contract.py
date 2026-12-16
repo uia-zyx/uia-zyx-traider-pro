@@ -14,6 +14,24 @@ from typing import Any
 from traider.api import create_app
 
 
+def collect_refs(node: Any, found: set[str]) -> None:
+    """Recursively collect every ``$ref`` name reachable from a schema node.
+
+    Without this the dump kept only the first level, so a nested DTO (for
+    example ``AlgorithmSchemaDto`` inside ``AlgorithmCatalogDto``) silently
+    disappeared from the contract and the UI drifted from the API.
+    """
+    if isinstance(node, dict):
+        ref = node.get("$ref")
+        if isinstance(ref, str) and "/schemas/" in ref:
+            found.add(ref.split("/")[-1])
+        for value in node.values():
+            collect_refs(value, found)
+    elif isinstance(node, list):
+        for item in node:
+            collect_refs(item, found)
+
+
 def main() -> None:
     app = create_app(start_runtime=False)
     spec = app.openapi()
@@ -26,22 +44,14 @@ def main() -> None:
         for method, op in sorted(methods.items()):
             body = op.get("requestBody", {}).get("content", {}).get("application/json", {})
             body_schema = body.get("schema", {})
-            if body_schema.get("$ref"):
-                wanted_schema.add(body_schema["$ref"].split("/")[-1])
-            elif body_schema.get("properties"):
-                for prop in body_schema["properties"].values():
-                    ref = prop.get("$ref") or prop.get("items", {}).get("$ref")
-                    if ref:
-                        wanted_schema.add(ref.split("/")[-1])
             resp = op.get("responses", {})
             ok = resp.get("200") or resp.get("202") or resp.get("201")
             ok_schema = {}
             if ok:
                 content = ok.get("content", {}).get("application/json", {})
                 ok_schema = content.get("schema", {})
-                ref = ok_schema.get("$ref")
-                if ref:
-                    wanted_schema.add(ref.split("/")[-1])
+            collect_refs(body_schema, wanted_schema)
+            collect_refs(ok_schema, wanted_schema)
             entry[method] = {
                 "summary": op.get("summary", ""),
                 "params": [
@@ -59,6 +69,18 @@ def main() -> None:
         out["paths"][path] = entry
 
     schemas = spec.get("components", {}).get("schemas", {})
+    # Follow nested references until the closure is stable: a response model
+    # that is only reachable through another model is still part of the API.
+    pending = set(wanted_schema)
+    while pending:
+        name = pending.pop()
+        schema = schemas.get(name)
+        if schema is None:
+            continue
+        before = len(wanted_schema)
+        collect_refs(schema, wanted_schema)
+        if len(wanted_schema) > before:
+            pending |= wanted_schema
     out["schemas"] = {name: schemas[name] for name in sorted(wanted_schema) if name in schemas}
     text = json.dumps(out, ensure_ascii=False, indent=1, sort_keys=False) + "\n"
     if len(sys.argv) > 1:

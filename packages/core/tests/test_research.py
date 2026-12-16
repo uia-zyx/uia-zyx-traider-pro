@@ -522,26 +522,49 @@ def _panel_from(frame: pl.DataFrame):
 
 
 # ---------------------------------------------------------------------------
-# 8. Planned algorithms are refused explicitly
+# 8. RL algorithms are implemented, and every planner reachable
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("algorithm_id", ["SAC", "TD3"])
-def test_planned_algorithms_are_refused_with_a_reason(algorithm_id: str) -> None:
+@pytest.mark.parametrize("algorithm_id", ["PPO", "SAC", "TD3"])
+def test_rl_algorithms_are_available_and_have_adapters(algorithm_id: str) -> None:
+    """PPO/SAC/TD3 are implemented; the adapter resolves to a real SB3 class."""
     spec = get_algorithm(algorithm_id)
     assert spec is not None
-    assert spec.status == "planned"
-    assert spec.reason, "a planned algorithm must explain why it is unavailable"
+    assert spec.status == "available"
+    assert spec.family == "rl"
+    assert spec.task == "portfolio"
+    assert spec.artifact_format == "sb3-zip"
 
     from traider.research import rl
 
-    with pytest.raises(ProviderUnavailableError) as excinfo:
-        rl.require_rl_dependencies(algorithm_id)
-    error = excinfo.value
-    assert error.status_code == 503
-    assert error.code == "algorithm_not_implemented"
-    assert error.details["algorithm"] == algorithm_id
-    assert error.details["reason"] == spec.reason
+    assert algorithm_id in rl.SUPPORTED_RL
+    adapter = rl._adapter_for(algorithm_id)
+    assert adapter.algorithm_id == algorithm_id
+    algorithm, defaults = rl._sb3_algorithm(algorithm_id)
+    assert algorithm.__name__ == algorithm_id
+    assert defaults, "adapter must ship conservative defaults"
+
+
+def test_unknown_rl_algorithm_is_refused() -> None:
+    from traider.research import rl
+
+    with pytest.raises(ValidationError) as excinfo:
+        rl._adapter_for("DreamerV3")
+    assert excinfo.value.code == "unknown_rl_algorithm"
+
+
+def test_rl_catalog_separates_intervals_from_horizons() -> None:
+    """A 10-minute observation interval is not a 10-day forecast horizon."""
+    spec = get_algorithm("PPO")
+    assert spec is not None
+    assert 10 in spec.observation_intervals
+    assert 10 in spec.prediction_horizons
+    assert spec.input_schema and spec.output_schema
+    payload = spec.to_dict()
+    assert payload["observation_intervals"] == list(spec.observation_intervals)
+    assert payload["prediction_horizons"] == list(spec.prediction_horizons)
+    assert any(item["name"] == "total_timesteps" for item in payload["param_schema"])
 
 
 def test_ppo_is_available_but_requires_its_dependency() -> None:
@@ -590,9 +613,9 @@ def test_preflight_reports_blocking_errors_and_is_deterministic() -> None:
     )
     assert again.config_hash == ready.config_hash
 
-    blocked = run_preflight(dataset=facts, algorithm_ids=["SAC"], preset="technical")
+    blocked = run_preflight(dataset=facts, algorithm_ids=["FourierOracle"], preset="technical")
     assert not blocked.ready
-    assert any(issue.code == "algorithm_not_implemented" for issue in blocked.errors)
+    assert any(issue.code == "unknown_algorithm" for issue in blocked.errors)
 
 
 def test_replay_never_reveals_future_bars() -> None:
@@ -671,6 +694,7 @@ def test_trainer_registers_the_training_handler() -> None:
     ("kind", "handler_name"),
     [
         ("train_experiment", "run_training"),
+        ("rl_train", "run_rl_training"),
         ("feature_warmup", "run_feature_warmup"),
         ("replay_session", "run_replay_job"),
         ("simulate", "run_simulate_job"),

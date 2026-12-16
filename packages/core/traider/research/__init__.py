@@ -29,6 +29,7 @@ from .registry import (
 
 RESEARCH_JOB_KINDS: tuple[str, ...] = (
     "train_experiment",
+    "rl_train",
     "feature_warmup",
     "replay_session",
     "simulate",
@@ -38,11 +39,13 @@ RESEARCH_JOB_KINDS: tuple[str, ...] = (
 def _register_handlers() -> None:
     """Register research job handlers (idempotent: the key is overwritten)."""
     from .replay import register as register_replay
+    from .rl_trainer import register as register_rl
     from .simulate import register as register_simulate
     from .trainer import register as register_trainer
     from .warmup import register as register_warmup
 
     register_trainer()
+    register_rl()
     register_warmup()
     register_replay()
     register_simulate()

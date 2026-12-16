@@ -65,6 +65,7 @@ class PreflightRequest(StrictRequest):
     slippage_bps: float = 2.0
     graph: dict[str, Any] | None = None
     interval_min: int | None = None
+    params: dict[str, Any] | None = None
 
 
 class PreflightResponse(ApiModel):
@@ -148,6 +149,7 @@ def preflight(payload: PreflightRequest) -> JSONResponse:
         feature_ids=payload.feature_ids,
         graph_payload=payload.graph,
         known_risk_profiles=tuple(RISK_PROFILES),
+        params=payload.params,
     )
     body = result.to_dict()
     body["dataset"] = facts.to_dict()

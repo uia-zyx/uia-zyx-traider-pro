@@ -77,6 +77,7 @@ JOB_KINDS: dict[str, JobKind] = {
     "screener_run": JobKind("screener_run", Weight.HEAVY, "Исторический скринер с walk-forward"),
     "feature_warmup": JobKind("feature_warmup", Weight.HEAVY, "Прогреть кэш признаков"),
     "train_experiment": JobKind("train_experiment", Weight.HEAVY, "Обучить модель"),
+    "rl_train": JobKind("rl_train", Weight.HEAVY, "Обучить RL-политику (PPO/SAC/TD3)"),
     "simulate": JobKind("simulate", Weight.LIGHT, "Быстрый прогон симуляции"),
     "replay_session": JobKind("replay_session", Weight.LIGHT, "Исторический replay"),
 }
@@ -418,7 +419,12 @@ class JobManager:
                 )
             self._append_event(job, "cancelled", {"message": "Отменено пользователем"})
         except TraiderError as exc:
-            self._fail(job, exc.message, code=exc.code, detail={"retryable": exc.retryable})
+            self._fail(
+                job,
+                exc.message,
+                code=exc.code,
+                detail={"retryable": exc.retryable, **(exc.details or {})},
+            )
         except Exception as exc:  # noqa: BLE001 - boundary of the job runner
             self._fail(
                 job,

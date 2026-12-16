@@ -70,6 +70,18 @@ class FeatureCatalogDto(ApiModel):
     graph_presets: list[FeatureGraphPresetDto] = []
 
 
+class AlgorithmParamDto(ApiModel):
+    name: str
+    label: str
+    kind: str
+    default: Any
+    minimum: float | None = None
+    maximum: float | None = None
+    step: float | None = None
+    options: list[str] = []
+    help: str = ""
+
+
 class AlgorithmSchemaDto(ApiModel):
     algorithm_id: str
     label: str
@@ -82,11 +94,20 @@ class AlgorithmSchemaDto(ApiModel):
     missing: list[str]
     default_params: dict[str, Any]
     supported_horizons: list[int]
+    prediction_horizons: list[int]
+    observation_intervals: list[int]
+    param_schema: list[AlgorithmParamDto]
+    input_schema: str = ""
+    output_schema: str = ""
+    limitations: list[str] = []
+    supports_resume: bool = False
+    artifact_format: str = ""
 
 
 class AlgorithmCatalogDto(ApiModel):
     total: int
     items: list[AlgorithmSchemaDto]
+    tasks: list[dict[str, str]] = []
 
 
 class CacheArtifactDto(ApiModel):
@@ -254,7 +275,7 @@ def _graph_presets() -> list[FeatureGraphPresetDto]:
     summary="Схемы алгоритмов обучения и их доступность",
 )
 def algorithm_schemas() -> AlgorithmCatalogDto:
-    """Describe every algorithm, including why a planned one cannot run."""
+    """Describe every algorithm, including its typed parameters and horizons."""
     from ..research.gbdt import dependency_report
 
     report = dependency_report()
@@ -273,10 +294,28 @@ def algorithm_schemas() -> AlgorithmCatalogDto:
                 dependencies_available=not missing,
                 missing=missing,
                 default_params=dict(spec.default_params),
-                supported_horizons=[int(item) for item in spec.supported_horizons],
+                supported_horizons=[int(item) for item in spec.prediction_horizons],
+                prediction_horizons=[int(item) for item in spec.prediction_horizons],
+                observation_intervals=[int(item) for item in spec.observation_intervals],
+                param_schema=[
+                    AlgorithmParamDto(**item.to_dict()) for item in spec.param_schema
+                ],
+                input_schema=spec.input_schema,
+                output_schema=spec.output_schema,
+                limitations=list(spec.limitations),
+                supports_resume=bool(spec.supports_resume),
+                artifact_format=spec.artifact_format,
             )
         )
-    return AlgorithmCatalogDto(total=len(items), items=items)
+    return AlgorithmCatalogDto(
+        total=len(items),
+        items=items,
+        tasks=[
+            {"task": "ranking", "label": "Ранжирование инструментов"},
+            {"task": "regression", "label": "Прогноз доходности"},
+            {"task": "portfolio", "label": "Управление портфелем"},
+        ],
+    )
 
 
 # ---------------------------------------------------------------------------
