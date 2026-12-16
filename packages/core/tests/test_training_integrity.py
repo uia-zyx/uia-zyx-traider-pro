@@ -14,10 +14,13 @@ These tests pin the corrected behaviour with a tiny synthetic panel.
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import polars as pl
 import pytest
 
+from traider.db import get_databases
 from traider.research import backtest as BT
 from traider.research import trainer as T
 from traider.research import splits as S
@@ -197,7 +200,96 @@ def test_weights_only_use_positive_names() -> None:
     assert weights.size > 0 and not weights.any()
 
 
+def test_manifest_lots_come_from_the_market_catalog(data_dir) -> None:
+    """A manifest lists ids, not lot sizes: reading ``entry["lot"]`` gave 1s."""
+    database = get_databases()
+    database.market.execute(
+        "INSERT OR REPLACE INTO instruments(instrument_id, secid, short_name, board,"
+        " currency, lot_size, trading_status, discovered_at, updated_at)"
+        " VALUES(?,?,?,?,?,?,?,?,?)",
+        (
+            "inst_lot_a",
+            "SBER",
+            "Сбербанк",
+            "TQBR",
+            "RUB",
+            10,
+            "A",
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T00:00:00Z",
+        ),
+    )
+    manifest = {"instruments": json.dumps(["inst_lot_a", "inst_lot_unknown"])}
+    lots = T._manifest_lots(manifest)
+    assert lots["inst_lot_a"] == 10, "the catalog lot must win over the fallback"
+    # An id the catalog does not know stays absent: the caller then uses 1,
+    # which is a documented fallback rather than an invented lot size.
+    assert "inst_lot_unknown" not in lots
+
+
+def test_an_explicit_manifest_lot_wins_over_the_catalog(data_dir) -> None:
+    manifest = {
+        "instruments": json.dumps([{"instrument_id": "inst_lot_a", "lot": 3}]),
+    }
+    assert T._manifest_lots(manifest)["inst_lot_a"] == 3
+
+
+def test_dataset_read_is_bounded_by_the_manifest_window(data_dir) -> None:
+    """Bars outside the declared window must not enter the experiment."""
+    from datetime import UTC, date, datetime
+
+    from traider.config import get_settings
+    from traider.datastore import BarStore
+
+    store = BarStore(get_settings().parquet_root)
+    for day, price in ((date(2024, 6, 3), 100.0), (date(2024, 9, 3), 999.0)):
+        store.write_bars(
+            "inst_window",
+            15,
+            [
+                {
+                    "ts": datetime(day.year, day.month, day.day, 7, 0, tzinfo=UTC),
+                    "available_at": datetime(day.year, day.month, day.day, 7, 2, tzinfo=UTC),
+                    "open": price,
+                    "high": price,
+                    "low": price,
+                    "close": price,
+                    "volume": 10.0,
+                    "value": 1000.0,
+                }
+            ],
+        )
+    database = get_databases()
+    database.models.execute(
+        "INSERT OR REPLACE INTO dataset_manifests(manifest_id, name, symbol, source,"
+        " interval_min, start_at, end_at, instruments, bar_count, content_hash, quality,"
+        " coverage, availability, created_at, updated_at)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            "ds_window",
+            "окно",
+            "",
+            "moex-iss",
+            15,
+            "2024-06-01T00:00:00Z",
+            "2024-06-30T23:59:59Z",
+            json.dumps(["inst_window"]),
+            0,
+            "",
+            "{}",
+            "{}",
+            "unverified",
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T00:00:00Z",
+        ),
+    )
+    frame, _hash, _manifest = T.load_dataset_frame("ds_window")
+    assert frame.height == 1, "the September bar is outside the manifest window"
+    assert float(frame["close"][0]) == 100.0
+
+
 def test_bounded_simulation_ignores_a_price_after_the_window() -> None:
+    """A closing price outside the fold must not reach the PnL (P08)."""
     panel = _built()
     config = T.TrainerConfig(dataset="test", algorithms=["Ridge"], feature_ids=["ret_1"])
     weights = np.full_like(panel.prices, 0.2)

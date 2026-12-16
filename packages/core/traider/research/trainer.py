@@ -25,7 +25,7 @@ import json
 import math
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Iterable, Sequence
 
@@ -257,6 +257,13 @@ def load_dataset_frame(manifest_id: str) -> tuple[pl.DataFrame, str, dict[str, A
 
     Returns ``(frame, content_hash, manifest_row)``. A missing manifest or an
     empty partition set raises a structured error -- never fabricated bars.
+
+    The read is **bounded by the manifest's own window**. ``BarStore`` keeps one
+    partition per session date, so an unbounded read of the same instrument also
+    picks up every later sync that happened to touch that ticker: training on a
+    manifest would silently gain days outside the snapshot it declared (and,
+    with a shortened window, future days relative to the test). Filters are
+    applied to the session date of ``ts``, the same field the partitions use.
     """
     db = get_databases().models
     row = db.query_one("SELECT * FROM dataset_manifests WHERE manifest_id=?", (manifest_id,))
@@ -269,12 +276,16 @@ def load_dataset_frame(manifest_id: str) -> tuple[pl.DataFrame, str, dict[str, A
     manifest = dict(row)
     interval = int(manifest.get("interval_min") or 5)
     instruments = _manifest_instruments(manifest)
+    start_day = _manifest_day(manifest.get("start_at"))
+    end_day = _manifest_day(manifest.get("end_at"))
     from ..datastore import BarStore
 
     store = BarStore()
     frames: list[pl.DataFrame] = []
     for instrument in instruments:
-        frame = store.read_bars(instrument, interval)
+        frame = store.read_bars(
+            instrument, interval, start_day=start_day, end_day=end_day
+        )
         if frame.height:
             frames.append(frame)
     if not frames:
@@ -284,9 +295,31 @@ def load_dataset_frame(manifest_id: str) -> tuple[pl.DataFrame, str, dict[str, A
             field_errors=[{"field": "dataset", "message": "no parquet bars", "code": "empty"}],
             details={"manifest_id": manifest_id, "interval_min": interval},
         )
-    frame = pl.concat(frames, how="vertical_relaxed").sort(["instrument_id", "ts"])
+    frame = pl.concat(frames, how="vertical_relaxed")
+    if start_day is not None or end_day is not None:
+        # Partitions are keyed by Moscow session date; compare on the same basis
+        # so a bar that starts late in the UTC day is not dropped by accident.
+        session_day = pl.col("ts").dt.convert_time_zone("Europe/Moscow").dt.date()
+        if start_day is not None:
+            frame = frame.filter(session_day >= start_day)
+        if end_day is not None:
+            frame = frame.filter(session_day <= end_day)
+    frame = frame.sort(["instrument_id", "ts"])
     content_hash = str(manifest.get("content_hash") or G.frame_hash(frame))
     return frame, content_hash, manifest
+
+
+def _manifest_day(raw: Any) -> date | None:
+    """The calendar day of a manifest bound, or ``None`` when it is absent."""
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text:
+        return None
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
 
 
 def _manifest_instruments(manifest: dict[str, Any]) -> list[str]:
@@ -315,7 +348,14 @@ def _manifest_instruments(manifest: dict[str, Any]) -> list[str]:
 
 
 def _manifest_lots(manifest: dict[str, Any]) -> dict[str, int]:
-    """Per-instrument lot sizes declared by the manifest, defaulting to 1."""
+    """Per-instrument lot sizes for a manifest.
+
+    A manifest's ``instruments`` list is usually plain ids (``["inst_..."]``), so
+    reading ``entry["lot"]`` from it silently gave every instrument a lot of 1 —
+    the plan's «Неизвестный лот превращается в 1» defect. Real lots live in the
+    market catalog's ``instruments.lot_size``; a manifest may also carry an
+    explicit dict entry, which wins because it is part of the snapshot.
+    """
     raw = manifest.get("instruments")
     if isinstance(raw, str):
         try:
@@ -325,12 +365,34 @@ def _manifest_lots(manifest: dict[str, Any]) -> dict[str, int]:
     else:
         entries = raw or []
     lots: dict[str, int] = {}
+    declared: dict[str, int] = {}
+    identifiers: list[str] = []
     for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        identifier = entry.get("instrument_id") or entry.get("id") or entry.get("secid")
-        if identifier:
-            lots[str(identifier)] = max(1, int(entry.get("lot") or 1))
+        if isinstance(entry, dict):
+            identifier = entry.get("instrument_id") or entry.get("id") or entry.get("secid")
+            if not identifier:
+                continue
+            identifiers.append(str(identifier))
+            if entry.get("lot"):
+                declared[str(identifier)] = max(1, int(entry["lot"]))
+        elif entry:
+            identifiers.append(str(entry))
+    if not identifiers:
+        return lots
+    lots.update(declared)
+    missing = [item for item in identifiers if item not in lots]
+    if missing:
+        try:
+            placeholders = ",".join("?" for _ in missing)
+            rows = get_databases().market.query_all(
+                "SELECT instrument_id, lot_size FROM instruments"
+                f" WHERE instrument_id IN ({placeholders})",  # noqa: S608 - placeholders only
+                missing,
+            )
+        except Exception:  # noqa: BLE001 - no catalog means "unknown", not a guess
+            rows = []
+        for row in rows:
+            lots[str(row["instrument_id"])] = max(1, int(row["lot_size"] or 1))
     return lots
 
 
@@ -1599,7 +1661,6 @@ def _ensure_manifest_history(ctx: JobContext, manifest_id: str) -> None:
     Only missing days are fetched (``force=False``), so a complete dataset
     costs nothing.
     """
-    from datetime import date
 
     from ..config import get_settings
     from ..datastore import BarStore
