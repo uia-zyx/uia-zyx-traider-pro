@@ -31,6 +31,7 @@ _SAFE_SEGMENT = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
 #: structured 503 instead of pretending data exists.
 ROUTES = {
     "securities": "/iss/engines/{engine}/markets/{market}/boards/{board}/securities.json",
+    "marketdata": "/iss/engines/{engine}/markets/{market}/boards/{board}/securities.json",
     "candles": (
         "/iss/engines/{engine}/markets/{market}/boards/{board}/securities/{secid}/candles.json"
     ),
@@ -175,6 +176,21 @@ class MoexClient:
         market = _check_segment(market, name="market")
         path = ROUTES["boards"].format(engine=engine, market=market)
         return _extract_block(self._get(path, params={"iss.meta": "off"}), "boards")
+
+    def fetch_marketdata(
+        self, *, board: str = "TQBR", engine: str = "stock", market: str = "shares"
+    ) -> dict[str, Any]:
+        """One bulk request with current trading data for the whole board.
+
+        ``VALTODAY`` gives the day's turnover in roubles: the cheapest honest
+        liquidity filter the ISS API exposes for the entire catalogue.
+        """
+        board = _check_segment(board, name="board")
+        engine = _check_segment(engine, name="engine")
+        market = _check_segment(market, name="market")
+        path = ROUTES["marketdata"].format(engine=engine, market=market, board=board)
+        payload = self._get(path, params={"iss.meta": "off", "iss.only": "marketdata"})
+        return _extract_block(payload, "marketdata")
 
     def fetch_candles_page(
         self,

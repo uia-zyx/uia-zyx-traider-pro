@@ -84,7 +84,11 @@ def create_app(*, start_runtime: bool = True) -> FastAPI:
 def _start_runtime(app: FastAPI) -> None:
     """Take the single-writer lock and start the scheduler + job dispatcher."""
     from .scheduler import get_scheduler
-    from .services.bootstrap import ensure_default_account, seed_risk_profiles
+    from .services.bootstrap import (
+        ensure_default_account,
+        ensure_registry_account,
+        seed_risk_profiles,
+    )
 
     settings = app.state.settings
     lock_path = acquire_write_ownership(settings.data_dir, force=False)
@@ -92,6 +96,7 @@ def _start_runtime(app: FastAPI) -> None:
 
     seed_risk_profiles()
     ensure_default_account()
+    ensure_registry_account()
 
     manager = get_job_manager()
     manager.start()

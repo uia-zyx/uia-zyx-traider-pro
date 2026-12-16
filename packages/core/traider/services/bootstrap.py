@@ -118,3 +118,48 @@ def ensure_default_account() -> str:
             ),
         )
     return identifier
+
+
+REGISTRY_ACCOUNT_NAME = "БКС"
+
+
+def ensure_registry_account() -> str:
+    """Create the single read-only BCS registry account on first start.
+
+    Idempotent: an existing registry account (of any registry kind) is reused,
+    so a database with a legacy registry row never gets a second one. The
+    registry account stores no capital; its ``cash``/``buying_power`` stay zero.
+    """
+    db = get_databases().oms
+    row = db.query_one("SELECT account_id FROM accounts WHERE kind='registry' ORDER BY created_at LIMIT 1")
+    if row is not None:
+        return str(row["account_id"])
+
+    identifier = new_account_id()
+    now = utc_now_iso()
+    with db.transaction() as tx:
+        tx.execute(
+            """
+            INSERT INTO accounts(account_id, kind, name, currency, mode, status, initial_cash,
+                                 cash, buying_power, risk_profile_id, bounds, registry_kind,
+                                 created_at, updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                identifier,
+                "registry",
+                REGISTRY_ACCOUNT_NAME,
+                "RUB",
+                "paper",
+                "active",
+                "0",
+                "0",
+                "0",
+                "default",
+                json.dumps({"capital": "0"}),
+                "bcs",
+                now,
+                now,
+            ),
+        )
+    return identifier

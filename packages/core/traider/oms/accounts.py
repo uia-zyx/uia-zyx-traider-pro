@@ -27,7 +27,7 @@ from decimal import Decimal
 from typing import Any, Final
 
 from ..db import get_databases
-from ..errors import ForbiddenError, NotFoundError, ValidationError
+from ..errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from ..ids import account_id as new_account_id
 from ..ids import snapshot_id as new_snapshot_id
 from ..timeutil import utc_now_iso
@@ -243,8 +243,14 @@ def create_account(
 
     limits = profile_limits(risk_profile_id)
     exposure_limit = as_decimal(limits["max_gross_exposure"], field_name="max_gross_exposure")
-    if kind == "registry" and not registry_kind:
-        registry_kind = "bcs"
+    if kind == "registry":
+        if not registry_kind:
+            registry_kind = "bcs"
+        if registry_kind != "bcs":
+            raise ValidationError(
+                "для счёта-реестра поддерживается только registry_kind='bcs' (БКС)",
+                code="registry_kind_not_allowed",
+            )
     if kind == "registry" and capital != ZERO:
         raise ValidationError(
             "счёт-реестр не хранит капитал: капитал ведётся на виртуальном счёте, "
@@ -265,6 +271,21 @@ def create_account(
     )
     db = get_databases().oms
     with db.transaction() as tx:
+        existing = tx.execute(
+            "SELECT account_id FROM accounts WHERE kind=? LIMIT 1", (kind,)
+        ).fetchone()
+        if existing is not None:
+            if kind == "paper":
+                raise ConflictError(
+                    "Виртуальный счёт уже существует: допускается только один paper-счёт. "
+                    "Используйте существующий счёт.",
+                    code="paper_account_exists",
+                )
+            raise ConflictError(
+                "Счёт БКС уже существует: допускается только один registry-счёт. "
+                "Используйте существующий счёт.",
+                code="registry_account_exists",
+            )
         tx.execute(
             """
             INSERT INTO accounts(account_id, kind, name, currency, mode, status, initial_cash,

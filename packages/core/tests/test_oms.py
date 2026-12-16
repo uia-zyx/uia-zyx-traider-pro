@@ -37,7 +37,11 @@ from traider.oms import ledger as ledger_svc
 from traider.oms import orders as orders_svc
 from traider.oms import outbox as outbox_svc
 from traider.oms import risk as risk_svc
-from traider.services.bootstrap import seed_risk_profiles
+from traider.services.bootstrap import (
+    ensure_default_account,
+    ensure_registry_account,
+    seed_risk_profiles,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -486,6 +490,78 @@ def test_registry_account_cannot_hold_capital(oms):
     assert excinfo.value.code == "registry_capital_not_allowed"
 
 
+def test_second_paper_account_is_rejected(api, oms):
+    first = api.post("/api/v1/accounts", json={"name": "Первый", "initial_cash": "1000"})
+    assert first.status_code == 201, first.text
+
+    second = api.post("/api/v1/accounts", json={"name": "Второй", "initial_cash": "1000"})
+    assert second.status_code == 409
+    assert second.json()["error"]["code"] == "paper_account_exists"
+    assert "paper" in second.json()["error"]["message"]
+    assert second.json()["error"]["message"].lower().startswith("виртуальный")
+
+
+def test_second_registry_account_is_rejected(api, oms):
+    first = api.post(
+        "/api/v1/accounts",
+        json={"name": "БКС", "kind": "registry", "registry_kind": "bcs"},
+    )
+    assert first.status_code == 201, first.text
+
+    second = api.post(
+        "/api/v1/accounts",
+        json={"name": "БКС-2", "kind": "registry", "registry_kind": "bcs"},
+    )
+    assert second.status_code == 409
+    assert second.json()["error"]["code"] == "registry_account_exists"
+
+
+def test_registry_with_unsupported_kind_is_rejected(api, oms):
+    response = api.post(
+        "/api/v1/accounts",
+        json={"name": "Реестр", "kind": "registry", "registry_kind": "other"},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "registry_kind_not_allowed"
+    assert "bcs" in response.json()["error"]["message"].lower()
+
+
+def test_bootstrap_accounts_are_idempotent(oms):
+    paper_id = ensure_default_account()
+    assert ensure_default_account() == paper_id
+
+    registry_id = ensure_registry_account()
+    assert ensure_registry_account() == registry_id
+    assert registry_id != paper_id
+
+    counts = get_databases().oms.query_one(
+        "SELECT SUM(kind='paper') AS papers, SUM(kind='registry') AS registries FROM accounts"
+    )
+    assert int(counts["papers"]) == 1
+    assert int(counts["registries"]) == 1
+
+    registry = accounts_svc.get_account(registry_id)
+    assert registry.kind == "registry"
+    assert registry.registry_kind == "bcs"
+    assert registry.name == "БКС"
+    assert registry.currency == "RUB"
+    assert registry.mode == "paper"
+    assert registry.status == "active"
+    assert registry.initial_cash == "0"
+    assert registry.cash == "0"
+    assert registry.buying_power == "0"
+    assert registry.bounds.get("capital") == "0"
+
+
+def test_bootstrap_reuses_existing_registry_account(oms):
+    existing = accounts_svc.create_account(
+        name="Старый реестр", kind="registry", mode="paper", registry_kind="bcs"
+    )
+    assert ensure_registry_account() == existing.account_id
+    count = get_databases().oms.scalar("SELECT COUNT(*) FROM accounts WHERE kind='registry'")
+    assert int(count) == 1
+
+
 # ---------------------------------------------------------------------------
 # 7. BCS connection: honest, gated, no invented endpoints
 # ---------------------------------------------------------------------------
@@ -929,4 +1005,3 @@ def test_orders_are_persisted_with_their_risk_decision(oms):
     assert json.loads(row["preview"])["preview_id"] == order.preview.get(
         "preview_id", json.loads(row["preview"])["preview_id"]
     )
-
