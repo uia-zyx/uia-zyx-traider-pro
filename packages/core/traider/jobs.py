@@ -484,6 +484,7 @@ class JobManager:
         *,
         status: str | None = None,
         kind: str | None = None,
+        kinds: list[str] | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[dict[str, Any]], int]:
@@ -495,6 +496,12 @@ class JobManager:
         if kind:
             clauses.append("kind=?")
             params.append(kind)
+        if kinds:
+            # One IN clause keeps the ordering and the cursor shared across the
+            # whole multi-kind list instead of merging two independent offsets.
+            placeholders = ",".join("?" for _ in kinds)
+            clauses.append(f"kind IN ({placeholders})")
+            params.extend(kinds)
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         total = int(self.db.scalar(f"SELECT COUNT(*) FROM jobs{where}", params) or 0)
         rows = self.db.query_all(

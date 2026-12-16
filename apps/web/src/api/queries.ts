@@ -709,23 +709,20 @@ export function useExperiments() {
   return useQuery<ExperimentList, ApiError>({
     queryKey: queryKeys.experiments,
     queryFn: async ({ signal }) => {
-      const [supervised, portfolio] = await Promise.all([
-        apiGet<JobList>('/api/v1/jobs', {
-          signal,
-          params: { kind: 'train_experiment', limit: 100 },
-        }),
-        apiGet<JobList>('/api/v1/jobs', {
-          signal,
-          params: { kind: 'rl_train', limit: 100 },
-        }),
-      ])
-      const items = [...(supervised.items ?? []), ...(portfolio.items ?? [])]
+      // One request, one ordering, one cursor. Fetching the two kinds separately
+      // and concatenating them gave a busy UI a cursor that belonged to only one
+      // of the streams, so scrolling could skip or repeat experiments.
+      const payload = await apiGet<JobList>('/api/v1/jobs', {
+        signal,
+        params: { kinds: 'train_experiment,rl_train', limit: 100 },
+      })
+      const items = (payload.items ?? [])
         .map(experimentFromJob)
         .sort((left, right) => String(right.created_at).localeCompare(String(left.created_at)))
       return {
         items,
-        total: (supervised.total ?? 0) + (portfolio.total ?? 0),
-        next_cursor: supervised.next_cursor ?? portfolio.next_cursor ?? null,
+        total: payload.total ?? items.length,
+        next_cursor: payload.next_cursor ?? null,
       }
     },
     staleTime: 15_000,

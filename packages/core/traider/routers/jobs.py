@@ -147,11 +147,26 @@ async def _sync(fn: Any) -> tuple[int, dict[str, Any]]:
 def list_jobs(
     status: str | None = Query(default=None),
     kind: str | None = Query(default=None),
+    kinds: str | None = Query(
+        default=None,
+        description="Несколько видов задач через запятую: единая сортировка и курсор",
+    ),
     limit: int = Query(default=50, ge=1, le=200),
     cursor: str | None = Query(default=None),
 ) -> JobListDto:
+    """List jobs with a stable cursor.
+
+    ``kinds`` exists so a merged view (supervised + portfolio experiments) is one
+    query with **one** ordering and **one** cursor. Fetching two kinds separately
+    and concatenating them produced a mixed cursor that skipped or repeated rows.
+    """
     offset = int(cursor) if cursor else 0
-    items, total = get_job_manager().list(status=status, kind=kind, limit=limit, offset=offset)
+    kind_filter: list[str] | None = None
+    if kinds:
+        kind_filter = [item.strip() for item in kinds.split(",") if item.strip()] or None
+    items, total = get_job_manager().list(
+        status=status, kind=kind, kinds=kind_filter, limit=limit, offset=offset
+    )
     next_cursor = str(offset + limit) if offset + limit < total else None
     return JobListDto(items=[JobDto(**item) for item in items], next_cursor=next_cursor, total=total)
 

@@ -2666,6 +2666,23 @@
       }
      },
      {
+      "name": "kinds",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Несколько видов задач через запятую: единая сортировка и курсор",
+       "title": "Kinds"
+      }
+     },
+     {
       "name": "limit",
       "in": "query",
       "required": false,
