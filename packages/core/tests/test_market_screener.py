@@ -648,6 +648,99 @@ def _is_finite(value: Any) -> bool:
     return isinstance(value, (int, float)) and math.isfinite(float(value))
 
 
+def test_screener_auto_prepare_matches_the_helper_signature(databases: Any, tmp_path: Path) -> None:
+    """Regression for the historical ``market_db`` TypeError in auto-prepare.
+
+    The run log showed ``_prepare_missing_history() got an unexpected keyword
+    argument 'market_db'``: the caller and the helper disagreed about the
+    signature, so auto-preparation could never work. This pins the call shape
+    without any network access (``ctx=None`` returns early, before a fetch).
+    """
+    from traider.screener.engine import _prepare_missing_history
+
+    store = BarStore(tmp_path / "parquet")
+    request = ScreenerRequest(interval_min=5, min_observations=10)
+    start = datetime(2024, 6, 3, 7, 0, tzinfo=UTC)
+    prepared = _prepare_missing_history(
+        None,
+        request=request,
+        instruments=[{"instrument_id": "inst_a", "secid": "AAA"}],
+        market_db=databases.market,
+        store=store,
+        history_start=start,
+        history_end=start + timedelta(days=5),
+    )
+    assert prepared == 0, "no job context means no download, not a crash"
+
+
+def test_auto_prepare_is_bounded_and_trusts_an_explicit_list(
+    databases: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A whole-market run downloads a bounded slice; an explicit list is honoured.
+
+    The plan requires that the screener prepares its own history but never turns
+    one click into an unbounded download. ``_prepare_missing_history`` is called
+    with a stand-in sync that records what it was asked for.
+    """
+    from traider.screener import engine as E
+
+    store = BarStore(Path(engine_store_root(monkeypatch)))
+    calls: list[dict[str, Any]] = []
+
+    def _fake_sync(ctx: Any, parsed: Any) -> dict[str, Any]:
+        calls.append({"ids": list(parsed.instrument_ids or [])})
+        return {"instruments_synced": len(parsed.instrument_ids or [])}
+
+    monkeypatch.setattr(E, "_instruments_without_bars", lambda *a, **k: list(a[2]))
+    monkeypatch.setattr("traider.market.sync.sync_history", _fake_sync)
+    monkeypatch.setattr(
+        "traider.market.sync.ensure_interval_history", lambda **kwargs: []
+    )
+
+    class _Ctx:
+        def progress(self, *args: Any, **kwargs: Any) -> None:
+            return None
+
+    instruments = [
+        {"instrument_id": f"inst_{index:03d}", "secid": f"S{index}"}
+        for index in range(E.AUTO_PREPARE_UNIVERSE_LIMIT + 7)
+    ]
+    start = datetime(2024, 6, 3, 7, 0, tzinfo=UTC)
+    end = start + timedelta(days=5)
+    prepared = E._prepare_missing_history(
+        _Ctx(),
+        request=ScreenerRequest(interval_min=5, min_observations=10),
+        instruments=instruments,
+        market_db=databases.market,
+        store=store,
+        history_start=start,
+        history_end=end,
+    )
+    assert prepared == E.AUTO_PREPARE_UNIVERSE_LIMIT
+    assert len(calls[0]["ids"]) == E.AUTO_PREPARE_UNIVERSE_LIMIT, "bounded, not unbounded"
+
+    calls.clear()
+    explicit = [instruments[3]["instrument_id"]]
+    E._prepare_missing_history(
+        _Ctx(),
+        request=ScreenerRequest(
+            interval_min=5, min_observations=10, instrument_ids=explicit
+        ),
+        instruments=[instruments[3]],
+        market_db=databases.market,
+        store=store,
+        history_start=start,
+        history_end=end,
+    )
+    assert calls[0]["ids"] == explicit, "an explicit universe is trusted as-is"
+
+
+def engine_store_root(monkeypatch: pytest.MonkeyPatch) -> str:
+    from traider.config import get_settings
+
+    return str(get_settings().parquet_root)
+
+
 def test_screener_horizon_is_configured_in_trading_days() -> None:
     """Horizon options are trading days; minutes are derived internally."""
     assert TRADING_MINUTES_PER_DAY == 520
