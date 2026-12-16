@@ -201,7 +201,10 @@ class FeeProfile:
                 (notional if side == "sell" else -notional) - costs, "f"
             ),
             "costs_bps": format(
-                (costs / notional * MAX_BPS) if notional else Decimal(0), "f"
+                ((costs / notional * MAX_BPS) if notional else Decimal(0)).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                ),
+                "f",
             ),
             "excluded_unconfirmed": sorted(set(excluded)),
         }
@@ -417,7 +420,10 @@ def preview(
         "total_costs": format(total_costs, "f"),
         "total_turnover": format(turnover, "f"),
         "costs_bps_of_turnover": format(
-            (total_costs / turnover * MAX_BPS) if turnover else Decimal(0), "f"
+            ((total_costs / turnover * MAX_BPS) if turnover else Decimal(0)).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            ),
+            "f",
         ),
         "monthly_rub": per_month,
         "cash_change": format(

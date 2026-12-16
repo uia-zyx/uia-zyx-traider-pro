@@ -616,7 +616,15 @@ def scores_to_weights(
     top_k: int,
     limits: dict[str, Any],
 ) -> np.ndarray:
-    """Turn per-row scores into a ``(n_steps, n_instruments)`` weight matrix."""
+    """Turn per-row scores into a ``(n_steps, n_instruments)`` weight matrix.
+
+    A step may hold **zero** positions: only instruments with a positive score
+    are eligible. Distributing money across the first ``top_k`` names regardless
+    of sign (the previous behaviour) forced a purchase even when every forecast
+    was negative, which turned a weak ranking into a guaranteed long position
+    (spec §3 «Обязательная покупка»). Equal weights remain, but only among the
+    names that actually have a positive edge.
+    """
     n_steps, n_instruments = panel.prices.shape
     weights = np.zeros((n_steps, n_instruments), dtype=np.float64)
     if scores.size == 0:
@@ -629,7 +637,10 @@ def scores_to_weights(
     effective = max(1, int(top_k))
     for step, entries in buckets.items():
         entries.sort(key=lambda item: (-item[0], item[1]))
-        chosen = entries[:effective]
+        chosen = [item for item in entries[:effective] if item[0] > 0.0]
+        if not chosen:
+            # No positive edge after the model's own scaling: stay in cash.
+            continue
         for _score, column in chosen:
             weights[step, column] = 1.0 / len(chosen)
     weights = np.where(panel.tradable, weights, 0.0)

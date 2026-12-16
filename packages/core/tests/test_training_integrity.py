@@ -174,6 +174,29 @@ def test_selection_prefers_return_then_drawdown_then_turnover() -> None:
     assert T._selection_score(strong) > T._selection_score(fragile)
 
 
+def test_a_step_without_a_positive_score_stays_in_cash() -> None:
+    """Negative forecasts must not be turned into a compulsory long basket."""
+    panel = _built()
+    negative = np.full(panel.labels.shape, -0.01)
+    weights = T.scores_to_weights(panel, negative, top_k=3, limits={})
+    assert float(np.abs(weights).sum()) == 0.0, "no positive edge means no position"
+
+    mixed = np.zeros(panel.labels.shape)
+    mixed[0] = 0.5
+    mixed[1] = -0.4
+    weights = T.scores_to_weights(panel, mixed, top_k=3, limits={})
+    step = int(panel.step_index[0])
+    assert float(weights[step].sum()) > 0
+    assert weights[step][int(panel.step_instrument[1])] == 0.0
+
+
+def test_weights_only_use_positive_names() -> None:
+    panel = _built()
+    scores = np.full(panel.labels.shape, -1.0)
+    weights = T.scores_to_weights(panel, scores, top_k=2, limits={})
+    assert weights.size > 0 and not weights.any()
+
+
 def test_bounded_simulation_ignores_a_price_after_the_window() -> None:
     panel = _built()
     config = T.TrainerConfig(dataset="test", algorithms=["Ridge"], feature_ids=["ret_1"])

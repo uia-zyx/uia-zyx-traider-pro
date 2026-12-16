@@ -3505,6 +3505,62 @@
     }
    }
   },
+  "/api/v1/research/protocol": {
+   "get": {
+    "summary": "Программа исследования: история, стресс и бюджет попыток",
+    "params": [
+     {
+      "name": "dataset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Dataset"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/ProtocolPlanDto"
+    }
+   }
+  },
+  "/api/v1/research/verdicts": {
+   "get": {
+    "summary": "Три вердикта по последнему результату",
+    "params": [
+     {
+      "name": "dataset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Dataset"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Research Verdicts Api V1 Research Verdicts Get"
+    }
+   }
+  },
   "/api/v1/screeners/presets": {
    "get": {
     "summary": "Пресеты скринера",
@@ -9819,14 +9875,70 @@
      "default": "1000000"
     },
     "commission_bps": {
-     "type": "number",
-     "title": "Commission Bps",
-     "default": 5.0
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Commission Bps"
+    },
+    "buy_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Buy Bps"
+    },
+    "sell_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Sell Bps"
     },
     "slippage_bps": {
-     "type": "number",
-     "title": "Slippage Bps",
-     "default": 2.0
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Slippage Bps"
+    },
+    "slippage_buy_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Slippage Buy Bps"
+    },
+    "slippage_sell_bps": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Slippage Sell Bps"
     },
     "graph": {
      "anyOf": [
@@ -9871,7 +9983,7 @@
     "algorithms"
    ],
    "title": "PreflightRequest",
-   "description": "Everything the wizard sends before starting a run."
+   "description": "Everything the wizard sends before starting a run.\n\nCosts may arrive either as independent sides (``buy_bps``/``sell_bps``) or as\nthe legacy symmetric ``commission_bps``; sending both is rejected by the fee\nparser with a 422 rather than silently preferring one."
   },
   "PreflightResponse": {
    "properties": {
@@ -9950,6 +10062,239 @@
     "dataset"
    ],
    "title": "PreflightResponse"
+  },
+  "ProtocolAttemptsDto": {
+   "properties": {
+    "limit": {
+     "type": "integer",
+     "title": "Limit"
+    },
+    "used": {
+     "type": "integer",
+     "title": "Used"
+    },
+    "remaining": {
+     "type": "integer",
+     "title": "Remaining"
+    },
+    "exhausted": {
+     "type": "boolean",
+     "title": "Exhausted"
+    },
+    "attempts": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Attempts",
+     "default": []
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "limit",
+    "used",
+    "remaining",
+    "exhausted",
+    "note"
+   ],
+   "title": "ProtocolAttemptsDto"
+  },
+  "ProtocolGoalDto": {
+   "properties": {
+    "metric": {
+     "type": "string",
+     "title": "Metric"
+    },
+    "operator": {
+     "type": "string",
+     "title": "Operator"
+    },
+    "threshold_fraction": {
+     "type": "number",
+     "title": "Threshold Fraction"
+    },
+    "holdout_months": {
+     "type": "integer",
+     "title": "Holdout Months"
+    },
+    "timezone": {
+     "type": "string",
+     "title": "Timezone"
+    },
+    "monthly_rate_reference": {
+     "type": "number",
+     "title": "Monthly Rate Reference"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "metric",
+    "operator",
+    "threshold_fraction",
+    "holdout_months",
+    "timezone",
+    "monthly_rate_reference"
+   ],
+   "title": "ProtocolGoalDto"
+  },
+  "ProtocolHistoryDto": {
+   "properties": {
+    "first_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "First Ts"
+    },
+    "last_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Last Ts"
+    },
+    "months": {
+     "type": "number",
+     "title": "Months"
+    },
+    "trading_days": {
+     "type": "integer",
+     "title": "Trading Days"
+    },
+    "instruments": {
+     "type": "integer",
+     "title": "Instruments"
+    },
+    "bars": {
+     "type": "integer",
+     "title": "Bars"
+    },
+    "min_pre_holdout_months": {
+     "type": "integer",
+     "title": "Min Pre Holdout Months"
+    },
+    "holdout_months": {
+     "type": "integer",
+     "title": "Holdout Months"
+    },
+    "required_months": {
+     "type": "integer",
+     "title": "Required Months"
+    },
+    "sufficient": {
+     "type": "boolean",
+     "title": "Sufficient"
+    },
+    "deficit_months": {
+     "type": "number",
+     "title": "Deficit Months"
+    },
+    "message": {
+     "type": "string",
+     "title": "Message"
+    },
+    "next_steps": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Next Steps",
+     "default": []
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "months",
+    "trading_days",
+    "instruments",
+    "bars",
+    "min_pre_holdout_months",
+    "holdout_months",
+    "required_months",
+    "sufficient",
+    "deficit_months",
+    "message"
+   ],
+   "title": "ProtocolHistoryDto"
+  },
+  "ProtocolPlanDto": {
+   "properties": {
+    "protocol_version": {
+     "type": "string",
+     "title": "Protocol Version"
+    },
+    "title": {
+     "type": "string",
+     "title": "Title"
+    },
+    "status": {
+     "type": "string",
+     "title": "Status"
+    },
+    "goal": {
+     "$ref": "#/components/schemas/ProtocolGoalDto"
+    },
+    "history": {
+     "$ref": "#/components/schemas/ProtocolHistoryDto"
+    },
+    "protocol": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Protocol"
+    },
+    "stress": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Stress"
+    },
+    "attempts": {
+     "$ref": "#/components/schemas/ProtocolAttemptsDto"
+    },
+    "limits": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Limits"
+    },
+    "note": {
+     "type": "string",
+     "title": "Note"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "protocol_version",
+    "title",
+    "status",
+    "goal",
+    "history",
+    "protocol",
+    "stress",
+    "attempts",
+    "limits",
+    "note"
+   ],
+   "title": "ProtocolPlanDto"
   },
   "ProviderDto": {
    "properties": {

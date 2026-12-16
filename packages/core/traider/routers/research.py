@@ -12,12 +12,16 @@ surface; ``routers/jobs.py`` owns the generic job endpoints.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
+from ..db import get_databases
 from ..dto import ApiModel, StrictRequest
+from ..research import fees as FEES
+from ..research import protocol as P
 from ..research import trainer as trainer_module
 from ..research.preflight import DatasetFacts, run_preflight
 from ..research.registry import ALGORITHM_CATALOG, available_algorithms
@@ -48,7 +52,12 @@ RISK_PROFILES: dict[str, dict[str, float]] = {
 
 
 class PreflightRequest(StrictRequest):
-    """Everything the wizard sends before starting a run."""
+    """Everything the wizard sends before starting a run.
+
+    Costs may arrive either as independent sides (``buy_bps``/``sell_bps``) or as
+    the legacy symmetric ``commission_bps``; sending both is rejected by the fee
+    parser with a 422 rather than silently preferring one.
+    """
 
     dataset: str
     algorithms: list[str]
@@ -61,8 +70,12 @@ class PreflightRequest(StrictRequest):
     test_fraction: float = 0.2
     risk_profile: str = "default"
     capital: str = "1000000"
-    commission_bps: float = 5.0
-    slippage_bps: float = 2.0
+    commission_bps: float | None = None
+    buy_bps: str | None = None
+    sell_bps: str | None = None
+    slippage_bps: float | None = None
+    slippage_buy_bps: str | None = None
+    slippage_sell_bps: str | None = None
     graph: dict[str, Any] | None = None
     interval_min: int | None = None
     params: dict[str, Any] | None = None
@@ -132,6 +145,7 @@ def preflight(payload: PreflightRequest) -> JSONResponse:
     """Resolve and validate a training request without touching heavy work."""
     facts = _dataset_facts(payload.dataset, payload.interval_min)
     profile = RISK_PROFILES.get(payload.risk_profile, RISK_PROFILES["default"])
+    fee = FEES.profile_from_payload(payload.model_dump(exclude_none=True))
     result = run_preflight(
         dataset=facts,
         algorithm_ids=payload.algorithms,
@@ -143,13 +157,14 @@ def preflight(payload: PreflightRequest) -> JSONResponse:
         risk_profile=payload.risk_profile,
         profile=profile,
         capital=payload.capital,
-        commission_bps=payload.commission_bps,
-        slippage_bps=payload.slippage_bps,
+        commission_bps=float(fee.buy_bps),
+        slippage_bps=float(fee.slippage_buy_bps),
         test_fraction=payload.test_fraction,
         feature_ids=payload.feature_ids,
         graph_payload=payload.graph,
         known_risk_profiles=tuple(RISK_PROFILES),
         params=payload.params,
+        fee_profile=fee,
     )
     body = result.to_dict()
     body["dataset"] = facts.to_dict()
@@ -178,6 +193,208 @@ def _dataset_facts(manifest_id: str, interval_min: int | None) -> DatasetFacts:
     )
 
 
+class ProtocolHistoryDto(ApiModel):
+    first_ts: str | None = None
+    last_ts: str | None = None
+    months: float
+    trading_days: int
+    instruments: int
+    bars: int
+    min_pre_holdout_months: int
+    holdout_months: int
+    required_months: int
+    sufficient: bool
+    deficit_months: float
+    message: str
+    next_steps: list[str] = []
+
+
+class ProtocolGoalDto(ApiModel):
+    metric: str
+    operator: str
+    threshold_fraction: float
+    holdout_months: int
+    timezone: str
+    monthly_rate_reference: float
+
+
+class ProtocolAttemptsDto(ApiModel):
+    limit: int
+    used: int
+    remaining: int
+    exhausted: bool
+    attempts: list[dict[str, Any]] = []
+    note: str
+
+
+class ProtocolPlanDto(ApiModel):
+    protocol_version: str
+    title: str
+    status: str
+    goal: ProtocolGoalDto
+    history: ProtocolHistoryDto
+    protocol: dict[str, Any]
+    stress: list[dict[str, Any]]
+    attempts: ProtocolAttemptsDto
+    limits: dict[str, Any]
+    note: str
+
+
+@router.get(
+    "/protocol",
+    response_model=ProtocolPlanDto,
+    summary="Программа исследования: история, стресс и бюджет попыток",
+)
+def research_protocol(dataset: str | None = None) -> ProtocolPlanDto:
+    """State the programme and whether the stored history can support it.
+
+    The endpoint never evaluates a strategy: it answers "is a conclusion even
+    possible on this data", counts every attempt already spent, and returns the
+    stress list that a *later* evaluation must run.
+    """
+    facts = _dataset_facts(dataset or _latest_manifest_id() or "", None)
+    history = P.assess_history(
+        first_ts=facts.first_ts,
+        last_ts=facts.last_ts,
+        trading_days=_trading_days(facts),
+        instruments=facts.instrument_count,
+        bars=facts.bar_count,
+    )
+    attempts = _attempt_rows()
+    plan = P.describe_plan(history=history, attempts=attempts)
+    return ProtocolPlanDto(**plan)
+
+
+@router.get(
+    "/verdicts",
+    response_model=dict,
+    summary="Три вердикта по последнему результату",
+)
+def research_verdicts(dataset: str | None = None) -> dict[str, Any]:
+    """Three separate answers about the newest measured result.
+
+    Correctness, goal and paper readiness are never merged: a positive number
+    from a broken calculation is not a pass, and an empty result is
+    «Недостаточно данных», not zero return.
+    """
+    facts = _dataset_facts(dataset or _latest_manifest_id() or "", None)
+    history = P.assess_history(
+        first_ts=facts.first_ts,
+        last_ts=facts.last_ts,
+        trading_days=_trading_days(facts),
+        instruments=facts.instrument_count,
+        bars=facts.bar_count,
+    )
+    experiment = _latest_experiment()
+    metrics = _test_metrics(experiment)
+    attempts = P.AttemptLedger()
+    for row in _attempt_rows():
+        attempts.add(
+            kind=str(row.get("kind") or "experiment"),
+            identifier=str(row.get("id") or ""),
+            status=str(row.get("status") or "unknown"),
+            counted=bool(row.get("counted", True)),
+        )
+    return P.verdicts(
+        metrics=metrics,
+        history=history,
+        attempts=attempts,
+        gate_passed=_latest_model_gate(),
+        contract_ok=True,
+    )
+
+
+def _latest_manifest_id() -> str | None:
+    row = get_databases().models.query_one(
+        "SELECT manifest_id FROM dataset_manifests ORDER BY created_at DESC LIMIT 1"
+    )
+    return str(row["manifest_id"]) if row is not None else None
+
+
+def _trading_days(facts: DatasetFacts) -> int:
+    """Distinct sessions in the stored window, from the market database."""
+    if not facts.first_ts or not facts.last_ts:
+        return 0
+    try:
+        row = get_databases().market.query_one(
+            "SELECT COUNT(DISTINCT day) AS days FROM bar_coverage WHERE day>=? AND day<=?",
+            (str(facts.first_ts)[:10], str(facts.last_ts)[:10]),
+        )
+    except Exception:  # noqa: BLE001 - a missing metadata table is zero days
+        return 0
+    return int((row["days"] if row is not None else 0) or 0)
+
+
+def _attempt_rows() -> list[dict[str, Any]]:
+    """Every configuration the product has already spent, including failures."""
+    db = get_databases()
+    rows = db.models.query_all(
+        "SELECT experiment_id, algorithm, status, config FROM experiments"
+        " ORDER BY created_at DESC"
+    )
+    attempts: list[dict[str, Any]] = []
+    for row in rows:
+        status = str(row["status"] or "")
+        attempts.append(
+            {
+                "kind": "experiment",
+                "id": str(row["experiment_id"]),
+                "status": status,
+                # A failed run still consumed an attempt: it was looked at.
+                "counted": True,
+                "parameters": {"algorithm": str(row["algorithm"] or "")},
+            }
+        )
+    screener_rows = db.models.query_all(
+        "SELECT run_id, status FROM screener_runs ORDER BY created_at DESC"
+    )
+    for row in screener_rows:
+        attempts.append(
+            {
+                "kind": "screener",
+                "id": str(row["run_id"]),
+                "status": str(row["status"] or ""),
+                "counted": True,
+            }
+        )
+    return attempts
+
+
+def _latest_experiment() -> Any:
+    return get_databases().models.query_one(
+        "SELECT metrics, status FROM experiments WHERE status='succeeded'"
+        " ORDER BY created_at DESC LIMIT 1"
+    )
+
+
+def _test_metrics(experiment: Any) -> dict[str, Any] | None:
+    if experiment is None:
+        return None
+    try:
+        payload = json.loads(experiment["metrics"] or "{}")
+    except json.JSONDecodeError:
+        return None
+    test = payload.get("test")
+    if not isinstance(test, dict) or test.get("available") is not True:
+        return None
+    metrics = test.get("metrics")
+    return metrics if isinstance(metrics, dict) else None
+
+
+def _latest_model_gate() -> bool | None:
+    row = get_databases().models.query_one(
+        "SELECT status FROM models ORDER BY created_at DESC LIMIT 1"
+    )
+    if row is None:
+        return None
+    status = str(row["status"] or "")
+    if status in {"validated", "approved_paper", "paper_champion"}:
+        return True
+    if status in {"rejected", "candidate", "suspended"}:
+        return False
+    return None
+
+
 def register_jobs() -> None:
     """Register the training handler (called from ``api`` startup)."""
     trainer_module.register()
@@ -187,6 +404,7 @@ __all__ = [
     "RISK_PROFILES",
     "PreflightRequest",
     "PreflightResponse",
+    "ProtocolPlanDto",
     "register_jobs",
     "router",
 ]

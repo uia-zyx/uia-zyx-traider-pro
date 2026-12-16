@@ -39,6 +39,8 @@ import {
   useCacheStats,
   useMarketStatus,
   useModels,
+  useResearchProtocol,
+  useResearchVerdicts,
   useScreenerRuns,
 } from '@/api/queries'
 import { useContextStore } from '@/stores/context'
@@ -156,6 +158,42 @@ const equityUnavailableReason = computed(() => {
 function accountEquity(accountId: string, fallbackCash: string): string {
   return summaryByAccount.value.get(accountId)?.equity ?? fallbackCash
 }
+
+/* ---- research protocol / verdicts ------------------------------------ */
+
+const protocol = useResearchProtocol()
+const verdicts = useResearchVerdicts()
+
+const historyAssessment = computed(() => protocol.data.value?.history ?? null)
+const protocolAttempts = computed(() => protocol.data.value?.attempts ?? null)
+const verdictBlocks = computed(() => {
+  const data = verdicts.data.value
+  if (!data) return []
+  return [
+    { key: 'correctness', title: 'Корректность расчёта', block: data.correctness },
+    { key: 'goal', title: 'Цель за период', block: data.goal },
+    { key: 'paper', title: 'Готовность к бумажной торговле', block: data.paper_readiness },
+  ]
+})
+
+/** Verdict tone: a pass is positive, a fail is negative, unknown is neutral. */
+function verdictTone(verdict: string | undefined): string {
+  if (verdict === 'pass') return 'positive'
+  if (verdict === 'fail') return 'negative'
+  return 'warning'
+}
+
+const goalTargetLabel = computed(() => {
+  const goal = verdicts.data.value?.target
+  if (!goal) return 'более 100 % за 6 месяцев'
+  return `более ${Math.round(goal.return_fraction * 100)} % за ${goal.months} мес.`
+})
+
+const netResultLabel = computed(() => {
+  const value = verdicts.data.value?.net_pnl_pct
+  if (value === null || value === undefined) return '—'
+  return `${(value * 100).toFixed(2)} %`
+})
 
 /* ---- cache ----------------------------------------------------------- */
 
@@ -347,6 +385,72 @@ const anyPending = computed(
         />
       </div>
     </div>
+
+    <!-- ------------------------------------------------- research verdicts -->
+    <GlassPanel label="Проверка цели">
+      <div class="widget__head">
+        <h2>Чистая доходность строго выше 100 % за шесть месяцев</h2>
+        <StatusIndicator
+          v-if="verdicts.data.value"
+          :status="verdictTone(verdicts.data.value.goal.verdict)"
+          :label="verdicts.data.value.goal.label"
+        />
+      </div>
+
+      <RetryPanel
+        v-if="verdicts.isError.value"
+        :error="verdicts.error.value"
+        compact
+        title="Вердикты недоступны"
+        @retry="verdicts.refetch()"
+      />
+      <SkeletonBlock v-else-if="verdicts.isPending.value" :lines="3" />
+
+      <template v-else-if="verdicts.data.value">
+        <div class="verdicts">
+          <div v-for="item in verdictBlocks" :key="item.key" class="verdicts__item">
+            <p class="verdicts__title">{{ item.title }}</p>
+            <p :class="['verdicts__value', `verdicts__value--${verdictTone(item.block.verdict)}`]">
+              {{ item.block.label }}
+            </p>
+            <p class="verdicts__reason u-muted">
+              {{ item.block.reason ?? (item.block.reasons ?? []).join(' · ') }}
+            </p>
+          </div>
+        </div>
+
+        <dl class="verdicts__facts">
+          <div>
+            <dt>Цель</dt>
+            <dd>{{ goalTargetLabel }}</dd>
+          </div>
+          <div>
+            <dt>Измеренный результат</dt>
+            <dd class="u-tabular">{{ netResultLabel }}</dd>
+          </div>
+          <div v-if="protocolAttempts">
+            <dt>Бюджет попыток</dt>
+            <dd class="u-tabular">
+              {{ protocolAttempts.used }} из {{ protocolAttempts.limit }}
+            </dd>
+          </div>
+        </dl>
+
+        <div v-if="historyAssessment" class="history">
+          <StatusIndicator
+            :status="historyAssessment.sufficient ? 'ok' : 'warning'"
+            size="sm"
+            :label="historyAssessment.sufficient ? 'Истории достаточно' : 'Истории недостаточно'"
+          />
+          <p class="u-muted">{{ historyAssessment.message }}</p>
+          <ul v-if="historyAssessment.next_steps.length" class="history__steps">
+            <li v-for="step in historyAssessment.next_steps" :key="step">{{ step }}</li>
+          </ul>
+        </div>
+
+        <p class="verdicts__note u-muted">{{ verdicts.data.value.note }}</p>
+      </template>
+    </GlassPanel>
 
     <!-- ------------------------------------------ market + quick actions -->
     <div class="overview__layout">
@@ -726,6 +830,113 @@ const anyPending = computed(
 </template>
 
 <style scoped>
+.verdicts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+@media (max-width: 900px) {
+  .verdicts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.verdicts__item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.verdicts__title {
+  margin: 0;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.verdicts__value {
+  margin: 0;
+  font-size: var(--font-16);
+  font-weight: 600;
+}
+
+.verdicts__value--positive {
+  color: var(--positive);
+}
+
+.verdicts__value--negative {
+  color: var(--negative);
+}
+
+.verdicts__value--warning {
+  color: var(--warning);
+}
+
+.verdicts__reason {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.verdicts__facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  font-size: var(--font-12);
+}
+
+@media (max-width: 700px) {
+  .verdicts__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.verdicts__facts dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.verdicts__facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.verdicts__note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.history {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-12);
+}
+
+.history p {
+  margin: 0;
+}
+
+.history__steps {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+
 .overview__equity-extra {
   display: flex;
   flex-direction: column;

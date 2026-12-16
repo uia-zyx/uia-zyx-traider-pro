@@ -6,20 +6,112 @@
  * read-only diagnostic. The service has no authentication: there is no token
  * to enter or store anywhere.
  */
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import SelectButton from 'primevue/selectbutton'
 import ToggleSwitch from 'primevue/toggleswitch'
+import InputNumber from 'primevue/inputnumber'
+import InputText from 'primevue/inputtext'
+import Button from 'primevue/button'
+import Message from 'primevue/message'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
 import GlassCard from '@/components/ui/GlassCard.vue'
 import StatusIndicator from '@/components/ui/StatusIndicator.vue'
 import RetryPanel from '@/components/ui/RetryPanel.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
 import { usePreferencesStore, type Density, type ThemeMode } from '@/stores/preferences'
-import { useReady, useAlgorithms } from '@/api/queries'
+import {
+  useAlgorithms,
+  useFeePreview,
+  useFeeProfiles,
+  useReady,
+  useSaveFeeProfile,
+} from '@/api/queries'
+import { formatMoney, formatPercent } from '@/lib/format'
 
 const preferences = usePreferencesStore()
 const ready = useReady()
 const algorithms = useAlgorithms()
+const feeProfiles = useFeeProfiles()
+const saveFeeProfile = useSaveFeeProfile()
+const feePreview = useFeePreview()
+
+/* ------------------------------------------------------- fee scenario form */
+
+/** Percent of notional, as the person sees it; converted to bps on send. */
+const buyPercent = ref(0)
+const sellPercent = ref(0.03)
+const slippageBps = ref(2)
+const profileLabel = ref('Сценарий 0 / 0,03 %')
+const savedMessage = ref('')
+const savedError = ref('')
+
+const activeProfile = computed(() => feeProfiles.data.value?.active ?? null)
+const historyItems = computed(() => feeProfiles.data.value?.items ?? [])
+
+watch(
+  activeProfile,
+  (profile) => {
+    if (!profile) return
+    // The stored values are decimal bps; the form on top of them is percent.
+    const buy = Number(profile.buy_bps)
+    const sell = Number(profile.sell_bps)
+    if (Number.isFinite(buy)) buyPercent.value = Number((buy / 100).toFixed(4))
+    if (Number.isFinite(sell)) sellPercent.value = Number((sell / 100).toFixed(4))
+    const slip = Number(profile.slippage_buy_bps)
+    if (Number.isFinite(slip)) slippageBps.value = Number(slip.toFixed(2))
+  },
+  { immediate: true },
+)
+
+function bpsOf(percent: number): string {
+  const value = Number.isFinite(percent) ? percent : 0
+  return String(Number((value * 100).toFixed(4)))
+}
+
+const previewRequest = computed(() => ({
+  buy_bps: bpsOf(buyPercent.value),
+  sell_bps: bpsOf(sellPercent.value),
+  slippage_bps: String(slippageBps.value),
+  buy_notional: '100000',
+  sell_notional: '100000',
+  price: '100',
+}))
+
+watch(
+  previewRequest,
+  (payload) => {
+    feePreview.mutate(payload)
+  },
+  { immediate: true },
+)
+
+const preview = computed(() => feePreview.data.value ?? null)
+const previewLegs = computed(() => preview.value?.legs ?? [])
+
+const confirmedLabel = computed(() =>
+  activeProfile.value?.is_confirmed_tariff ? 'Подтверждён' : 'Сценарий, не тариф',
+)
+
+function saveProfile(): void {
+  savedMessage.value = ''
+  savedError.value = ''
+  saveFeeProfile.mutate(
+    {
+      label: profileLabel.value,
+      buy_bps: bpsOf(buyPercent.value),
+      sell_bps: bpsOf(sellPercent.value),
+      slippage_bps: String(slippageBps.value),
+    },
+    {
+      onSuccess: (profile) => {
+        savedMessage.value = `Сохранена версия ${profile.version} профиля «${profile.label}».`
+      },
+      onError: (error) => {
+        savedError.value = error.message
+      },
+    },
+  )
+}
 
 const THEME_OPTIONS: Array<{ label: string; value: ThemeMode }> = [
   { label: 'Светлая', value: 'light' },
@@ -127,6 +219,149 @@ function readyLabel(name: string): string {
           </p>
         </GlassPanel>
 
+        <GlassPanel label="Тарифы и исполнение">
+          <p class="u-muted">
+            Ставки покупки и продажи — независимые. Значения в процентах от оборота;
+            сервер переводит их в базисные пункты.
+          </p>
+
+          <RetryPanel
+            v-if="feeProfiles.isError.value"
+            :error="feeProfiles.error.value"
+            compact
+            title="Профили тарифов недоступны"
+            @retry="feeProfiles.refetch()"
+          />
+          <SkeletonBlock v-else-if="feeProfiles.isPending.value" :lines="3" />
+
+          <template v-else>
+            <div class="tariff-status">
+              <StatusIndicator
+                :status="activeProfile?.is_confirmed_tariff ? 'ok' : 'warning'"
+                size="sm"
+                :label="confirmedLabel"
+              />
+              <span class="u-muted">
+                Активный профиль: {{ activeProfile?.label ?? '—' }}
+                <template v-if="activeProfile"> · версия {{ activeProfile.version }}</template>
+              </span>
+            </div>
+
+            <div class="grid-2 tariff-grid">
+              <div class="field">
+                <label class="field__label" for="fee-buy">Покупка, %</label>
+                <InputNumber
+                  id="fee-buy"
+                  v-model="buyPercent"
+                  :min="0"
+                  :max="10"
+                  :step="0.01"
+                  :max-fraction-digits="4"
+                  :min-fraction-digits="0"
+                  mode="decimal"
+                  show-buttons
+                  class="field__control"
+                />
+              </div>
+              <div class="field">
+                <label class="field__label" for="fee-sell">Продажа, %</label>
+                <InputNumber
+                  id="fee-sell"
+                  v-model="sellPercent"
+                  :min="0"
+                  :max="10"
+                  :step="0.01"
+                  :max-fraction-digits="4"
+                  :min-fraction-digits="0"
+                  mode="decimal"
+                  show-buttons
+                  class="field__control"
+                />
+              </div>
+            </div>
+
+            <div class="grid-2 tariff-grid">
+              <div class="field">
+                <label class="field__label" for="fee-slippage">Проскальзывание, б.п. за сторону</label>
+                <InputNumber
+                  id="fee-slippage"
+                  v-model="slippageBps"
+                  :min="0"
+                  :max="100"
+                  :step="0.5"
+                  :max-fraction-digits="2"
+                  show-buttons
+                  class="field__control"
+                />
+              </div>
+              <div class="field">
+                <label class="field__label" for="fee-label">Название версии</label>
+                <InputText id="fee-label" v-model="profileLabel" class="field__control" />
+              </div>
+            </div>
+
+            <div class="preview">
+              <h3 class="preview__title">Контрольный расчёт · 100 000 ₽ на сторону</h3>
+              <p v-if="feePreview.isPending.value" class="u-muted">Считаем…</p>
+              <Message v-else-if="feePreview.isError.value" severity="error" :closable="false">
+                {{ feePreview.error.value?.message }}
+              </Message>
+              <template v-else-if="preview">
+                <ul class="preview__legs">
+                  <li v-for="leg in previewLegs" :key="leg.side" class="preview__leg">
+                    <span class="preview__side">{{ leg.side === 'buy' ? 'Покупка' : 'Продажа' }}</span>
+                    <span class="u-tabular">{{ formatMoney(leg.costs, 'RUB', 2) }}</span>
+                    <span class="u-muted u-tabular">{{ leg.costs_bps }} б.п.</span>
+                  </li>
+                </ul>
+                <dl class="preview__totals">
+                  <div>
+                    <dt>Всего издержек</dt>
+                    <dd>{{ formatMoney(preview.total_costs, 'RUB', 2) }}</dd>
+                  </div>
+                  <div>
+                    <dt>Изменение денег</dt>
+                    <dd>{{ formatMoney(preview.cash_change, 'RUB', 2) }}</dd>
+                  </div>
+                  <div>
+                    <dt>Доля оборота</dt>
+                    <dd>{{ preview.costs_bps_of_turnover }} б.п.</dd>
+                  </div>
+                </dl>
+                <p v-if="preview.scenario_only" class="preview__note u-muted">
+                  {{ preview.note }}
+                </p>
+                <p v-if="preview.excluded_unconfirmed.length" class="preview__note u-muted">
+                  Не учтено (не подтверждено): {{ preview.excluded_unconfirmed.join(', ') }}.
+                </p>
+              </template>
+            </div>
+
+            <div class="tariff-actions">
+              <Button
+                label="Сохранить версию"
+                :loading="saveFeeProfile.isPending.value"
+                @click="saveProfile"
+              />
+            </div>
+            <Message v-if="savedMessage" severity="success" :closable="false">{{ savedMessage }}</Message>
+            <Message v-if="savedError" severity="error" :closable="false">{{ savedError }}</Message>
+
+            <div v-if="historyItems.length > 0" class="tariff-history">
+              <h3 class="preview__title">Версии профиля</h3>
+              <ul class="tariff-history__list">
+                <li v-for="item in historyItems" :key="`${item.profile_id}-${item.version}`">
+                  <span>вер. {{ item.version }} · {{ item.label }}</span>
+                  <span class="u-muted u-tabular">
+                    {{ formatPercent(Number(item.buy_bps) / 10_000, { decimals: 3 }) }} /
+                    {{ formatPercent(Number(item.sell_bps) / 10_000, { decimals: 3 }) }}
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </template>
+        </GlassPanel>
+
         <GlassPanel label="Расписание фоновых задач">
           <p class="u-muted">
             Что и как часто обновляется само, время московское.
@@ -218,6 +453,146 @@ function readyLabel(name: string): string {
 </template>
 
 <style scoped>
+.tariff-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font-size: var(--font-12);
+}
+
+.tariff-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 560px) {
+  .tariff-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field__label {
+  font-size: var(--font-12);
+  font-weight: 600;
+}
+
+.field__control {
+  width: 100%;
+}
+
+.preview {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.preview__title {
+  margin: 0;
+  font-size: var(--font-12);
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.preview__legs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--font-12);
+}
+
+.preview__leg {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.preview__side {
+  font-weight: 500;
+}
+
+.preview__totals {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--font-12);
+}
+
+.preview__totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.preview__totals dt {
+  color: var(--muted);
+}
+
+.preview__totals dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.preview__note {
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.tariff-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.tariff-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.tariff-history__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--font-12);
+}
+
+.tariff-history__list > li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 2px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.tariff-history__list > li:last-child {
+  border-bottom: 0;
+}
+
 .setting {
   display: flex;
   align-items: flex-start;

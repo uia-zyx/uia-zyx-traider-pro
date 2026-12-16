@@ -31,14 +31,18 @@ export interface TrainingConfig {
   riskProfile: string
   /** Starting capital, RUB (`capital` in preflight, `initial_cash` in job). */
   capital: number
-  /** Commission per side, basis points (`commission_bps`). */
-  commissionBps: number
+  /** Broker fee on a buy, percent of notional (`buy_bps` = value × 100). */
+  buyPercent: number
+  /** Broker fee on a sell, percent of notional (`sell_bps` = value × 100). */
+  sellPercent: number
   /** Slippage per side, basis points (`slippage_bps`). */
   slippageBps: number
   /** Instruments in the portfolio each step (`top_k`). */
   topK: number
   /** Deterministic trials recorded in the result (`max_trials`). */
   maxTrials: number
+  /** Research preset id from `GET /api/v1/research/presets` (an operator note). */
+  researchPreset: string
   /** Model parameters from the catalog schema (typed, never free-form JSON). */
   params: Record<string, unknown>
 }
@@ -54,10 +58,14 @@ export function defaults(): TrainingConfig {
     testFraction: 0.2,
     riskProfile: 'default',
     capital: 1_000_000,
-    commissionBps: 5,
+    // The audit's starting scenario: 0 % buy is an assumption, 0.03 % sell is
+    // the parameter. It is not a confirmed BCS tariff and the UI says so.
+    buyPercent: 0,
+    sellPercent: 0.03,
     slippageBps: 2,
     topK: 5,
     maxTrials: 1,
+    researchPreset: 'control',
     params: {},
   }
 }
@@ -95,6 +103,7 @@ import {
   useCapabilities,
   useDatasets,
   useFeatureGraphPresets,
+  useResearchPresets,
   useRiskProfiles,
 } from '@/api/queries'
 import { useContextStore } from '@/stores/context'
@@ -122,6 +131,55 @@ const capabilities = useCapabilities()
 const datasetsQuery = useDatasets()
 const riskProfilesQuery = useRiskProfiles()
 const presetsQuery = useFeatureGraphPresets()
+const researchPresetsQuery = useResearchPresets()
+
+/* ------------------------------------------------- research presets (hints) */
+
+/**
+ * The four research hypotheses plus the control profile. They set *risk limits
+ * and cadence* for an experiment; picking one is an operator note that also
+ * prefills the risk profile, so the form and the preset cannot disagree.
+ */
+const researchPresetOptions = computed(() => {
+  const items = researchPresetsQuery.data.value?.items ?? []
+  return items.map((item) => ({
+    label: item.available ? item.label : `${item.label} — недоступен`,
+    value: item.preset_id,
+    disabled: !item.available,
+    item,
+  }))
+})
+
+const selectedResearchPreset = computed(
+  () =>
+    researchPresetOptions.value.find((option) => option.value === config.value.researchPreset) ??
+    null,
+)
+
+const researchPresetNote = computed(() => {
+  if (researchPresetsQuery.isError.value) {
+    return 'Каталог исследовательских пресетов недоступен: показаны только собственные настройки.'
+  }
+  const option = selectedResearchPreset.value
+  if (!option) return ''
+  if (option.disabled) return option.item.unavailable_reason
+  return option.item.principle
+})
+
+/** The preset's own limits, so the form shows what the profile actually allows. */
+const researchPresetFacts = computed(() => {
+  const item = selectedResearchPreset.value?.item
+  if (!item) return []
+  return [
+    { label: 'Бар / удержание', value: `${item.bar_min} мин / ${item.bar_min * item.horizon_bars} мин` },
+    { label: 'Пересмотр', value: `${item.rebalance_bars} бар(ов)` },
+    { label: 'Позиций / доля / всего', value: `${item.max_positions} / ${Math.round(item.position_cap * 100)} % / ${Math.round(item.gross_cap * 100)} %` },
+    { label: 'Риск до стопа на сделку', value: `${(item.risk_per_trade * 100).toFixed(2)} %` },
+    { label: 'Дневной стоп / просадка', value: `${(item.daily_loss_trigger * 100).toFixed(1)} % / ${(item.drawdown_trigger * 100).toFixed(1)} %` },
+    { label: 'Буфер сверх затрат', value: `${item.edge_buffer_bps} б.п.` },
+    { label: 'Модели', value: item.models.join(', ') },
+  ]
+})
 
 /* ---------------------------------------------------------------- fallbacks */
 
@@ -465,8 +523,15 @@ const errors = computed<Record<string, string>>(() => {
   if (!Number.isFinite(value.capital) || value.capital <= 0) {
     found.capital = 'Капитал должен быть больше нуля'
   }
-  if (!Number.isFinite(value.commissionBps) || value.commissionBps < 0) {
-    found.commissionBps = 'Комиссия не может быть отрицательной'
+  if (!Number.isFinite(value.buyPercent) || value.buyPercent < 0) {
+    found.buyPercent = 'Ставка покупки не может быть отрицательной'
+  } else if (value.buyPercent > 10) {
+    found.buyPercent = 'Ставка покупки — не больше 10 %'
+  }
+  if (!Number.isFinite(value.sellPercent) || value.sellPercent < 0) {
+    found.sellPercent = 'Ставка продажи не может быть отрицательной'
+  } else if (value.sellPercent > 10) {
+    found.sellPercent = 'Ставка продажи — не больше 10 %'
   }
   if (!Number.isFinite(value.slippageBps) || value.slippageBps < 0) {
     found.slippageBps = 'Проскальзывание не может быть отрицательным'
@@ -487,17 +552,30 @@ const isValid = computed(() => Object.keys(errors.value).length === 0)
 const positionNotional = computed(() => config.value.capital / Math.max(1, config.value.topK))
 
 /**
- * Round-trip cost of one position (entry + exit) in RUB, using the same
- * commission/slippage bps the trainer's cost model applies per side.
+ * Round-trip cost of one position in RUB with **independent** sides: a buy at
+ * `buyPercent` and a sell at `sellPercent`, each plus its own slippage. A 0 %
+ * buy is a real zero here, not a default that silently becomes 5 bps.
  */
 const roundTripCost = computed(() => {
-  const perSide = (config.value.commissionBps + config.value.slippageBps) / 10_000
-  return positionNotional.value * perSide * 2
+  const position = positionNotional.value
+  if (!Number.isFinite(position) || position <= 0) return 0
+  const slip = config.value.slippageBps / 10_000
+  const buy = (config.value.buyPercent / 100 + slip) * position
+  const sell = (config.value.sellPercent / 100 + slip) * position
+  return buy + sell
 })
 
 const roundTripShare = computed(() => {
   if (!Number.isFinite(positionNotional.value) || positionNotional.value <= 0) return null
-  return ((config.value.commissionBps + config.value.slippageBps) * 2) / 100
+  const slipBps = config.value.slippageBps * 2
+  return (config.value.buyPercent * 100 + config.value.sellPercent * 100 + slipBps) / 100
+})
+
+/** Human-readable per-side rate, e.g. «0 % покупка · 0,03 % продажа». */
+const feeRateLabel = computed(() => {
+  const buy = Number.isFinite(config.value.buyPercent) ? config.value.buyPercent : 0
+  const sell = Number.isFinite(config.value.sellPercent) ? config.value.sellPercent : 0
+  return `${formatPercent(buy / 100, { decimals: 3 })} покупка · ${formatPercent(sell / 100, { decimals: 3 })} продажа`
 })
 
 /* ------------------------------------------------------ derived windows */
@@ -596,6 +674,34 @@ defineExpose({ isValid, errors })
           </span>
         </AccordionHeader>
         <AccordionContent>
+          <div class="field">
+            <label class="field__label" for="train-research-preset">
+              Исследовательский пресет
+            </label>
+            <Select
+              id="train-research-preset"
+              :model-value="config.researchPreset"
+              :options="researchPresetOptions"
+              option-label="label"
+              option-value="value"
+              option-disabled="disabled"
+              :loading="researchPresetsQuery.isPending.value"
+              class="field__control"
+              @update:model-value="(value) => (config = { ...config, researchPreset: String(value ?? 'control') })"
+            />
+            <p v-if="researchPresetNote" class="field__hint u-muted">{{ researchPresetNote }}</p>
+            <dl v-if="researchPresetFacts.length > 0" class="costs">
+              <div v-for="row in researchPresetFacts" :key="row.label" class="costs__row">
+                <dt>{{ row.label }}</dt>
+                <dd>{{ row.value }}</dd>
+              </div>
+            </dl>
+            <p class="field__hint u-muted">
+              Пресеты — стартовые гипотезы для исторической проверки, а не подтверждённые
+              стратегии. Кредитное плечо, короткие позиции и автоматический допуск отключены.
+            </p>
+          </div>
+
           <div class="field">
             <label class="field__label" for="train-task">Задача</label>
             <Select
@@ -838,19 +944,41 @@ defineExpose({ isValid, errors })
             </div>
 
             <div class="field">
-              <label class="field__label" for="train-commission">Комиссия, б.п. за сторону</label>
+              <label class="field__label" for="train-buy">Покупка, % от оборота</label>
               <InputNumber
-                id="train-commission"
-                :model-value="config.commissionBps"
+                id="train-buy"
+                :model-value="config.buyPercent"
                 :min="0"
-                :max="100"
-                :step="0.5"
-                :max-fraction-digits="2"
+                :max="10"
+                :step="0.01"
+                :max-fraction-digits="4"
+                :min-fraction-digits="0"
+                mode="decimal"
                 show-buttons
                 class="field__control"
-                @update:model-value="(value) => (config = { ...config, commissionBps: value ?? 0 })"
+                @update:model-value="(value) => (config = { ...config, buyPercent: value ?? 0 })"
               />
-              <p v-if="errors.commissionBps" class="field__error">{{ errors.commissionBps }}</p>
+              <p class="field__hint u-muted">Допущение сценария, не подтверждённый тариф.</p>
+              <p v-if="errors.buyPercent" class="field__error">{{ errors.buyPercent }}</p>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="train-sell">Продажа, % от оборота</label>
+              <InputNumber
+                id="train-sell"
+                :model-value="config.sellPercent"
+                :min="0"
+                :max="10"
+                :step="0.01"
+                :max-fraction-digits="4"
+                :min-fraction-digits="0"
+                mode="decimal"
+                show-buttons
+                class="field__control"
+                @update:model-value="(value) => (config = { ...config, sellPercent: value ?? 0 })"
+              />
+              <p class="field__hint u-muted">0,03 % — заданный параметр задачи, не тариф БКС.</p>
+              <p v-if="errors.sellPercent" class="field__error">{{ errors.sellPercent }}</p>
             </div>
           </div>
 
@@ -878,17 +1006,22 @@ defineExpose({ isValid, errors })
               <dd>{{ formatMoney(positionNotional, 'RUB', 0) }}</dd>
             </div>
             <div class="costs__row">
+              <dt>Ставки сторон</dt>
+              <dd>{{ feeRateLabel }}</dd>
+            </div>
+            <div class="costs__row">
               <dt>Издержки на вход и выход</dt>
               <dd>
                 <strong>{{ formatMoney(roundTripCost, 'RUB', 2) }}</strong>
                 <template v-if="roundTripShare !== null">
-                  · {{ formatPercent(roundTripShare / 100, { decimals: 2 }) }}
+                  · {{ formatPercent(roundTripShare / 100, { decimals: 3 }) }}
                 </template>
               </dd>
             </div>
           </dl>
           <p class="field__hint u-muted">
-            Оценка: комиссия и проскальзывание применяются на входе и выходе.
+            Сценарий: ставки покупки и продажи задаются отдельно, проскальзывание
+            списывается по стороне исполнения. Это не подтверждённый тариф БКС.
           </p>
         </AccordionContent>
       </AccordionPanel>

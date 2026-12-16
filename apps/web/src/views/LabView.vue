@@ -120,6 +120,15 @@ const intervalMin = computed(() => {
 
 /* --------------------------------------------------------------- preflight */
 
+/**
+ * Independent sides go to the server as basis points; the form holds percents.
+ * `Math.round` on a scaled value keeps 0.03 % from becoming 2.9999… bps.
+ */
+function bpsOf(percent: number): string {
+  const value = Number.isFinite(percent) ? percent : 0
+  return String(Number((value * 100).toFixed(4)))
+}
+
 const preflightPayload = computed<PreflightRequest>(() => ({
   dataset: context.manifestId ?? '',
   algorithms: [config.value.algorithm],
@@ -130,7 +139,10 @@ const preflightPayload = computed<PreflightRequest>(() => ({
   test_fraction: config.value.testFraction,
   risk_profile: config.value.riskProfile,
   capital: String(config.value.capital),
-  commission_bps: config.value.commissionBps,
+  // Independent rates: `commission_bps` is deliberately NOT sent, because the
+  // server rejects a payload that mixes the two styles.
+  buy_bps: bpsOf(config.value.buyPercent),
+  sell_bps: bpsOf(config.value.sellPercent),
   slippage_bps: config.value.slippageBps,
   interval_min: intervalMin.value,
   params: { ...config.value.params },
@@ -284,7 +296,8 @@ const jobRequestBody = computed<Record<string, unknown>>(() => ({
   test_fraction: config.value.testFraction,
   risk_profile: config.value.riskProfile,
   initial_cash: String(config.value.capital),
-  commission_bps: config.value.commissionBps,
+  buy_bps: bpsOf(config.value.buyPercent),
+  sell_bps: bpsOf(config.value.sellPercent),
   slippage_bps: config.value.slippageBps,
   top_k: config.value.topK,
   max_trials: config.value.maxTrials,
@@ -305,7 +318,8 @@ const rlJobRequestBody = computed<Record<string, unknown>>(() => ({
   horizon_bars: config.value.horizonBars,
   test_fraction: config.value.testFraction,
   initial_cash: String(config.value.capital),
-  commission_bps: config.value.commissionBps,
+  buy_bps: bpsOf(config.value.buyPercent),
+  sell_bps: bpsOf(config.value.sellPercent),
   slippage_bps: config.value.slippageBps,
   interval_min: intervalMin.value,
   seeds: Number(config.value.params.seeds ?? 1),

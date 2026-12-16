@@ -118,6 +118,72 @@ def test_presets_include_control_and_four_hypotheses(client: TestClient) -> None
     assert "реальная торговля отключена" in body["note"].lower()
 
 
+def test_protocol_reports_insufficient_history_without_faking_a_study(client: TestClient) -> None:
+    response = client.get("/api/v1/research/protocol")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "proposed_research_only"
+    assert body["goal"]["threshold_fraction"] == 1.0
+    assert body["goal"]["operator"] == ">"
+    # No stored history in a fresh data dir: nothing can be concluded yet.
+    assert body["history"]["sufficient"] is False
+    assert "Недостаточно данных" in body["history"]["message"]
+    assert body["protocol"]["holdout_evaluations_per_campaign"] == 1
+    assert body["limits"]["allow_live"] is False
+    assert body["attempts"]["limit"] == 24
+
+
+def test_verdicts_never_turn_missing_data_into_zero(client: TestClient) -> None:
+    body = client.get("/api/v1/research/verdicts").json()
+    assert body["goal"]["verdict"] == "insufficient"
+    assert body["net_pnl_pct"] is None
+    assert body["paper_readiness"]["verdict"] in {"insufficient", "fail"}
+
+
+def test_verdicts_count_experiments_and_screener_runs(client: TestClient, databases) -> None:
+    databases.models.execute(
+        "INSERT INTO experiments(experiment_id, job_id, dataset, algorithm, status, config,"
+        " preflight, metrics, equity, folds, cache_stats, created_at)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            "exp_protocol_1",
+            "job_1",
+            "ds_1",
+            "Ridge",
+            "failed",
+            "{}",
+            "{}",
+            "{}",
+            "[]",
+            "[]",
+            "{}",
+            "2026-01-01T00:00:00Z",
+        ),
+    )
+    databases.models.execute(
+        "INSERT INTO screener_runs(run_id, job_id, status, as_of, preset, horizon_min,"
+        " interval_min, positions, params, created_at)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?)",
+        (
+            "scr_protocol_1",
+            "job_2",
+            "complete",
+            "2026-01-01T00:00:00Z",
+            "balanced",
+            2600,
+            60,
+            5,
+            "{}",
+            "2026-01-01T00:00:00Z",
+        ),
+    )
+    body = client.get("/api/v1/research/verdicts").json()
+    ledger = body["attempts"]
+    assert ledger["used"] == 2, "a failed run still spent an attempt"
+    kinds = {item["kind"] for item in ledger["attempts"]}
+    assert kinds == {"experiment", "screener"}
+
+
 def test_every_preset_states_limits_before_the_run(client: TestClient) -> None:
     items = client.get("/api/v1/research/presets").json()["items"]
     for item in items:

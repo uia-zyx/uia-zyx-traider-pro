@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, Iterable
 
 from ..errors import ValidationError
@@ -280,6 +281,7 @@ def run_preflight(
     graph_payload: dict[str, Any] | None = None,
     known_risk_profiles: Iterable[str] = ("conservative", "default", "aggressive"),
     params: dict[str, Any] | None = None,
+    fee_profile: Any = None,
 ) -> PreflightResult:
     """Resolve and validate a training request without touching heavy work."""
     errors: list[Issue] = []
@@ -596,6 +598,18 @@ def run_preflight(
             "execution_model": "next_available_quote",
             "stop_tie_break": "stop_first",
         },
+        "fee_profile": (
+            fee_profile.to_dict()
+            if fee_profile is not None
+            else {
+                "buy_bps": format(Decimal(str(commission_bps)), "f"),
+                "sell_bps": format(Decimal(str(commission_bps)), "f"),
+                "slippage_buy_bps": format(Decimal(str(slippage_bps)), "f"),
+                "slippage_sell_bps": format(Decimal(str(slippage_bps)), "f"),
+                "status": "assumption",
+                "note": "ставки заданы одной симметричной величиной",
+            }
+        ),
         "risk": {
             "profile": risk_profile,
             "limits": dict(profile or {}),

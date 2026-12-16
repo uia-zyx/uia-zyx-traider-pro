@@ -37,6 +37,11 @@ import type {
   ExperimentMetrics,
   FeatureCatalog,
   FeatureGraphPreset,
+  FeePreview,
+  FeePreviewRequest,
+  FeeProfile,
+  FeeProfileList,
+  FeeProfileRequest,
   HealthResponse,
   HorizonValidateRequest,
   HorizonValidateResponse,
@@ -59,6 +64,9 @@ import type {
   RendererList,
   RendererSchema,
   ReplaySession,
+  ResearchPresetList,
+  ResearchProtocol,
+  ResearchVerdicts,
   RiskProfile,
   ScreenerRun,
   ScreenerRunList,
@@ -94,6 +102,10 @@ export const queryKeys = {
   models: ['models'] as const,
   model: (modelId: string) => ['models', modelId] as const,
   experiments: ['experiments'] as const,
+  feeProfiles: ['fee-profiles'] as const,
+  researchPresets: ['research', 'presets'] as const,
+  researchProtocol: ['research', 'protocol'] as const,
+  researchVerdicts: ['research', 'verdicts'] as const,
   accounts: ['accounts'] as const,
   account: (accountId: string) => ['accounts', accountId] as const,
   accountSummaries: ['accounts', 'summary'] as const,
@@ -1025,6 +1037,70 @@ export function usePreflight() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.experiments })
     },
+  })
+}
+
+/* ------------------------------------------------------------------------- */
+/* Fee profiles and research presets                                         */
+/* ------------------------------------------------------------------------- */
+
+/** `GET /api/v1/fee-profiles` — scenario versions and the active one. */
+export function useFeeProfiles() {
+  return useQuery<FeeProfileList, ApiError>({
+    queryKey: queryKeys.feeProfiles,
+    queryFn: ({ signal }) => apiGet<FeeProfileList>('/api/v1/fee-profiles', { signal }),
+    staleTime: 60_000,
+    retry: 1,
+  })
+}
+
+/** `GET /api/v1/research/presets` — control plus four research hypotheses. */
+export function useResearchPresets() {
+  return useQuery<ResearchPresetList, ApiError>({
+    queryKey: queryKeys.researchPresets,
+    queryFn: ({ signal }) => apiGet<ResearchPresetList>('/api/v1/research/presets', { signal }),
+    staleTime: 300_000,
+    retry: 1,
+  })
+}
+
+/** `POST /api/v1/fee-profiles/preview` — cost of one entry and one exit. */
+export function useFeePreview() {
+  return useMutation<FeePreview, ApiError, FeePreviewRequest>({
+    mutationKey: ['fee-profiles', 'preview'],
+    mutationFn: (payload) => apiPost<FeePreview>('/api/v1/fee-profiles/preview', payload),
+  })
+}
+
+/** `POST /api/v1/fee-profiles` — save a new version (never overwrites one). */
+export function useSaveFeeProfile() {
+  const queryClient = useQueryClient()
+  return useMutation<FeeProfile, ApiError, FeeProfileRequest>({
+    mutationKey: ['fee-profiles', 'save'],
+    mutationFn: (payload) => apiPost<FeeProfile>('/api/v1/fee-profiles', payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.feeProfiles })
+    },
+  })
+}
+
+/** `GET /api/v1/research/protocol` — the programme and its history requirement. */
+export function useResearchProtocol() {
+  return useQuery<ResearchProtocol, ApiError>({
+    queryKey: queryKeys.researchProtocol,
+    queryFn: ({ signal }) => apiGet<ResearchProtocol>('/api/v1/research/protocol', { signal }),
+    staleTime: 60_000,
+    retry: 1,
+  })
+}
+
+/** `GET /api/v1/research/verdicts` — correctness, goal and paper readiness. */
+export function useResearchVerdicts() {
+  return useQuery<ResearchVerdicts, ApiError>({
+    queryKey: queryKeys.researchVerdicts,
+    queryFn: ({ signal }) => apiGet<ResearchVerdicts>('/api/v1/research/verdicts', { signal }),
+    staleTime: 60_000,
+    retry: 1,
   })
 }
 

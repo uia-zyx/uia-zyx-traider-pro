@@ -112,29 +112,32 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --canvas: #090a0d;
-  --surface: #14161b;
-  --raised: #1d2028;
-  --glass: #17191f9c;
-  --glass-strong: #1b1e26e6;
-  --hover: #ffffff0d;
-  --selected: #a5bde619;
+  /* Graphite palette from the audit kit (Traider_Pro_Agent_Kit/design).
+     Kept in the single token source instead of appending a second stylesheet,
+     so a component can still only read variables. */
+  --canvas: #0c0d10;
+  --surface: #15161a;
+  --raised: #1c1d22;
+  --glass: #17191dd9;
+  --glass-strong: #191b20f7;
+  --hover: #202127;
+  --selected: #232630;
   --border: #ffffff12;
-  --border-strong: #ffffff26;
-  --text: #e9eaed;
-  --muted: #969ba6;
-  --primary: #b5c8ed;
-  --on-primary: #14161b;
-  --focus: #c9d8f5;
-  --positive: #7ed9ad;
-  --negative: #f08e8a;
-  --warning: #e2b566;
+  --border-strong: #ffffff24;
+  --text: #e8e9ed;
+  --muted: #a3a6b0;
+  --primary: #b1c3de;
+  --on-primary: #101318;
+  --focus: #b1c3de;
+  --positive: #81c9ae;
+  --negative: #dc9099;
+  --warning: #cfb88f;
   --research: #c3b2f7;
   --disabled: #232731;
   --chart-grid: #ffffff0d;
-  --chart-crosshair: #969ba6;
+  --chart-crosshair: #a3a6b0;
 
-  --glass-rim: #ffffff20;
+  --glass-rim: #ffffff1a;
   --shade: #0005;
 
   --positive-soft: #142b22;

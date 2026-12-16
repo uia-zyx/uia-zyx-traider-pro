@@ -508,8 +508,203 @@ export interface ScreenerRunList {
 }
 
 /* ------------------------------------------------------------------------- */
+/* Fee profiles and research presets                                         */
+/* ------------------------------------------------------------------------- */
+
+/** One version of a cost scenario. Rates are decimal strings in basis points. */
+export interface FeeProfile {
+  profile_id: string
+  version: number
+  label: string
+  status: string
+  source: string
+  currency: string
+  buy_bps: string
+  sell_bps: string
+  slippage_buy_bps: string
+  slippage_sell_bps: string
+  exchange_buy_bps?: string | null
+  exchange_sell_bps?: string | null
+  monthly_rub?: string | null
+  rounding: string
+  round_trip_bps: number
+  /** `true` only when an operator confirmed the contract, never by default. */
+  is_confirmed_tariff: boolean
+  assumptions?: string[]
+  created_at?: string | null
+}
+
+export interface FeeProfileList {
+  items: FeeProfile[]
+  active: FeeProfile
+  note: string
+}
+
+export interface FeeProfileRequest {
+  label: string
+  status?: string
+  buy_bps?: string
+  sell_bps?: string
+  slippage_bps?: string
+  slippage_buy_bps?: string
+  slippage_sell_bps?: string
+  exchange_buy_bps?: string | null
+  exchange_sell_bps?: string | null
+  monthly_rub?: string | null
+  profile_id?: string
+}
+
+export interface FeePreviewRequest {
+  buy_bps?: string
+  sell_bps?: string
+  slippage_bps?: string
+  slippage_buy_bps?: string
+  slippage_sell_bps?: string
+  buy_notional?: string
+  sell_notional?: string
+  price?: string
+  monthly_rub?: string | null
+  exchange_buy_bps?: string | null
+  exchange_sell_bps?: string | null
+}
+
+export interface FeePreviewLeg {
+  side: string
+  reference_price: string
+  quantity: number
+  notional: string
+  broker: string
+  exchange: string
+  slippage: string
+  costs: string
+  cash_delta: string
+  costs_bps: string
+  excluded_unconfirmed: string[]
+}
+
+export interface FeePreview {
+  profile: Record<string, unknown>
+  legs: FeePreviewLeg[]
+  total_costs: string
+  total_turnover: string
+  costs_bps_of_turnover: string
+  monthly_rub: string | null
+  cash_change: string
+  excluded_unconfirmed: string[]
+  scenario_only: boolean
+  note: string
+}
+
+export interface ResearchPreset {
+  preset_id: string
+  label: string
+  aggressive: boolean
+  family: string
+  models: string[]
+  available: boolean
+  unavailable_reason: string
+  principle: string
+  rebalance_bars: number
+  position_cap: number
+  gross_cap: number
+  max_positions: number
+  risk_per_trade: number
+  daily_loss_trigger: number
+  drawdown_trigger: number
+  turnover_daily_cap: number
+  edge_buffer_bps: number
+  bar_min: number
+  horizon_bars: number
+  stop_atr: number
+  take_atr: number
+  payload: Record<string, unknown>
+}
+
+export interface ResearchPresetList {
+  spec_version: number
+  ui_default: string
+  items: ResearchPreset[]
+  note: string
+}
+
+/* ------------------------------------------------------------------------- */
+/* Research protocol and the three verdicts                                  */
+/* ------------------------------------------------------------------------- */
+
+export interface ProtocolHistory {
+  first_ts?: string | null
+  last_ts?: string | null
+  months: number
+  trading_days: number
+  instruments: number
+  bars: number
+  min_pre_holdout_months: number
+  holdout_months: number
+  required_months: number
+  sufficient: boolean
+  deficit_months: number
+  message: string
+  next_steps: string[]
+}
+
+export interface ProtocolAttempts {
+  limit: number
+  used: number
+  remaining: number
+  exhausted: boolean
+  attempts: Array<{ kind: string; id: string; status: string; counted: boolean }>
+  note: string
+}
+
+export interface ResearchProtocol {
+  protocol_version: string
+  title: string
+  status: string
+  goal: {
+    metric: string
+    operator: string
+    threshold_fraction: number
+    holdout_months: number
+    timezone: string
+    monthly_rate_reference: number
+  }
+  history: ProtocolHistory
+  protocol: Record<string, unknown>
+  stress: Array<Record<string, unknown>>
+  attempts: ProtocolAttempts
+  limits: Record<string, unknown>
+  note: string
+}
+
+export type Verdict = 'pass' | 'fail' | 'insufficient'
+
+export interface VerdictBlock {
+  verdict: Verdict
+  label: string
+  reason?: string
+  reasons?: string[]
+}
+
+export interface ResearchVerdicts {
+  protocol_version: string
+  target: { operator: string; return_fraction: number; months: number; note: string }
+  correctness: VerdictBlock
+  goal: VerdictBlock
+  paper_readiness: VerdictBlock
+  net_pnl_pct: number | null
+  max_drawdown: number | null
+  history_sufficient: boolean
+  attempts: ProtocolAttempts
+  note: string
+}
+
+/* ------------------------------------------------------------------------- */
 /* Research: preflight, experiments, models                                   */
 /* ------------------------------------------------------------------------- */
+
+/** Basis points accepted as a decimal string; ``undefined`` means "use default". */
+export type Bps = string | number | undefined
+
 
 export interface PreflightRequest {
   dataset: string
@@ -523,8 +718,14 @@ export interface PreflightRequest {
   test_fraction?: number
   risk_profile?: string
   capital?: string
+  /** Independent sides: 0 bps buy is an assumption, 3 bps sell is the parameter. */
+  buy_bps?: Bps
+  sell_bps?: Bps
+  /** Legacy symmetric rate; never sent together with buy_bps/sell_bps. */
   commission_bps?: number
   slippage_bps?: number
+  slippage_buy_bps?: Bps
+  slippage_sell_bps?: Bps
   graph?: FeatureGraph | null
   interval_min?: number
   /** Model parameters from the catalog schema (typed, never free-form JSON). */
