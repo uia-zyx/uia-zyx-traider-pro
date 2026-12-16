@@ -43,10 +43,23 @@ def test_a_live_twin_with_the_same_identity_keeps_the_lock(data_dir: Path) -> No
         DB.acquire_write_ownership(data_dir)
 
 
-def test_an_old_style_lock_without_identity_stays_respected(data_dir: Path) -> None:
-    """A pre-upgrade lock file has no identity; a live pid must still block."""
+def test_an_old_style_lock_from_a_reused_pid_is_reclaimed(data_dir: Path, monkeypatch) -> None:
+    """The container-restart case for locks written by the previous version."""
+    lock_path = data_dir / "owner.lock"
+    # pid:timestamp, no identity, and the process holding that pid now started
+    # *after* the lock was written.
+    lock_path.write_text(f"{os.getpid()}:1700000000", encoding="utf-8")
+    monkeypatch.setattr(DB, "_process_start_epoch", lambda pid: 1700000500.0)
+    acquired = DB.acquire_write_ownership(data_dir)
+    assert acquired == lock_path
+    DB.release_write_ownership(acquired)
+
+
+def test_an_old_style_lock_from_the_same_process_stays_respected(data_dir: Path, monkeypatch) -> None:
+    """An old lock written by *this* live process is not a restart artifact."""
     lock_path = data_dir / "owner.lock"
     lock_path.write_text(f"{os.getpid()}:1700000000", encoding="utf-8")
+    monkeypatch.setattr(DB, "_process_start_epoch", lambda pid: 1600000000.0)
     with pytest.raises(DB.WriteOwnershipError):
         DB.acquire_write_ownership(data_dir)
 

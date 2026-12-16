@@ -240,6 +240,34 @@ def _boot_id() -> str:
         return ""
 
 
+def _process_start_epoch(pid: int) -> float | None:
+    """Wall-clock start time of ``pid``, or ``None`` when it cannot be read.
+
+    ``/proc/<pid>/stat`` field 22 is the start time in clock ticks since boot, so
+    it converts to an instant with the boot time taken from ``/proc/uptime``.
+    This is what lets an *upgraded* binary recognise a lock written by an older
+    one: ``pid:timestamp`` with no identity can still be judged by asking whether
+    the process that now holds that pid started after the lock was written.
+    """
+    if os.name == "nt":
+        return None
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+        uptime = float(Path("/proc/uptime").read_text(encoding="utf-8").split()[0])
+    except (OSError, ValueError, IndexError):
+        return None
+    tail = raw.rsplit(")", 1)[-1].split()
+    if len(tail) <= 19:
+        return None
+    try:
+        start_ticks = int(tail[19])
+    except ValueError:
+        return None
+    ticks_per_second = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+    boot_epoch = time.time() - uptime
+    return boot_epoch + start_ticks / max(1, ticks_per_second)
+
+
 def _lock_is_stale(raw: str) -> bool:
     """Decide whether the lock file belongs to a process that is really gone."""
     parts = raw.split(":")
@@ -250,14 +278,21 @@ def _lock_is_stale(raw: str) -> bool:
     if not _pid_alive(owner_pid):
         return True
     # Older locks wrote ``pid:timestamp`` only: without an identity there is
-    # nothing to compare, so a live pid keeps the lock (the safe direction).
+    # nothing to compare, so fall back to the timestamps. A process that started
+    # *after* the lock file was written cannot be its author — the pid was
+    # reused, which is exactly what a container restart produces.
     stored = ":".join(parts[2:]) if len(parts) > 2 else ""
-    if not stored:
+    if stored:
+        current = _process_identity(owner_pid)
+        return bool(current) and current != stored
+    try:
+        locked_at = float(parts[1]) if len(parts) > 1 and parts[1] else 0.0
+    except ValueError:
+        return True
+    started = _process_start_epoch(owner_pid)
+    if started is None or locked_at <= 0:
         return False
-    current = _process_identity(owner_pid)
-    if not current:
-        return False
-    return current != stored
+    return started > locked_at + 1.0
 
 
 def acquire_write_ownership(data_dir: Path, *, force: bool = False) -> Path:
