@@ -287,6 +287,7 @@ def sync_history(ctx: JobContext, parsed: SyncRequest, *, manifest_id: str | Non
     gaps_found = 0
     failures: list[dict[str, Any]] = []
     per_instrument: list[dict[str, Any]] = []
+    truncated_instruments = 0
     completed = 0
     total_units = max(1, len(outcomes))
 
@@ -300,6 +301,9 @@ def sync_history(ctx: JobContext, parsed: SyncRequest, *, manifest_id: str | Non
             )
             ctx.progress(completed / total_units, stage="Загрузка", message=f"{outcome.target.secid}: ошибка")
             continue
+
+        if outcome.truncated:
+            truncated_instruments += 1
 
         try:
             written, gaps = _persist_instrument(
@@ -349,6 +353,8 @@ def sync_history(ctx: JobContext, parsed: SyncRequest, *, manifest_id: str | Non
         "skipped_pairs": skipped_pairs,
         "bars_written": bars_written,
         "gap_days": gaps_found,
+        "truncated": truncated_instruments > 0,
+        "truncated_instruments": truncated_instruments,
         "failures": failures,
         "per_instrument": per_instrument,
         "source_interval_min": 1,
@@ -387,6 +393,12 @@ def _refresh_manifest(
     catalog never advertises bars that do not exist. Here the measured bar count
     and time bounds are written from what actually landed in the store — never
     from the request.
+
+    The measurement is scoped to **this manifest's instruments and window**.
+    A store-wide summary was used before, so every monthly manifest inherited the
+    global first/last timestamp and the total bar count of everything ever
+    downloaded; training on such a manifest then read (and advertised) far more
+    history than it had requested.
     """
     if not manifest_id:
         return
@@ -397,11 +409,7 @@ def _refresh_manifest(
     )
     if existing is None:
         return
-    from ..datastore import CoverageAnalyzer
 
-    summary = CoverageAnalyzer(BarStore(get_settings().parquet_root)).summary(
-        interval_min=parsed.interval_min
-    )
     synced_ids = [
         str(item.get("instrument_id"))
         for item in detail.get("per_instrument", [])
@@ -410,6 +418,18 @@ def _refresh_manifest(
     if not synced_ids:
         payload = json.loads(existing.get("instruments") or "[]")
         synced_ids = [str(entry) for entry in payload if entry]
+
+    bars, first_ts, last_ts = _measure_window(
+        instruments=synced_ids,
+        interval_min=parsed.interval_min,
+        start_day=parsed.start_day,
+        end_day=parsed.end_day,
+    )
+    if bars == 0:
+        # Nothing landed: keep the requested bounds so the dataset stays
+        # empty-but-honest instead of inheriting dates from other downloads.
+        first_ts = f"{parsed.start_day.isoformat()}T00:00:00Z"
+        last_ts = f"{parsed.end_day.isoformat()}T23:59:59Z"
     now = to_iso(utc_now())
     models_db.execute(
         """
@@ -420,15 +440,16 @@ def _refresh_manifest(
         """,
         (
             json.dumps(synced_ids),
-            int(summary.get("bars") or 0),
-            _iso_from_summary(summary.get("first_ts")) or f"{parsed.start_day.isoformat()}T00:00:00Z",
-            _iso_from_summary(summary.get("last_ts")) or f"{parsed.end_day.isoformat()}T23:59:59Z",
+            int(bars),
+            first_ts,
+            last_ts,
             json.dumps(
                 {
                     "status": detail.get("status"),
                     "sync_id": detail.get("sync_id"),
                     "bars_written": detail.get("bars_written", 0),
                     "gap_days": detail.get("gap_days", 0),
+                    "truncated": bool(detail.get("truncated")),
                 }
             ),
             "verified",
@@ -436,6 +457,38 @@ def _refresh_manifest(
             manifest_id,
         ),
     )
+
+
+def _measure_window(
+    *,
+    instruments: list[str],
+    interval_min: int,
+    start_day: date,
+    end_day: date,
+) -> tuple[int, str | None, str | None]:
+    """Count bars actually stored for ``instruments`` inside the window."""
+    from ..datastore import BarStore
+
+    store = BarStore(get_settings().parquet_root)
+    total = 0
+    first: str | None = None
+    last: str | None = None
+    for instrument in instruments:
+        frame = store.read_bars(
+            instrument, interval_min, start_day=start_day, end_day=end_day
+        )
+        if frame.height == 0:
+            continue
+        total += frame.height
+        candidate_first = frame["ts"].min()
+        candidate_last = frame["ts"].max()
+        if candidate_first is not None:
+            stamp = _iso_from_summary(candidate_first)
+            first = stamp if first is None or stamp < first else first
+        if candidate_last is not None:
+            stamp = _iso_from_summary(candidate_last)
+            last = stamp if last is None or stamp > last else last
+    return total, first, last
 
 
 def _iso_from_summary(value: Any) -> str | None:
