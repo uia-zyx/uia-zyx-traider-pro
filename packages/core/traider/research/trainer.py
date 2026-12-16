@@ -393,9 +393,13 @@ def build_panel(
     label_frame = labels.select(
         ["instrument_id", "ts", "label", "label_available_at"]
     )
+    # Sort by *time first*: cross-sectional ranking groups rows by timestamp, so
+    # the rows of one moment must be contiguous. Sorting by instrument first
+    # (the previous behaviour) interleaved the moments and made
+    # ``_group_sizes`` split a single timestamp into several groups.
     merged = observations.join(
         label_frame, on=["instrument_id", "ts"], how="inner"
-    ).sort(["instrument_id", "ts"])
+    ).sort(["ts", "instrument_id"])
     if merged.height == 0:
         raise ValidationError(
             "после соединения признаков и меток не осталось строк",
@@ -514,16 +518,17 @@ def fit_model(
         )
         return model, dict(model.diagnostics)
     if spec.family == "rl":
-        from . import rl
-
-        rl.require_rl_dependencies(algorithm_id)
+        # RL is not a scorer: it needs the environment, the fills and the
+        # portfolio state, so it runs as its own job kind (``rl_train``). Saying
+        # so here keeps ``train_experiment`` from pretending to support it.
         raise TraiderError(
-            f"Обучение {algorithm_id} требует отдельного RL-прогона",
+            f"Обучение {algorithm_id} выполняется отдельной задачей rl_train",
             code="rl_requires_env_run",
-            status_code=501,
+            status_code=422,
             details={
                 "algorithm": algorithm_id,
-                "hint": "POST /api/v1/replay/sessions + раздел RL; в train_experiment RL не встраивается",
+                "job_kind": "rl_train",
+                "hint": "POST /api/v1/jobs с kind=rl_train и тем же dataset/algorithm",
             },
         )
     model = B.RidgeModel(alpha=float(merged_params.get("alpha", 1.0)))

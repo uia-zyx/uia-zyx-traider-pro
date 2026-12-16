@@ -101,20 +101,97 @@ class _suppress_error:  # noqa: N801 - tiny context manager
 
 
 def _group_sizes(matrix: np.ndarray, groups: np.ndarray | None) -> list[int]:
+    """Contiguous group sizes for LightGBM/CatBoost.
+
+    This relies on the panel being sorted by ``(ts, instrument_id)``: the
+    trainer guarantees it, and a violation is a bug, not something to guess
+    around. Silently merging non-adjacent groups with the same id would train
+    on a different cross-section than the one that was evaluated.
+    """
     if groups is None:
         return [int(matrix.shape[0])]
     sizes: list[int] = []
+    seen: set[Any] = set()
     current = groups[0]
     count = 0
     for value in groups:
         if value == current:
             count += 1
-        else:
-            sizes.append(count)
-            current = value
-            count = 1
+            continue
+        if value in seen:
+            raise ValidationError(
+                "группы для ranking не непрерывны: панель должна быть отсортирована по (ts, instrument_id)",
+                code="non_contiguous_groups",
+                details={"repeated_group": str(value), "position": len(sizes)},
+            )
+        seen.add(current)
+        sizes.append(count)
+        current = value
+        count = 1
     sizes.append(count)
+    if sum(sizes) != int(matrix.shape[0]):
+        raise ValidationError(
+            "сумма размеров групп не совпадает с числом строк",
+            code="group_size_mismatch",
+            details={"rows": int(matrix.shape[0]), "groups_total": sum(sizes)},
+        )
     return sizes
+
+
+def group_sizes_of(groups: np.ndarray | None, rows: np.ndarray) -> list[int] | None:
+    """Group sizes for the *selected* rows, after slicing by ``rows``.
+
+    Group ids arrive with the full panel; ``rows`` selects the training subset.
+    Because the panel is sorted by ``(ts, instrument_id)`` and folds are
+    chronological slices, the selected rows keep their groups contiguous — the
+    assertion below makes that assumption checkable instead of silent.
+    """
+    if groups is None:
+        return None
+    sliced = np.asarray(groups)[rows]
+    return _group_sizes(np.empty((sliced.size, 1)), sliced)
+
+
+def _rank_relevance(values: np.ndarray, group_sizes: Sequence[int] | None = None) -> np.ndarray:
+    """Map targets to ``0..4`` relevance **within each timestamp group**.
+
+    Rankers compare documents of one query: assigning a global rank would let a
+    high-return day leak into a quiet day and give equal targets different
+    relevance. When ``group_sizes`` is omitted the whole array is one group,
+    which is the honest reading of a flat target vector.
+    """
+    if values.size == 0:
+        return values.astype(np.int32)
+    sizes = list(group_sizes) if group_sizes else [int(values.size)]
+    if sum(sizes) != int(values.size):
+        raise ValidationError(
+            "размеры групп не совпадают с числом целей",
+            code="group_size_mismatch",
+            details={"values": int(values.size), "groups_total": sum(sizes)},
+        )
+    relevance = np.zeros(values.size, dtype=np.int32)
+    offset = 0
+    for size in sizes:
+        block = np.asarray(values[offset : offset + size], dtype=np.float64)
+        if size <= 1:
+            relevance[offset : offset + size] = 2
+        else:
+            # Average rank within the group: equal targets receive the same
+            # rank (and therefore the same bucket), which a plain argsort on a
+            # flat vector does not guarantee.
+            unique, inverse = np.unique(block, return_inverse=True)
+            if unique.size == 1:
+                ranks = np.full(size, (size - 1) / 2.0)
+            else:
+                order = np.argsort(unique, kind="stable")
+                positions = np.empty(unique.size, dtype=np.float64)
+                positions[order] = np.arange(unique.size, dtype=np.float64)
+                positions = positions / max(1, unique.size - 1) * (size - 1)
+                ranks = positions[inverse]
+            buckets = np.floor(np.asarray(ranks) / size * 5).astype(np.int32)
+            relevance[offset : offset + size] = np.clip(buckets, 0, 4)
+        offset += size
+    return relevance
 
 
 def fit_lightgbm(
@@ -163,12 +240,14 @@ def fit_lightgbm(
         feature_ids=tuple(str(item) for item in feature_ids),
     )
     if merged["objective"] == "lambdarank":
-        group_sizes = _group_sizes(x, np.asarray(groups)[rows] if groups is not None else None)
-        # lambdarank needs relevance labels as small non-negative integers.
-        ranked = _rank_relevance(y)
+        group_sizes = group_sizes_of(groups, rows)
+        # lambdarank needs relevance labels as small non-negative integers,
+        # ranked *inside each timestamp* so days remain comparable.
+        ranked = _rank_relevance(y, group_sizes)
         model.booster = lgb.LGBMRanker(**merged)
         model.booster.fit(x, ranked, group=group_sizes)
         model.diagnostics["objective"] = "lambdarank"
+        model.diagnostics["n_groups"] = len(group_sizes or [])
     else:
         model.booster = lgb.LGBMRegressor(**merged)
         model.booster.fit(x, y)
@@ -228,10 +307,12 @@ def fit_catboost(
         feature_ids=tuple(str(item) for item in feature_ids),
     )
     if objective == "rank" and groups is not None:
-        group_sizes = _group_sizes(x, np.asarray(groups)[rows])
+        group_sizes = group_sizes_of(groups, rows)
+        ranked = _rank_relevance(y, group_sizes)
         model.booster = CatBoost({"loss_function": "YetiRank", **merged})
-        model.booster.fit(x, _rank_relevance(y), group_id=_expand_groups(group_sizes))
+        model.booster.fit(x, ranked, group_id=_expand_groups(group_sizes or [int(x.shape[0])]))
         model.diagnostics["objective"] = "YetiRank"
+        model.diagnostics["n_groups"] = len(group_sizes or [])
     else:
         model.booster = CatBoostRegressor(loss_function="RMSE", **merged)
         model.booster.fit(x, y)
@@ -247,15 +328,6 @@ def fit_catboost(
         }
     )
     return model
-
-
-def _rank_relevance(values: np.ndarray) -> np.ndarray:
-    """Map continuous targets to ``0..4`` integer relevance buckets."""
-    if values.size == 0:
-        return values.astype(np.int32)
-    ranks = np.argsort(np.argsort(values, kind="stable"), kind="stable")
-    buckets = np.floor(ranks / max(1, values.size) * 5).astype(np.int32)
-    return np.clip(buckets, 0, 4)
 
 
 def _expand_groups(sizes: list[int]) -> np.ndarray:
@@ -340,5 +412,6 @@ __all__ = [
     "fit_gbdt",
     "fit_lightgbm",
     "group_ids_from_frame",
+    "group_sizes_of",
     "require_dependency",
 ]

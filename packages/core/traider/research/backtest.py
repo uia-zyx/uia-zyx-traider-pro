@@ -1,22 +1,26 @@
-"""Shared execution model for screener-free backtests.
+"""Shared execution model for backtests, replay and RL.
 
-Every algorithm the trainer compares — Ridge, GBDT, PPO, and the cash/equal
-benchmarks — goes through :func:`simulate_portfolio`, so "same folds, same
-costs, same universe" is a property of one code path rather than a promise.
+Every algorithm the trainer compares — Ridge, GBDT, PPO/SAC/TD3 and the
+cash/equal benchmarks — goes through :func:`simulate_portfolio`, and that
+function is a thin loop over :class:`traider.research.execution.ExecutionState`.
+There is therefore one implementation of lots, cash, fees and fills, not two
+that can drift apart.
 
-Execution rules (deliberately conservative, all documented in the result):
+Execution rules (deliberately conservative, all reported in the result):
 
-* an order is priced at the **next available quote**, never the bar that
-  produced the signal (``available_at`` must be strictly after the decision);
+* a decision made on bar ``t`` is executable no earlier than the quote of bar
+  ``t + latency`` (default one step), so a signal computed from a closing price
+  can never be filled at that same price;
 * commission and slippage are charged in basis points on the traded notional;
 * a position is only opened when a real price is present — no price, no trade;
-* the liquidity cap limits participation to ``max_participation`` of bar volume;
+* orders are whole lots; cash is exact and cannot go negative;
+* the liquidity cap limits participation to ``max_participation`` of bar volume
+  and leaves the remainder as an explicit partial fill;
 * when a stop and a take-profit would both trigger inside one bar, the **stop**
   wins (the pessimistic tie-break).
 
-Money is accumulated as :class:`decimal.Decimal` at the boundary and reported
-as exact decimal strings; intermediate arithmetic uses floats for speed, which
-is stated in the result metadata.
+Money is :class:`decimal.Decimal` end to end; floats are used only for the
+model's own arrays.
 """
 
 from __future__ import annotations
@@ -27,42 +31,27 @@ from typing import Any, Iterable, Sequence
 
 import numpy as np
 
-BACKTEST_IMPL_VERSION = "3"
+from .execution import (
+    EXECUTION_IMPL_VERSION,
+    CENT,
+    ZERO,
+    CostModel,
+    ExecutionState,
+    Fill,
+    OrderIntent,
+    _money,
+    _price,
+)
 
-_CENT = Decimal("0.01")
+BACKTEST_IMPL_VERSION = "4"
 
-
-@dataclass(frozen=True, slots=True)
-class CostModel:
-    """Trading costs and liquidity limits, shared by every compared model."""
-
-    commission_bps: float = 5.0
-    slippage_bps: float = 2.0
-    max_participation: float = 0.10
-    initial_cash: Decimal = Decimal("1000000")
-    allow_short: bool = False
-    stop_loss_pct: float = 0.0
-    take_profit_pct: float = 0.0
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "commission_bps": float(self.commission_bps),
-            "slippage_bps": float(self.slippage_bps),
-            "max_participation": float(self.max_participation),
-            "initial_cash": format(self.initial_cash, "f"),
-            "allow_short": bool(self.allow_short),
-            "stop_loss_pct": float(self.stop_loss_pct),
-            "take_profit_pct": float(self.take_profit_pct),
-        }
-
-    @property
-    def round_trip_cost(self) -> float:
-        """Fraction of notional lost to costs on one round trip."""
-        return 2.0 * (self.commission_bps + self.slippage_bps) / 10_000.0
+_CENT = CENT
 
 
 @dataclass(slots=True)
 class Trade:
+    """Deprecated view of :class:`execution.Fill`, kept for old imports."""
+
     instrument_id: str
     side: str
     quantity: int
@@ -71,6 +60,19 @@ class Trade:
     cost: Decimal
     executed_at: Any
     reason: str
+
+    @classmethod
+    def from_fill(cls, fill: Fill) -> Trade:
+        return cls(
+            instrument_id=fill.instrument_id,
+            side=fill.side,
+            quantity=fill.quantity,
+            price=fill.price,
+            notional=fill.notional,
+            cost=fill.cost,
+            executed_at=fill.executed_at,
+            reason=fill.reason,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -89,7 +91,7 @@ class Trade:
 class BacktestResult:
     equity: list[dict[str, Any]] = field(default_factory=list)
     drawdown: list[dict[str, Any]] = field(default_factory=list)
-    trades: list[Trade] = field(default_factory=list)
+    trades: list[Fill] = field(default_factory=list)
     metrics: dict[str, Any] = field(default_factory=dict)
     skipped: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
@@ -105,10 +107,6 @@ class BacktestResult:
             "warnings": self.warnings,
             "costs": self.costs,
         }
-
-
-def _bps(value: float) -> float:
-    return float(value) / 10_000.0
 
 
 def compute_drawdown(equity: Sequence[float]) -> list[dict[str, Any]]:
@@ -149,6 +147,13 @@ def _resolve_tie(stop_hit: bool, take_hit: bool) -> str | None:
     return None
 
 
+def _quote(matrix: np.ndarray, usable: np.ndarray, step: int, index: int) -> Decimal | None:
+    value = matrix[step, index]
+    if not usable[step, index] or not np.isfinite(value) or value <= 0:
+        return None
+    return _price(float(value))
+
+
 def simulate_portfolio(
     panels: dict[str, Any],
     targets: np.ndarray,
@@ -160,24 +165,26 @@ def simulate_portfolio(
     lots: Sequence[int] | None = None,
     costs: CostModel | None = None,
     universe_by_step: dict[int, tuple[str, ...]] | None = None,
+    volumes: np.ndarray | None = None,
 ) -> BacktestResult:
     """Simulate long-only target weights across a multi-instrument panel.
 
     Parameters
     ----------
-    panels:
-        Reserved for auxiliary series (kept for API symmetry with the trainer);
-        unused entries are reported in ``warnings``.
     targets:
-        ``(n_steps, n_instruments)`` target weights produced by a model, already
-        lot-rounded and risk-projected.
+        ``(n_steps, n_instruments)`` target weights produced by a model. They
+        are lot-rounded and cash-capped by the execution state, never trusted
+        as final quantities.
     prices:
-        ``(n_steps, n_instruments)`` execution price (the *next* quote).
+        ``(n_steps, n_instruments)`` quote per bar.
     available:
-        ``(n_steps, n_instruments)`` boolean, ``True`` when a tradable price was
-        known at the decision step.
+        ``(n_steps, n_instruments)`` boolean, ``True`` when the market had
+        published the quote at that step.
     decision_mask:
-        ``(n_steps,)`` boolean, ``True`` where the model is allowed to act.
+        ``(n_steps,)`` boolean, ``True`` where the model is allowed to decide.
+    volumes:
+        Optional ``(n_steps, n_instruments)`` bar volume for the participation
+        cap. Absent volume means "no cap known", not "zero liquidity".
     """
     model_costs = costs or CostModel()
     matrix_prices = np.asarray(prices, dtype=np.float64)
@@ -191,206 +198,133 @@ def simulate_portfolio(
     instrument_list = [str(item) for item in instrument_ids]
     if len(instrument_list) != matrix_prices.shape[1]:
         raise ValueError("instrument_ids length must match the panel width")
+    if matrix_available.shape != matrix_prices.shape:
+        raise ValueError("available must have the same shape as prices")
+    if mask.shape[0] != matrix_prices.shape[0] and mask.size:
+        raise ValueError("decision_mask must have one entry per step")
 
     n_steps, n_instruments = matrix_prices.shape
     lot_sizes = list(lots) if lots is not None else [1] * n_instruments
-    cash = model_costs.initial_cash
-    positions = np.zeros(n_instruments, dtype=np.int64)
-    entry_price = np.zeros(n_instruments, dtype=np.float64)
+    latency = max(0, int(model_costs.latency_steps))
+    state = ExecutionState(
+        instrument_ids=instrument_list,
+        lots=lot_sizes,
+        costs=model_costs,
+        cash=_money(model_costs.initial_cash),
+    )
     equity_curve: list[float] = []
-    trades: list[Trade] = []
-    skipped: list[dict[str, Any]] = []
     warnings: list[str] = []
     turnover_notional = Decimal("0")
     if panels:
-        warnings.append(
-            f"auxiliary panels ignored by the execution model: {sorted(panels)}"
-        )
-    # Last known price per instrument; NaN until the first available quote.
-    last_prices = np.full(n_instruments, np.nan, dtype=np.float64)
+        warnings.append(f"auxiliary panels ignored by the execution model: {sorted(panels)}")
+    stale_reported: set[str] = set()
 
     for step in range(n_steps):
-        # -- mark to market with the last known price per instrument --------
-        if step > 0:
-            candidate = matrix_prices[step - 1]
-            usable = np.isfinite(candidate) & matrix_available[step - 1]
-            last_prices = np.where(usable, candidate, last_prices)
-        position_value = float(
-            sum(max(0, int(qty)) * (last_prices[index] if np.isfinite(last_prices[index]) else 0.0)
-                for index, qty in enumerate(positions))
-        )
-        equity_value = float(cash) + position_value
+        # -- mark to market with the quotes the market actually published ----
+        marks: dict[str, Decimal] = {}
+        for index, instrument in enumerate(instrument_list):
+            quote = _quote(matrix_prices, matrix_available, step, index)
+            if quote is not None:
+                marks[instrument] = quote
+        state.mark(marks)
 
-        # -- protective exits first (stop wins on a tie) --------------------
-        step_prices = matrix_prices[step]
-        step_available = matrix_available[step]
-        for index in range(n_instruments):
-            if positions[index] <= 0 or not (np.isfinite(step_prices[index]) and step_available[index]):
-                continue
-            reference = entry_price[index]
-            if reference <= 0:
-                continue
-            change = step_prices[index] / reference - 1.0
-            stop_hit = model_costs.stop_loss_pct > 0 and change <= -model_costs.stop_loss_pct
-            take_hit = model_costs.take_profit_pct > 0 and change >= model_costs.take_profit_pct
-            reason = _resolve_tie(stop_hit, take_hit)
-            if reason is None:
-                continue
-            trade, cash_delta = _execute(
-                instrument_id=instrument_list[index],
-                side="sell",
-                quantity=int(positions[index]),
-                price=float(step_prices[index]),
-                costs=model_costs,
-                executed_at=step,
-                reason=reason,
-            )
-            trades.append(trade)
-            turnover_notional += trade.notional
-            cash = cash + cash_delta
-            positions[index] = 0
-            entry_price[index] = 0.0
-
-        # -- rebalance toward the model's target weights --------------------
-        if mask[step]:
-            allowed = universe_by_step.get(step) if universe_by_step else None
-            for index in range(n_instruments):
-                instrument = instrument_list[index]
-                if allowed is not None and instrument not in allowed:
-                    if weights[step, index] > 0 and positions[index] > 0:
-                        trade, cash_delta = _execute(
-                            instrument_id=instrument,
-                            side="sell",
-                            quantity=int(positions[index]),
-                            price=float(last_prices[index]),
-                            costs=model_costs,
-                            executed_at=step,
-                            reason="universe_exit",
-                        )
-                        trades.append(trade)
-                        turnover_notional += trade.notional
-                        cash = cash + cash_delta
-                        positions[index] = 0
-                        entry_price[index] = 0.0
+        # -- protective exits first (stop wins on a tie) ---------------------
+        if step > 0 and (model_costs.stop_loss_pct > 0 or model_costs.take_profit_pct > 0):
+            for instrument in instrument_list:
+                held = int(state.positions.get(instrument, 0))
+                quote = marks.get(instrument)
+                reference = state.average_cost.get(instrument, ZERO)
+                if held <= 0 or quote is None or reference <= 0:
                     continue
-                price = float(step_prices[index]) if np.isfinite(step_prices[index]) else float("nan")
-                if not np.isfinite(price) or price <= 0 or not step_available[index]:
-                    if weights[step, index] > 0:
-                        skipped.append(
+                change = float(quote / reference) - 1.0
+                stop_hit = (
+                    model_costs.stop_loss_pct > 0 and change <= -model_costs.stop_loss_pct
+                )
+                take_hit = (
+                    model_costs.take_profit_pct > 0 and change >= model_costs.take_profit_pct
+                )
+                reason = _resolve_tie(stop_hit, take_hit)
+                if reason is None:
+                    continue
+                fill = state.execute(
+                    OrderIntent(instrument, -held, reason=reason),
+                    step=step,
+                    price=quote,
+                )
+                if fill is not None:
+                    turnover_notional += fill.notional
+
+        # -- execute the decision made ``latency`` steps ago -----------------
+        decision_step = step - latency
+        if decision_step >= 0 and mask[decision_step]:
+            allowed = universe_by_step.get(decision_step) if universe_by_step else None
+            target_row = weights[decision_step]
+            live_targets: dict[str, float] = {}
+            live_prices: dict[str, Decimal | None] = {}
+            for index, instrument in enumerate(instrument_list):
+                quote = marks.get(instrument)
+                if quote is None:
+                    if float(target_row[index]) > 0:
+                        state.skipped.append(
                             {
                                 "step": step,
                                 "instrument_id": instrument,
                                 "reason": "no_price",
-                                "requested_weight": round(float(weights[step, index]), 6),
+                                "requested_weight": round(float(target_row[index]), 6),
                             }
                         )
+                    live_targets[instrument] = 0.0
+                    live_prices[instrument] = None
                     continue
-                target_weight = float(weights[step, index])
-                if target_weight <= 0:
-                    if positions[index] > 0:
-                        trade, cash_delta = _execute(
-                            instrument_id=instrument,
-                            side="sell",
-                            quantity=int(positions[index]),
-                            price=price,
-                            costs=model_costs,
-                            executed_at=step,
-                            reason="exit",
-                        )
-                        trades.append(trade)
-                        turnover_notional += trade.notional
-                        cash = cash + cash_delta
-                        positions[index] = 0
-                        entry_price[index] = 0.0
-                    continue
-                desired_notional = equity_value * target_weight
-                lot = max(1, int(lot_sizes[index]))
-                desired_qty = int(desired_notional // (price * lot)) * lot
-                delta = desired_qty - int(positions[index])
-                if delta == 0:
-                    continue
-                tradable = _liquidity_cap(price, model_costs, epsilon=1e-9)
-                if tradable <= 0:
-                    skipped.append(
-                        {
-                            "step": step,
-                            "instrument_id": instrument,
-                            "reason": "zero_price",
-                        }
-                    )
-                    continue
-                if delta > 0:
-                    affordable = _affordable_quantity(float(cash), price, model_costs, lot)
-                    delta = min(delta, affordable)
-                    if delta <= 0:
-                        skipped.append(
-                            {
-                                "step": step,
-                                "instrument_id": instrument,
-                                "reason": "insufficient_cash",
-                                "requested_weight": round(target_weight, 6),
-                            }
-                        )
-                        continue
-                    trade, cash_delta = _execute(
-                        instrument_id=instrument,
-                        side="buy",
-                        quantity=int(delta),
-                        price=price,
-                        costs=model_costs,
-                        executed_at=step,
-                        reason="rebalance",
-                    )
-                    trades.append(trade)
-                    turnover_notional += trade.notional
-                    cash = cash + cash_delta
-                    positions[index] += int(delta)
-                    entry_price[index] = price
+                if allowed is not None and instrument not in allowed:
+                    live_targets[instrument] = 0.0
                 else:
-                    trade, cash_delta = _execute(
-                        instrument_id=instrument,
-                        side="sell",
-                        quantity=int(-delta),
-                        price=price,
-                        costs=model_costs,
-                        executed_at=step,
-                        reason="rebalance",
-                    )
-                    trades.append(trade)
-                    turnover_notional += trade.notional
-                    cash = cash + cash_delta
-                    positions[index] = max(0, int(positions[index]) + int(delta))
-                    if positions[index] == 0:
-                        entry_price[index] = 0.0
+                    live_targets[instrument] = float(target_row[index])
+                live_prices[instrument] = quote
 
-        # -- end-of-step equity --------------------------------------------
-        final_prices = np.where(
-            np.isfinite(matrix_prices[step]) & matrix_available[step],
-            matrix_prices[step],
-            last_prices,
-        )
-        last_prices = final_prices
-        position_value = float(
-            sum(max(0, int(qty)) * (final_prices[index] if np.isfinite(final_prices[index]) else 0.0)
-                for index, qty in enumerate(positions))
-        )
-        equity_curve.append(float(cash) + position_value)
+            for intent in state.plan(targets=live_targets, prices=live_prices):
+                volume = None
+                if volumes is not None:
+                    with np.errstate(invalid="ignore"):
+                        raw_volume = volumes[step, instrument_list.index(intent.instrument_id)]
+                    if np.isfinite(raw_volume) and float(raw_volume) > 0:
+                        volume = float(raw_volume)
+                fill = state.execute(intent, step=step, price=live_prices.get(intent.instrument_id), volume=volume)
+                if fill is not None:
+                    turnover_notional += fill.notional
+
+        # -- end-of-step equity ---------------------------------------------
+        equity_curve.append(float(state.equity()))
+        for name in state.stale_positions():
+            if name not in stale_reported:
+                stale_reported.add(name)
+                warnings.append(
+                    f"{name}: позиция без известной цены не оценена (не подставлен ноль)"
+                )
 
     drawdown = compute_drawdown(equity_curve)
     initial = float(model_costs.initial_cash)
     final = equity_curve[-1] if equity_curve else initial
     profit = final - initial
+    fills = state.fill_log
+    partials = [item for item in state.skipped if item.get("reason") == "partial_fill"]
     metrics = {
-        "initial_cash": format(model_costs.initial_cash, "f"),
-        "final_equity": format(Decimal(str(round(final, 2))).quantize(_CENT), "f"),
-        "net_pnl": format(Decimal(str(round(profit, 2))).quantize(_CENT), "f"),
+        "initial_cash": format(_money(model_costs.initial_cash), "f"),
+        "final_equity": format(_money(Decimal(str(round(final, 2)))), "f"),
+        "net_pnl": format(_money(Decimal(str(round(profit, 2)))), "f"),
         "net_pnl_pct": round(profit / initial if initial else 0.0, 6),
         "max_drawdown": round(max_drawdown(equity_curve), 6),
         "turnover": round(float(turnover_notional) / initial if initial else 0.0, 6),
-        "trade_count": len(trades),
-        "skipped_count": len(skipped),
+        "trade_count": len(fills),
+        "skipped_count": len(state.skipped),
         "steps": n_steps,
-        "fill_rate": round(len(trades) / max(1, len(trades) + len(skipped)), 4),
+        "fill_rate": round(len(fills) / max(1, len(fills) + len(state.skipped)), 4),
+        "partial_fills": len(partials),
+        "fees_paid": format(_money(state.fees_paid), "f"),
+        "realized_pnl": format(_money(state.realized_pnl), "f"),
+        "unrealized_pnl": format(_money(state.unrealized_pnl()), "f"),
+        "latency_steps": latency,
+        "execution_impl_version": EXECUTION_IMPL_VERSION,
     }
     return BacktestResult(
         equity=[
@@ -398,72 +332,20 @@ def simulate_portfolio(
             for index, value in enumerate(equity_curve)
         ],
         drawdown=drawdown,
-        trades=trades,
+        trades=fills,
         metrics=metrics,
-        skipped=skipped[:500],
+        skipped=state.skipped[:500],
         warnings=warnings,
         costs={
             **model_costs.to_dict(),
             "round_trip_cost": round(model_costs.round_trip_cost, 8),
-            "arithmetic": "float intermediates, exact decimal boundaries",
-            "execution": "next_available_quote",
+            "arithmetic": "decimal end to end",
+            "execution": "decision at t, fill no earlier than t+latency",
             "tie_break": "stop_first",
+            "lots": "real instrument lots",
+            "partial_fills": "capped by max_participation of bar volume",
         },
     )
-
-
-def _liquidity_cap(price: float, costs: CostModel, *, epsilon: float = 1e-9) -> float:
-    """Notional a single order may consume at this price (0 means no trade)."""
-    if not np.isfinite(price) or price <= 0:
-        return 0.0
-    return max(0.0, price * max(0.0, costs.max_participation) - epsilon)
-
-
-def _affordable_quantity(cash: float, price: float, costs: CostModel, lot: int) -> int:
-    """Largest lot-multiple quantity affordable including costs."""
-    if price <= 0 or lot <= 0:
-        return 0
-    unit_cost = price * (1.0 + _bps(costs.commission_bps) + _bps(costs.slippage_bps))
-    if unit_cost <= 0:
-        return 0
-    return int(cash // (unit_cost * lot)) * lot
-
-
-def _execute(
-    *,
-    instrument_id: str,
-    side: str,
-    quantity: int,
-    price: float,
-    costs: CostModel,
-    executed_at: Any,
-    reason: str,
-) -> tuple[Trade, Decimal]:
-    """Apply costs and return the trade plus the updated cash balance."""
-    quantity = int(quantity)
-    notional_raw = Decimal(str(round(price * quantity, 8)))
-    commission = notional_raw * Decimal(str(_bps(costs.commission_bps)))
-    slippage = notional_raw * Decimal(str(_bps(costs.slippage_bps)))
-    total_cost = commission + slippage
-    if side == "buy":
-        notional_raw = notional_raw.quantize(_CENT)
-        total_cost = total_cost.quantize(_CENT)
-        cash_delta = -(notional_raw + total_cost)
-    else:
-        notional_raw = notional_raw.quantize(_CENT)
-        total_cost = total_cost.quantize(_CENT)
-        cash_delta = notional_raw - total_cost
-    trade = Trade(
-        instrument_id=instrument_id,
-        side=side,
-        quantity=quantity,
-        price=Decimal(str(round(price, 6))),
-        notional=notional_raw,
-        cost=total_cost,
-        executed_at=executed_at,
-        reason=reason,
-    )
-    return trade, cash_delta
 
 
 def simulate_single_instrument(
@@ -474,6 +356,7 @@ def simulate_single_instrument(
     available: Sequence[bool],
     costs: CostModel | None = None,
     lot: int = 1,
+    volumes: Sequence[float] | None = None,
 ) -> BacktestResult:
     """Single-instrument convenience wrapper used by ``POST /api/simulations``."""
     signal_array = np.asarray(list(signals), dtype=np.float64)
@@ -482,6 +365,11 @@ def simulate_single_instrument(
     if signal_array.size != price_array.shape[0]:
         raise ValueError("signals and prices must have the same length")
     weights = np.where(signal_array > 0, 1.0, 0.0).reshape(-1, 1)
+    volume_array = None
+    if volumes is not None:
+        volume_array = np.asarray(list(volumes), dtype=np.float64).reshape(-1, 1)
+        if volume_array.shape[0] != price_array.shape[0]:
+            raise ValueError("volumes and prices must have the same length")
     return simulate_portfolio(
         {},
         weights,
@@ -491,6 +379,7 @@ def simulate_single_instrument(
         instrument_ids=[instrument_id],
         lots=[max(1, int(lot))],
         costs=costs,
+        volumes=volume_array,
     )
 
 
@@ -577,7 +466,9 @@ def project_risk(
                     projected[row, index] = 0.0
     if max_gross_exposure > 0:
         gross = projected.sum(axis=1, keepdims=True)
-        scale = np.where(gross > max_gross_exposure, max_gross_exposure / np.maximum(gross, 1e-12), 1.0)
+        scale = np.where(
+            gross > max_gross_exposure, max_gross_exposure / np.maximum(gross, 1e-12), 1.0
+        )
         projected = projected * scale
     return projected
 
