@@ -25,7 +25,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import dataclass, field
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from typing import Any, Final
 
 from ..db import get_databases
@@ -61,9 +61,14 @@ class RiskLimits:
     max_order_value: Decimal
     allow_short: bool
     lot_rounding: str
+    #: Legacy symmetric rate. Kept for old payloads; ``fee_profile_id`` names the
+    #: scenario actually used, and ``_preview_costs`` prefers the saved profile.
     fee_bps: Decimal = ZERO
     version: int = 1
     profile_id: str = "default"
+    fee_profile_id: str = ""
+    fee_profile_version: int = 0
+    fee_profile_status: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -77,6 +82,12 @@ class RiskLimits:
             "allow_short": self.allow_short,
             "lot_rounding": self.lot_rounding,
             "fee_bps": money_text(self.fee_bps),
+            "fee_profile": {
+                "profile_id": self.fee_profile_id,
+                "version": self.fee_profile_version,
+                "status": self.fee_profile_status,
+                "is_confirmed_tariff": self.fee_profile_status == "confirmed",
+            },
         }
 
 
@@ -141,7 +152,48 @@ def parse_limits(raw: dict[str, Any] | str | None, *, profile_id: str = "default
         fee_bps=fee_bps,
         version=version,
         profile_id=profile_id,
+        fee_profile_id=str(merged.get("fee_profile_id") or ""),
+        fee_profile_version=int(merged.get("fee_profile_version") or 0),
+        fee_profile_status=str(merged.get("fee_profile_status") or ""),
     )
+
+
+def _active_fee_profile():
+    """The newest saved fee scenario, or the documented default assumption."""
+    from ..research import fees as FEES
+
+    try:
+        row = get_databases().models.query_one(
+            "SELECT payload FROM fee_profiles ORDER BY created_at DESC, version DESC LIMIT 1"
+        )
+    except Exception:  # noqa: BLE001 - no table yet means "no saved scenario"
+        return FEES.profile_from_payload(None)
+    if row is None:
+        return FEES.profile_from_payload(None)
+    try:
+        return FEES.profile_from_spec(json.loads(str(row["payload"])))
+    except (json.JSONDecodeError, ValueError, TypeError):
+        return FEES.profile_from_payload(None)
+
+
+def _preview_costs(*, limits: RiskLimits, side: str, notional: Decimal) -> dict[str, Decimal]:
+    """Per-side cost of one order preview, from the shared scenario.
+
+    A confirmation preview must show the same money the study charges. An explicit
+    ``fee_bps`` in the risk profile still wins: it is an expert override, and
+    overriding it silently would be just another divergence.
+    """
+    if limits.fee_bps > ZERO:
+        total = (notional * limits.fee_bps / Decimal("10000")).quantize(Decimal("0.01"))
+        return {"commission": total, "slippage": ZERO, "total": total}
+    profile = _active_fee_profile()
+    rate = profile.buy_bps + profile.slippage_buy_bps if side == "buy" else (
+        profile.sell_bps + profile.slippage_sell_bps
+    )
+    total = (notional * Decimal(str(rate)) / Decimal("10000")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    return {"commission": total, "slippage": ZERO, "total": total}
 
 
 def load_profile(profile_id: str) -> RiskLimits:
@@ -702,7 +754,12 @@ def preview_order(
     projected_value = ZERO
     if resolved_price is not None and rounded > 0:
         notional = resolved_price * rounded
-        fee = (notional * limits.fee_bps / Decimal("10000")).quantize(Decimal("0.01"))
+        # One shared cost scenario: the same FeeProfile that prices research and
+        # the screener also prices an order preview, so a preview can never claim
+        # a round trip the study did not pay (audit §4 «Где подключать» — the old
+        # ``fee_bps`` defaulted to zero, so every preview silently charged nothing).
+        costs = _preview_costs(limits=limits, side=side, notional=notional)
+        fee = costs["total"]
         projected_value = abs(projected_quantity) * resolved_price
         if side == "buy":
             cash_impact = -(notional + fee)
