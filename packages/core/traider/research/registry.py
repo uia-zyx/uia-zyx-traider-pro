@@ -230,17 +230,24 @@ ALGORITHM_CATALOG: tuple[AlgorithmSpec, ...] = (
         label="Quantile-регрессия (медиана)",
         family="linear",
         status="available",
-        reason="Оценка медианной доходности: устойчивее среднего при тяжёлых хвостах",
+        reason=(
+            "Оценка условной медианы доходности через квантильную потерю: "
+            "устойчивее среднего при тяжёлых хвостах"
+        ),
         requires=("sklearn",),
-        default_params={"quantile": 0.5, "alpha": 0.0},
+        default_params={"quantile": 0.5, "max_iter": 200, "learning_rate": 0.05},
         task="ranking",
         param_schema=(
             ParamSpec("quantile", "Квантиль", "float", 0.5, 0.05, 0.95, 0.05),
-            ParamSpec("alpha", "L1-регуляризация", "float", 0.0, 0.0, 1.0, 0.001),
+            ParamSpec("max_iter", "Итераций", "int", 200, 10, 2000, 10),
+            ParamSpec("learning_rate", "Скорость обучения", "float", 0.05, 0.001, 1.0, 0.001),
         ),
         input_schema="X[N,F] — наблюдения панели",
         output_schema="медианная ожидаемая доходность",
-        limitations=("Медленнее Ridge на больших панелях",),
+        limitations=(
+            "Квантильная потеря допускает нелинейность: это не линейная "
+            "регрессия, а бустинг на квантильной потере",
+        ),
         artifact_format="json",
     ),
     AlgorithmSpec(

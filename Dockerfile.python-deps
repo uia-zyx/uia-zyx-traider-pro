@@ -14,6 +14,14 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
 # uv version is pinned to a verified release (checked on PyPI at build time).
 RUN pip install --no-cache-dir uv==0.13.15
 
+# libgomp1 is the OpenMP runtime LightGBM's compiled extension links against.
+# ``python:3.12-slim`` does not ship it, so importing lightgbm raised
+# ``OSError: libgomp.so.1: cannot open shared object file`` — the model was
+# advertised as available and failed only at training time.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-install-project --extra test --extra ml --extra rl --extra rl-contrib
 

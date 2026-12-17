@@ -395,7 +395,7 @@ def _build_sklearn(algorithm_id: str, params: dict[str, Any]) -> Any:
         HistGradientBoostingRegressor,
         RandomForestRegressor,
     )
-    from sklearn.linear_model import ElasticNet, HuberRegressor, QuantileRegressor
+    from sklearn.linear_model import ElasticNet, HuberRegressor
 
     if algorithm_id == "ElasticNet":
         return ElasticNet(
@@ -411,10 +411,20 @@ def _build_sklearn(algorithm_id: str, params: dict[str, Any]) -> Any:
             max_iter=int(params.get("max_iter", 200)),
         )
     if algorithm_id == "Quantile":
-        return QuantileRegressor(
+        # ``QuantileRegressor(solver="highs")`` is a linear program: on a
+        # 700k-row panel it ran for over an hour at 100% CPU without finishing,
+        # so the model was advertised as available and effectively unusable.
+        # HistGradientBoosting with the quantile loss solves the *same*
+        # objective (predict the q-th conditional quantile) in seconds and
+        # handles non-linearity, which a linear program cannot.
+        return HistGradientBoostingRegressor(
+            loss="quantile",
             quantile=float(params.get("quantile", 0.5)),
-            alpha=float(params.get("alpha", 0.0)),
-            solver="highs",
+            max_iter=int(params.get("max_iter", 200)),
+            learning_rate=float(params.get("learning_rate", 0.05)),
+            max_depth=int(params.get("max_depth", 6)),
+            min_samples_leaf=int(params.get("min_samples_leaf", 20)),
+            random_state=int(params.get("random_state", 42)),
         )
     if algorithm_id == "RandomForest":
         return RandomForestRegressor(
