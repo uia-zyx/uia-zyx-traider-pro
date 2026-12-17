@@ -390,6 +390,9 @@ export function useBars(
           instrument_id: instrumentId.value ?? '',
           interval_min: intervalMin.value,
           limit: 2000,
+          // График показывает *последние* бары: пагинация от начала истории
+          // выводила 2024 год вместо текущей сессии.
+          latest: true,
         },
       })
       const bars: Bar[] = (payload.items ?? []).map((item) => ({

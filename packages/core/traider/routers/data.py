@@ -204,6 +204,13 @@ def dataset_bars(
     limit: int = Query(default=DEFAULT_BAR_LIMIT, ge=1, le=MAX_BAR_LIMIT),
     cursor: str | None = Query(default=None, description="Курсор следующей страницы"),
     cutoff: str | None = Query(default=None, description="Момент решения: available_at <= cutoff"),
+    latest: bool = Query(
+        default=False,
+        description=(
+            "Вернуть последние `limit` баров вместо первых. Графику нужны свежие "
+            "данные: пагинация от начала истории показывала 2024 год."
+        ),
+    ),
 ) -> DatasetBarsDto:
     manifest = _load_manifest(manifest_id)
     effective_interval = int(interval_min or manifest["interval_min"])
@@ -252,9 +259,16 @@ def dataset_bars(
 
     ordered = frame.sort("ts")
     total = ordered.height
-    window = ordered.slice(offset, limit)
+    if latest and not cursor:
+        # Хвост истории: «последние N баров» — то, что показывает график. Курсор
+        # при этом не используется: у хвоста нет «следующей страницы» вперёд.
+        start_index = max(0, total - limit)
+        window = ordered.slice(start_index, limit)
+        next_cursor = None
+    else:
+        window = ordered.slice(offset, limit)
+        next_cursor = str(offset + limit) if offset + limit < total else None
     items = [_bar_dto(row) for row in window.iter_rows(named=True)]
-    next_cursor = str(offset + limit) if offset + limit < total else None
     if cutoff_iso:
         message = f"Применён фильтр причинности: доступно не позже {cutoff_iso}"
     return DatasetBarsDto(
@@ -350,16 +364,20 @@ def dataset_indicators(
             ),
         )
 
-    window = frame.sort("ts").tail(limit)
-    computed = I.compute_indicators(window, requested, keep_context=True)
+    # Считаем индикаторы на *всей* истории и только потом берём окно: если
+    # обрезать до расчёта, первые бары окна попадут в прогрев и вернут null.
+    computed = I.compute_indicators(frame.sort("ts"), requested, keep_context=True)
+    window = computed.tail(limit)
     stamps = [
         to_iso(value) if hasattr(value, "isoformat") else str(value)
-        for value in computed["ts"].to_list()
+        for value in window["ts"].to_list()
     ]
     series: list[IndicatorSeriesDto] = []
     for indicator_id in requested:
         spec = I.indicator_spec(indicator_id)
-        values = computed[indicator_id].to_list()
+        # Только окно, но посчитанное на полной истории: значения на левой
+        # границе уже прогреты и совпадают с тем, что видит скринер.
+        values = window[indicator_id].to_list()
         series.append(
             IndicatorSeriesDto(
                 indicator_id=indicator_id,

@@ -223,7 +223,7 @@ const shellClass = computed(() => ({
   min-height: 200px;
 }
 
-/* The terminal docks its own toolbar and wants the full height. */
+/* The terminal docks its own toolbar and manages its own scrolling. */
 .shell--bare .shell__main {
   overflow: hidden;
 }

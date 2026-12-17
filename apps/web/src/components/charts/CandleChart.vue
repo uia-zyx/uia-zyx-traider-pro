@@ -227,9 +227,12 @@ function applyTheme(): void {
 
 function create(): void {
   if (!container.value) return
+  // Высота контейнера, а не проп `height`: панель может быть ниже 380px, и
+  // фиксированная высота обрезала свечи до полоски.
+  const measured = Math.max(120, container.value.clientHeight || props.height)
 
   chart = createChart(container.value, {
-    height: props.height,
+    height: measured,
     autoSize: false,
     layout: { background: { color: 'transparent' }, textColor: token('--muted'), fontSize: 11 },
     grid: {
@@ -308,7 +311,13 @@ function create(): void {
 
   resizeObserver = new ResizeObserver(() => {
     if (!chart || !container.value) return
-    chart.applyOptions({ width: container.value.clientWidth })
+    chart.applyOptions({
+      width: container.value.clientWidth,
+      // Следовать за контейнером по высоте: окно терминала меняет раскладку
+      // (развёрнутый график, свёрнутые осцилляторы), и канвас не должен
+      // оставаться в старой высоте.
+      height: Math.max(120, container.value.clientHeight),
+    })
   })
   resizeObserver.observe(container.value)
 }
@@ -447,7 +456,6 @@ defineExpose({ fitContent })
     <div
       ref="container"
       class="candle__canvas"
-      :style="{ height: `${height}px` }"
       aria-hidden="true"
     />
 
@@ -466,6 +474,8 @@ defineExpose({ fitContent })
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
   width: 100%;
 }
 
@@ -514,6 +524,8 @@ defineExpose({ fitContent })
 .candle__canvas {
   width: 100%;
   min-width: 0;
+  flex: 1 1 auto;
+  min-height: 140px;
 }
 
 .candle__empty {

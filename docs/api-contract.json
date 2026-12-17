@@ -594,6 +594,17 @@
        "description": "Момент решения: available_at <= cutoff",
        "title": "Cutoff"
       }
+     },
+     {
+      "name": "latest",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Вернуть последние `limit` баров вместо первых. Графику нужны свежие данные: пагинация от начала истории показывала 2024 год.",
+       "default": false,
+       "title": "Latest"
+      }
      }
     ],
     "requestBody": null,

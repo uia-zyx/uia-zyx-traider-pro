@@ -19,6 +19,7 @@ import {
   Database,
   ListChecks,
   Settings,
+  FileText,
 } from 'lucide-vue-next'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useTasksStore } from '@/stores/tasks'
@@ -57,6 +58,7 @@ const GROUPS: NavGroup[] = [
     title: 'Исследования',
     items: [
       { name: 'screener', label: 'Скринер', icon: Funnel, hint: 'Отбор акций MOEX' },
+      { name: 'reports', label: 'Отчёты', icon: FileText, hint: 'Результаты и выгрузка' },
       { name: 'lab', label: 'Лаборатория', icon: FlaskConical, hint: 'Обучение моделей' },
       { name: 'models', label: 'Модели', icon: Layers, hint: 'Сравнение и допуск' },
       { name: 'simulations', label: 'Симуляции', icon: CirclePlay, hint: 'Повтор истории без будущего' },

@@ -42,6 +42,7 @@ const inputRef = ref<HTMLInputElement | null>(null)
 const NAV_COMMANDS: Command[] = [
   { id: 'nav-overview', label: 'Обзор', hint: 'Состояние рынка и задач', group: 'Экраны', to: { name: 'overview' } },
   { id: 'nav-screener', label: 'Скринер', hint: 'Отбор акций MOEX', group: 'Экраны', to: { name: 'screener' } },
+  { id: 'nav-reports', label: 'Отчёты', hint: 'Результаты и выгрузка', group: 'Экраны', to: { name: 'reports' } },
   { id: 'nav-lab', label: 'Лаборатория', hint: 'Обучение моделей', group: 'Экраны', to: { name: 'lab' } },
   { id: 'nav-models', label: 'Модели', hint: 'Сравнение и допуск', group: 'Экраны', to: { name: 'models' } },
   { id: 'nav-simulations', label: 'Симуляции', hint: 'Повтор истории без будущего', group: 'Экраны', to: { name: 'simulations' } },
