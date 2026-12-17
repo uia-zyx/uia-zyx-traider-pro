@@ -1,0 +1,13 @@
+[
+  {
+    "algorithm": "Huber",
+    "net_pnl_pct_mean": 0.0,
+    "net_pnl_pct_worst": 0.0,
+    "max_drawdown_worst": 0.0,
+    "turnover_mean": 0.0,
+    "trade_count_mean": 0,
+    "spearman_mean": 0.0783,
+    "positive_folds": 0,
+    "fold_count": 3
+  }
+]

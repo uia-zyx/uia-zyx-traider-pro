@@ -1,0 +1,74 @@
+[
+  {
+    "algorithm": "Ridge",
+    "net_pnl_pct_mean": 0.0,
+    "net_pnl_pct_worst": 0.0,
+    "max_drawdown_worst": 0.0,
+    "turnover_mean": 0.0,
+    "trade_count_mean": 0,
+    "spearman_mean": 0.0376,
+    "positive_folds": 0,
+    "fold_count": 3
+  },
+  {
+    "algorithm": "ElasticNet",
+    "error": "TypeError: SklearnModel.__init__() got an unexpected keyword argument 'params'"
+  },
+  {
+    "algorithm": "Huber",
+    "error": "TypeError: SklearnModel.__init__() got an unexpected keyword argument 'params'"
+  },
+  {
+    "algorithm": "Quantile",
+    "error": "TypeError: SklearnModel.__init__() got an unexpected keyword argument 'params'"
+  },
+  {
+    "algorithm": "RandomForest",
+    "error": "TypeError: SklearnModel.__init__() got an unexpected keyword argument 'params'"
+  },
+  {
+    "algorithm": "ExtraTrees",
+    "error": "TypeError: SklearnModel.__init__() got an unexpected keyword argument 'params'"
+  },
+  {
+    "algorithm": "HistGradientBoosting",
+    "error": "ValidationError: HistGradientBoosting не является GBDT-адаптером"
+  },
+  {
+    "algorithm": "LightGBM",
+    "error": "OSError: libgomp.so.1: cannot open shared object file: No such file or directory"
+  },
+  {
+    "algorithm": "CatBoost",
+    "net_pnl_pct_mean": 0.0,
+    "net_pnl_pct_worst": 0.0,
+    "max_drawdown_worst": 0.0,
+    "turnover_mean": 0.0,
+    "trade_count_mean": 0,
+    "spearman_mean": 0.0837,
+    "positive_folds": 0,
+    "fold_count": 3
+  },
+  {
+    "algorithm": "Momentum",
+    "net_pnl_pct_mean": 0.0,
+    "net_pnl_pct_worst": 0.0,
+    "max_drawdown_worst": 0.0,
+    "turnover_mean": 0.0,
+    "trade_count_mean": 0,
+    "spearman_mean": -0.0298,
+    "positive_folds": 0,
+    "fold_count": 3
+  },
+  {
+    "algorithm": "MeanReversion",
+    "net_pnl_pct_mean": 0.712,
+    "net_pnl_pct_worst": 0.0,
+    "max_drawdown_worst": -6.918,
+    "turnover_mean": 32.44,
+    "trade_count_mean": 160,
+    "spearman_mean": 0.0486,
+    "positive_folds": 1,
+    "fold_count": 3
+  }
+]
