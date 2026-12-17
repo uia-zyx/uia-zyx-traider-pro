@@ -42,8 +42,15 @@ from . import backtest as BT
 from .execution import CostModel, ExecutionState, OrderIntent, _money, _price
 from .gbdt import dependency_report
 from .registry import get_algorithm
+from .trading_rules import TradingGate, TradingRules, session_of
 
-RL_IMPL_VERSION = "4"
+RL_IMPL_VERSION = "5"
+
+#: Weight of the drawdown increase in the reward (spec §3: log NAV change minus
+#: ``0.25`` of the *increase* in drawdown). Without it a policy is free to earn
+#: the same return through a much larger swing, and the comparison with a
+#: buy-and-hold baseline stops meaning anything.
+DRAWDOWN_PENALTY = 0.25
 
 #: Adapters implemented here. Adding a name here without a branch in
 #: :func:`_adapter_for` would advertise a model that cannot run, so the mapping
@@ -180,9 +187,16 @@ class EnvConfig:
 
     @property
     def observation_size(self) -> int:
-        """Per-asset features + current weights + tradability mask + cash weight."""
+        """Per-asset features + current weights + tradability mask + cash + clock.
+
+        The last entry is the *session progress*: the fraction of the trading
+        session which has already elapsed. A policy that cannot tell the first
+        bar of a session from the last has no way to learn to close a position
+        before the close, which is exactly what a day-trading preset requires
+        (audit R9).
+        """
         per_asset = max(1, int(self.n_features)) + 2
-        return self.n_instruments * per_asset + 1
+        return self.n_instruments * per_asset + 2
 
     @property
     def cost_model(self) -> CostModel:
@@ -241,6 +255,9 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         volumes: np.ndarray | None = None,
         start_step: int = 0,
         end_step: int | None = None,
+        decision_mask: np.ndarray | None = None,
+        rules: TradingRules | None = None,
+        sessions: np.ndarray | None = None,
     ) -> None:
         if features.ndim == 2:
             features = features[:, :, None]
@@ -275,13 +292,36 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
             raise ValueError("environment window is too short")
         self.n_steps = n_steps
         self.n_instruments = n_instruments
+        # Which steps the model is allowed to *decide* on. The benchmarks trade
+        # only on decision steps; without this mask the policy traded on every
+        # bar and paid commissions the baseline never paid, so RL could not win
+        # (audit R1). ``None`` means "every step is a decision bar".
+        if decision_mask is None:
+            self.decision_mask = np.ones(n_steps, dtype=bool)
+        else:
+            mask = np.asarray(decision_mask, dtype=bool).reshape(-1)
+            if mask.size != n_steps:
+                raise ValueError("decision_mask must have one entry per step")
+            self.decision_mask = mask
+        self.rules = rules or TradingRules()
+        self.gate = TradingGate(rules=self.rules)
+        self.sessions = (
+            np.zeros(n_steps, dtype=np.int64)
+            if sessions is None
+            else np.asarray(sessions, dtype=np.int64).reshape(-1)
+        )
+        if self.sessions.size != n_steps:
+            raise ValueError("sessions must have one entry per step")
         self._rng = np.random.default_rng(self.config.seed)
         self._step = self.start_step
         self._state = self._fresh_state()
         self._nav_history: list[float] = []
+        self._exposure_history: list[float | None] = []
         self._pending: list[tuple[int, np.ndarray]] = []
         self._turnover = Decimal("0")
         self._peak_nav = float(self._state.equity())
+        self._drawdown_penalty = 0.0
+        self._decisions_made = 0
         self.action_space = _box(0.0, 1.0, (self.config.n_actions,))
         self.observation_space = _box(
             -np.inf, np.inf, (self.config.observation_size,)
@@ -333,6 +373,20 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
             return 0.0
         return max(0.0, min(1.0, float(self._state.cash) / equity))
 
+    def _session_progress(self, step: int) -> float:
+        """Fraction of the session elapsed at ``step``, in ``[0, 1]``.
+
+        The policy needs to know how much of the day is left before it decides
+        whether holding is still worth the risk (audit R9). A step outside every
+        session reports ``1.0`` — "the session is over" — rather than a guess.
+        """
+        marker = int(self.sessions[step])
+        same = np.flatnonzero(self.sessions == marker)
+        if same.size <= 1:
+            return 1.0
+        position = int(np.searchsorted(same, step))
+        return float(position) / float(same.size - 1)
+
     def _observation(self) -> np.ndarray:
         step = min(self._step, self.n_steps - 1)
         tradable = self.tradable[step].astype(np.float64)
@@ -347,6 +401,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
                 self._current_weights(),
                 tradable,
                 np.array([self._cash_weight()], dtype=np.float64),
+                np.array([self._session_progress(step)], dtype=np.float64),
             ]
         )
         return np.nan_to_num(observation, nan=0.0, posinf=0.0, neginf=0.0)
@@ -379,8 +434,12 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         self._step = self.start_step
         self._state = self._fresh_state()
         self._nav_history = []
+        self._exposure_history = []
         self._pending = []
         self._turnover = Decimal("0")
+        self._drawdown_penalty = 0.0
+        self._decisions_made = 0
+        self.gate.reset()
         self._mark(self._step)
         self._peak_nav = float(self._state.equity())
         return self._observation(), {}
@@ -391,27 +450,68 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         decision_step = self._step
         next_step = decision_step + 1
         nav_before = float(self._state.equity())
-        targets = self.action_to_targets(action)
+        session = int(self.sessions[decision_step])
 
-        # A decision becomes executable only after ``latency_steps`` bars. With
-        # the default latency of one it fills on the next quote; with two it is
-        # held one step and can never fill on the bar that produced it (P07).
-        latency = max(1, int(self.config.latency_steps))
-        self._pending.append((decision_step + latency, targets))
+        # A decision is only *produced* on a bar the fold declared a decision
+        # bar, and only when the revisit schedule allows it. On every other bar
+        # the environment holds the previous target: it neither rebalances nor
+        # charges a commission (audit R1, R8).
+        if self.decision_mask[decision_step] and self.gate.due(decision_step, session):
+            desired = self.action_to_targets(action)
+            held = self._current_weights()
+            admitted = self.gate.filter(
+                step=decision_step,
+                targets={
+                    name: float(desired[index])
+                    for index, name in enumerate(self._instrument_ids())
+                },
+                held={
+                    name: float(held[index])
+                    for index, name in enumerate(self._instrument_ids())
+                },
+                instrument_order=self._instrument_ids(),
+            )
+            targets = np.asarray(
+                [admitted.get(name, 0.0) for name in self._instrument_ids()],
+                dtype=np.float64,
+            )
+            self._decisions_made += 1
+            latency = max(1, int(self.config.latency_steps))
+            self._pending.append((decision_step + latency, targets))
+        else:
+            if self.decision_mask[decision_step]:
+                self.gate.decisions_skipped_rebalance += 1
 
         quotes = self._mark(next_step)
         self._execute_due(next_step, quotes)
 
         nav_after = float(self._state.equity())
-        reward = math.log(nav_after / nav_before) if nav_before > 0 and nav_after > 0 else 0.0
+        log_return = math.log(nav_after / nav_before) if nav_before > 0 and nav_after > 0 else 0.0
+        previous_peak = self._peak_nav
         self._peak_nav = max(self._peak_nav, nav_after)
+        drawdown = 0.0 if self._peak_nav <= 0 else (nav_after - self._peak_nav) / self._peak_nav
+        previous_drawdown = (
+            0.0 if previous_peak <= 0 else (nav_before - previous_peak) / previous_peak
+        )
+        # Drawdown is a non-negative fraction; only an *increase* is penalised,
+        # so recovering from a trough is never punished (spec §3).
+        penalty = DRAWDOWN_PENALTY * max(0.0, (-drawdown) - (-previous_drawdown))
+        self._drawdown_penalty += penalty
+        reward = log_return - penalty
         self._nav_history.append(nav_after)
+        # Exposure is measured, not assumed: the report's «средняя доля в рынке»
+        # was always «—» for RL because the episode recorded only NAV.
+        position_value = float(self._state.position_value())
+        self._exposure_history.append(
+            round(position_value / nav_after, 6) if nav_after > 0 else None
+        )
         self._step = next_step
         terminated = self._step >= self.end_step
-        drawdown = 0.0 if self._peak_nav <= 0 else (nav_after - self._peak_nav) / self._peak_nav
         info = {
             "nav": round(nav_after, 2),
-            "net_return": round(reward, 8),
+            "net_return": round(log_return, 8),
+            "reward": round(float(reward), 8),
+            "reward_drawdown_penalty": round(float(penalty), 8),
             "cash": format(_money(self._state.cash), "f"),
             "positions": sum(
                 1 for quantity in self._state.positions.values() if quantity > 0
@@ -422,6 +522,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
             ),
             "fills": len(self._state.fill_log),
             "pending_orders": len(self._pending),
+            "decisions": self._decisions_made,
             "step": self._step,
         }
         return self._observation(), float(reward), terminated, False, info
@@ -472,6 +573,12 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         final = equity[-1]
         pnl = final - initial
         turnover = float(self._turnover) / initial if initial else 0.0
+        commission = sum(
+            (fill.commission for fill in self._state.fill_log), Decimal("0")
+        )
+        slippage = sum(
+            (fill.slippage for fill in self._state.fill_log), Decimal("0")
+        )
         return {
             "initial_cash": format(_money(Decimal(str(initial))), "f"),
             "final_equity": format(_money(Decimal(str(round(final, 2)))), "f"),
@@ -481,16 +588,47 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
             "turnover": round(turnover, 6),
             "trade_count": len(self._state.fill_log),
             "steps": len(self._nav_history),
+            # Commission and slippage are reported apart: their sum was called
+            # "commission" in the audit, which overstated the broker fee by the
+            # modelled impact (audit R10).
             "fees_paid": format(_money(self._state.fees_paid), "f"),
+            "commission_paid": format(_money(commission), "f"),
+            "slippage_paid": format(_money(slippage), "f"),
             "realized_pnl": format(_money(self._state.realized_pnl), "f"),
             "partial_fills": sum(
                 1 for item in self._state.skipped if item.get("reason") == "partial_fill"
             ),
             "skipped_count": len(self._state.skipped),
+            "decisions": int(self._decisions_made),
+            "drawdown_penalty": round(float(self._drawdown_penalty), 8),
+            "trading_rules": self.gate.to_dict(),
         }
 
     def history(self) -> list[dict[str, Any]]:
         return [fill.to_dict() for fill in self._state.fill_log]
+
+    def nav_history(self) -> list[float]:
+        """The NAV series this episode produced, oldest first."""
+        return list(self._nav_history)
+
+    def equity_curve(self) -> list[dict[str, Any]]:
+        """The curve the report consumes, including measured exposure."""
+        return [
+            {
+                "step": index,
+                "equity": float(value),
+                "exposure": (
+                    self._exposure_history[index]
+                    if index < len(self._exposure_history)
+                    else None
+                ),
+            }
+            for index, value in enumerate(self._nav_history)
+        ]
+
+    def skipped_events(self) -> list[dict[str, Any]]:
+        """Intents that produced no fill, with their reason code."""
+        return [dict(item) for item in self._state.skipped]
 
 
 # ---------------------------------------------------------------------------
@@ -533,6 +671,8 @@ class PolicyAdapter:
         total_timesteps: int = 2000,
         seed: int = 42,
         eval_env: PortfolioEnv | None = None,
+        eval_freq: int = 8192,
+        patience: int = 4,
         **kwargs: Any,
     ) -> PolicyAdapter:
         require_rl_dependencies(self.algorithm_id)
@@ -541,7 +681,19 @@ class PolicyAdapter:
 
         callback = None
         if eval_env is not None:
-            callback = _make_eval_callback(self.algorithm_id, eval_env, seed)
+            # Real early stopping: keep the best weights on the *validation*
+            # window and restore them, stopping after ``patience`` checks with no
+            # improvement. The previous callback passed
+            # ``best_model_save_path=None`` and no patience, so the run always
+            # trained to the end and saved the last (not the best) policy while
+            # the report claimed early stopping (audit R5).
+            callback = _make_eval_callback(
+                self.algorithm_id,
+                eval_env,
+                seed,
+                eval_freq=eval_freq,
+                patience=patience,
+            )
         vec = DummyVecEnv([lambda: env])  # type: ignore[list-item]
         merged = dict(defaults)
         merged.update(_hyperparameters(self.params))
@@ -555,6 +707,12 @@ class PolicyAdapter:
             total_timesteps=int(total_timesteps), progress_bar=False, callback=callback
         )
         self.config = env.config
+        best_restored = False
+        if callback is not None:
+            best = getattr(callback, "_traider_best", None)
+            if best is not None:
+                self.model = best
+                best_restored = True
         self.diagnostics.update(
             {
                 "algorithm": self.algorithm_id,
@@ -565,7 +723,22 @@ class PolicyAdapter:
                 "policy": "MlpPolicy",
                 "post_processing": ["lot_rounding", "risk_projection"],
                 "vector_env": "DummyVecEnv(n_envs=1)",
-                "early_stopping": eval_env is not None,
+                # Reported only when it really happened: a claim the code does
+                # not implement is worse than no claim at all.
+                "early_stopping": bool(eval_env is not None),
+                "eval_freq": int(eval_freq) if eval_env is not None else None,
+                "patience": int(patience) if eval_env is not None else None,
+                "best_checkpoint_restored": best_restored,
+                "best_validation_score": (
+                    getattr(callback, "_traider_best_score", None)
+                    if callback is not None
+                    else None
+                ),
+                "evaluations": (
+                    int(getattr(callback, "_traider_evaluations", 0))
+                    if callback is not None
+                    else 0
+                ),
                 "params": {key: value for key, value in merged.items() if key != "callback"},
             }
         )
@@ -670,27 +843,69 @@ def _sb3_algorithm(algorithm_id: str) -> tuple[Any, dict[str, Any]]:
     )
 
 
-def _make_eval_callback(algorithm_id: str, eval_env: PortfolioEnv, seed: int) -> Any:
-    """Early stopping on the validation window, never on the test tail."""
-    from stable_baselines3.common.callbacks import EvalCallback  # noqa: PLC0415
-    from stable_baselines3.common.monitor import Monitor  # noqa: PLC0415
-    from stable_baselines3.common.vec_env import DummyVecEnv  # noqa: PLC0415
+def _make_eval_callback(
+    algorithm_id: str,
+    eval_env: PortfolioEnv,
+    seed: int,
+    *,
+    eval_freq: int = 8192,
+    patience: int = 4,
+) -> Any:
+    """Early stopping on the validation window, never on the test tail.
 
-    def _factory() -> Any:
-        # ``Monitor`` is what SB3 expects around an evaluation env: without it
-        # episode statistics are incomplete and the library warns on every run.
-        return Monitor(eval_env)
+    The callback evaluates the current policy on the validation environment
+    every ``eval_freq`` steps, keeps the best weights in a temporary SB3 archive
+    and stops after ``patience`` checks without improvement. The best archive is
+    restored by :meth:`PolicyAdapter.fit`, so "we save the best model" is a fact
+    about the code rather than a sentence in a report (audit R5).
 
-    return EvalCallback(
-        DummyVecEnv([_factory]),  # type: ignore[list-item]
-        best_model_save_path=None,
-        log_path=None,
-        eval_freq=256,
-        n_eval_episodes=1,
-        deterministic=True,
-        render=False,
-        verbose=0,
-    )
+    Evaluation happens on validation only: using the held-out tail here would
+    turn the "one evaluation of the frozen candidate" promise into a selection
+    loop over the test period.
+    """
+    from stable_baselines3.common.callbacks import BaseCallback  # noqa: PLC0415
+
+    class _ValidationStopping(BaseCallback):  # type: ignore[misc]
+        def __init__(self) -> None:
+            super().__init__(verbose=0)
+            self._traider_best: Any = None
+            self._traider_best_score: float | None = None
+            self._traider_evaluations = 0
+            self._since_improvement = 0
+            self._archive_dir = tempfile.mkdtemp(prefix="traider-rl-best-")
+
+        def _evaluate(self) -> float:
+            observation, _info = eval_env.reset(seed=int(seed))
+            terminated = truncated = False
+            while not (terminated or truncated):
+                action, _state = self.model.predict(observation, deterministic=True)
+                observation, _reward, terminated, truncated, _info = eval_env.step(action)
+            metrics = eval_env.metrics()
+            # Net return after costs, penalised by the realised drawdown: a
+            # policy that earns the same with a deeper trough is not better.
+            net = float(metrics.get("net_pnl_pct", 0.0) or 0.0)
+            drawdown = abs(float(metrics.get("max_drawdown", 0.0) or 0.0))
+            return net - 0.25 * drawdown
+
+        def _on_step(self) -> bool:
+            if self.n_calls % max(1, int(eval_freq)) != 0:
+                return True
+            self._traider_evaluations += 1
+            score = self._evaluate()
+            if self._traider_best_score is None or score > self._traider_best_score:
+                self._traider_best_score = float(score)
+                self._since_improvement = 0
+                path = Path(self._archive_dir) / "best.zip"
+                self.model.save(str(path))
+                algorithm, _defaults = _sb3_algorithm(algorithm_id)
+                self._traider_best = algorithm.load(str(path), device="cpu")
+            else:
+                self._since_improvement += 1
+                if self._since_improvement >= max(1, int(patience)):
+                    return False
+            return True
+
+    return _ValidationStopping()
 
 
 def _adapter_for(algorithm_id: str) -> PolicyAdapter:
@@ -721,6 +936,9 @@ def build_env(
     volumes: np.ndarray | None = None,
     start_step: int = 0,
     end_step: int | None = None,
+    decision_mask: np.ndarray | None = None,
+    rules: TradingRules | None = None,
+    sessions: np.ndarray | None = None,
 ) -> PortfolioEnv:
     """Construct the environment without importing torch/SB3."""
     return PortfolioEnv(
@@ -733,6 +951,9 @@ def build_env(
         volumes=volumes,
         start_step=start_step,
         end_step=end_step,
+        decision_mask=decision_mask,
+        rules=rules,
+        sessions=sessions,
     )
 
 
@@ -772,6 +993,11 @@ def run_rl(
     eval_available: np.ndarray | None = None,
     eval_tradable: np.ndarray | None = None,
     eval_volumes: np.ndarray | None = None,
+    decision_mask: np.ndarray | None = None,
+    eval_decision_mask: np.ndarray | None = None,
+    rules: TradingRules | None = None,
+    sessions: np.ndarray | None = None,
+    eval_sessions: np.ndarray | None = None,
 ) -> tuple[PolicyAdapter, dict[str, Any]]:
     """Train one RL policy on a train window and evaluate it on a validation one."""
     require_rl_dependencies(algorithm_id)
@@ -783,6 +1009,9 @@ def run_rl(
         costs=costs,
         config=config,
         volumes=volumes,
+        decision_mask=decision_mask,
+        rules=rules,
+        sessions=sessions,
     )
     eval_env = None
     if eval_features is not None and eval_prices is not None:
@@ -798,6 +1027,9 @@ def run_rl(
             costs=costs,
             config=config,
             volumes=eval_volumes,
+            decision_mask=eval_decision_mask,
+            rules=rules,
+            sessions=eval_sessions,
         )
     adapter = _adapter_for(algorithm_id)
     adapter.params = dict(params or {})

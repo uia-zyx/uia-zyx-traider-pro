@@ -41,11 +41,20 @@ from . import backtest as BT
 from . import features as F
 from . import fees as FEES
 from . import graph as G
+from . import presets as RP
 from . import rl
 from . import splits as S
 from . import trainer as T
 from .fees import DEFAULT_COMMISSION_BPS, DEFAULT_SLIPPAGE_BPS
 from .registry import get_algorithm
+from .trading_rules import (
+    DEFAULT_BAND,
+    DEFAULT_MIN_HOLD_BARS,
+    DEFAULT_REBALANCE_BARS,
+    DEFAULT_TURNOVER_CAP,
+    TradingGate,
+    TradingRules,
+)
 
 RL_TRAINER_IMPL_VERSION = "1"
 MAX_RL_SEEDS = 3
@@ -74,6 +83,13 @@ class RLConfig:
     graph: dict[str, Any] | None = None
     params: dict[str, Any] = field(default_factory=dict)
     fee_profile: FEES.FeeProfile | None = None
+    #: Trading rules shared with the benchmarks and the paper executor.
+    min_hold_bars: int = DEFAULT_MIN_HOLD_BARS
+    rebalance_bars: int = DEFAULT_REBALANCE_BARS
+    min_weight_band: float = DEFAULT_BAND
+    turnover_daily_cap: float = DEFAULT_TURNOVER_CAP
+    research_preset: str | None = None
+    preset_notes: list[str] = field(default_factory=list)
 
     def effective(self) -> dict[str, Any]:
         profile = self.fee_profile or FEES.symmetric_profile(
@@ -110,6 +126,15 @@ class RLConfig:
                 "seed": self.seed,
                 "params": dict(self.params),
             },
+            "trading_rules": TradingRules(
+                rebalance_bars=self.rebalance_bars,
+                min_hold_bars=self.min_hold_bars,
+                min_weight_band=self.min_weight_band,
+                turnover_daily_cap=self.turnover_daily_cap,
+            ).to_dict(),
+            "normalization": "standard",
+            "research_preset": self.research_preset,
+            "preset_notes": list(self.preset_notes),
         }
 
 
@@ -166,13 +191,47 @@ def config_from_request(payload: dict[str, Any]) -> RLConfig:
         default_commission_bps=DEFAULT_COMMISSION_BPS,
         default_slippage_bps=DEFAULT_SLIPPAGE_BPS,
     )
+    research_preset = str(payload.get("research_preset") or "").strip() or None
+    try:
+        resolved = RP.resolve_run_limits(research_preset, payload)
+    except KeyError:
+        raise ValidationError(
+            f"неизвестный исследовательский пресет {research_preset!r}",
+            code="unknown_research_preset",
+            field_errors=[
+                {
+                    "field": "research_preset",
+                    "message": "preset not found",
+                    "code": "unknown",
+                }
+            ],
+        ) from None
+    if resolved.get("blocked"):
+        raise ValidationError(
+            "лимиты шире исследовательского пресета",
+            code="preset_limit_conflict",
+            field_errors=[
+                {"field": "risk_limits", "message": message, "code": "conflict"}
+                for message in resolved["blocked"]
+            ],
+        )
+    # The preset also owns the exposure ceiling: a policy trained under "Контроль"
+    # must not take a 25 % single position because the browser asked for it.
+    preset_limits = resolved.get("risk_limits") or {}
+    position_cap = _number(payload, "max_position_weight", 0.20)
+    gross_cap = _number(payload, "max_gross_exposure", 0.85)
+    if preset_limits:
+        position_cap = min(position_cap, float(preset_limits.get("max_position_weight", position_cap)))
+        gross_cap = min(gross_cap, float(preset_limits.get("max_gross_exposure", gross_cap)))
     return RLConfig(
         dataset=dataset,
         algorithm=algorithm,
         preset=preset,
         feature_ids=feature_ids,
         n_folds=max(1, int(payload.get("n_folds") or 3)),
-        horizon_bars=max(1, int(payload.get("horizon_bars") or 3)),
+        horizon_bars=max(
+            1, int(resolved.get("horizon_bars") or payload.get("horizon_bars") or 3)
+        ),
         interval_min=max(1, int(payload.get("interval_min") or 5)),
         test_fraction=float(payload.get("test_fraction") or 0.2),
         seed=int(payload.get("seed") or 42),
@@ -182,12 +241,37 @@ def config_from_request(payload: dict[str, Any]) -> RLConfig:
         slippage_bps=float(fee_profile.slippage_buy_bps),
         max_participation=_number(payload, "max_participation", 0.10),
         initial_cash=str(payload.get("initial_cash") or "1000000"),
-        max_position_weight=_number(payload, "max_position_weight", 0.20),
-        max_gross_exposure=_number(payload, "max_gross_exposure", 0.85),
-        max_positions=max(1, int(payload.get("max_positions") or 10)),
+        max_position_weight=position_cap,
+        max_gross_exposure=gross_cap,
+        max_positions=max(
+            1,
+            int(
+                resolved.get("top_k")
+                or payload.get("max_positions")
+                or payload.get("top_k")
+                or 10
+            ),
+        ),
         graph=graph_payload,
         params=merged_params,
         fee_profile=fee_profile,
+        min_hold_bars=max(0, int(payload.get("min_hold_bars", DEFAULT_MIN_HOLD_BARS))),
+        rebalance_bars=int(
+            resolved.get("rebalance_bars")
+            or max(1, int(payload.get("rebalance_bars", DEFAULT_REBALANCE_BARS)))
+        ),
+        min_weight_band=float(
+            resolved.get("min_weight_band")
+            if resolved.get("min_weight_band") is not None
+            else _number(payload, "min_weight_band", DEFAULT_BAND)
+        ),
+        turnover_daily_cap=float(
+            resolved.get("turnover_daily_cap")
+            if resolved.get("turnover_daily_cap") is not None
+            else _number(payload, "turnover_daily_cap", DEFAULT_TURNOVER_CAP)
+        ),
+        research_preset=str(resolved.get("applied") or "") or None,
+        preset_notes=list(resolved.get("notes") or []),
     )
 
 
@@ -218,10 +302,81 @@ class DenseWindow:
     volumes: np.ndarray | None
     start: int
     end: int
+    #: Steps this window is allowed to *decide* on. ``DenseWindow`` slices a
+    #: continuous range (the environment needs one), but the fold only owns some
+    #: of those steps; the rest are holes the policy must not trade (audit R2).
+    decision_mask: np.ndarray | None = None
+    #: Dense session id per step, so the environment knows when a day starts.
+    sessions: np.ndarray | None = None
 
     @property
     def n_steps(self) -> int:
         return int(self.end - self.start + 1)
+
+    def mask_for(self, steps: np.ndarray) -> np.ndarray:
+        """Boolean mask of ``self``'s local positions that belong to ``steps``."""
+        positions = np.asarray(steps, dtype=np.int64) - int(self.start)
+        mask = np.zeros(self.n_steps, dtype=bool)
+        valid = positions[(positions >= 0) & (positions < self.n_steps)]
+        mask[valid] = True
+        return mask
+
+
+def normalize_features(
+    panel: T.Panel,
+    features: np.ndarray,
+    *,
+    train_indices: np.ndarray,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Standardise observed feature cells with statistics fitted on train only.
+
+    The policy used to consume raw feature magnitudes: a 5-minute return is
+    ``1e-3`` while a volume ratio is ``1e1``, so the first layers of the network
+    saw a single dominant input and every algorithm collapsed to a constant
+    action (audit R3). Missing cells stay missing by construction: only the
+    ``(step, instrument)`` pairs that the panel actually carries are touched,
+    the zero-filled holes keep their availability mask.
+
+    The statistics are returned so the artifact can restore them at inference.
+    """
+    rows = np.asarray(train_indices, dtype=np.int64)
+    if rows.size == 0:
+        stats = {
+            "kind": "standard",
+            "mean": np.zeros(features.shape[-1], dtype=np.float64),
+            "scale": np.ones(features.shape[-1], dtype=np.float64),
+            "n_train": 0,
+        }
+        return features.copy(), stats
+    train_matrix = np.asarray(panel.matrix[rows], dtype=np.float64)
+    train_matrix = np.where(np.isfinite(train_matrix), train_matrix, np.nan)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = np.nanmean(train_matrix, axis=0)
+        std = np.nanstd(train_matrix, axis=0)
+    mean = np.nan_to_num(mean, nan=0.0, posinf=0.0, neginf=0.0)
+    # A constant column carries no information; a scale of 1 keeps it inert
+    # instead of turning it into NaN or amplifying rounding noise.
+    std = np.nan_to_num(std, nan=0.0, posinf=0.0, neginf=0.0)
+    scale = np.where(std > 1e-12, std, 1.0)
+    result = features.copy()
+    observed_steps = np.asarray(panel.step_index, dtype=np.int64)
+    observed_instruments = np.asarray(panel.step_instrument, dtype=np.int64)
+    # Statistics come from train rows only, but they are applied to **every**
+    # observed cell: fitting on train and transforming only the validation half
+    # would put the two halves on different scales, which is the mirror image of
+    # the trainer's original defect (audit P0 «разные шкалы входа»).
+    for position in range(observed_steps.size):
+        step = int(observed_steps[position])
+        instrument = int(observed_instruments[position])
+        result[step, instrument, :] = (result[step, instrument, :] - mean) / scale
+    stats = {
+        "kind": "standard",
+        "mean": mean,
+        "scale": scale,
+        "n_train": int(rows.size),
+        "fitted_on": "train_only",
+    }
+    return result, stats
 
 
 def dense_arrays(panel: T.Panel) -> tuple[np.ndarray, np.ndarray | None]:
@@ -255,7 +410,15 @@ def window_of(
     volumes: np.ndarray | None,
     steps: np.ndarray,
 ) -> DenseWindow:
-    """Slice the dense arrays to the contiguous step range covering ``steps``."""
+    """Slice the dense arrays to the contiguous step range covering ``steps``.
+
+    The environment needs a continuous grid, but the fold owns only the steps in
+    ``steps``. Those two facts used to be conflated: the window admitted every
+    step between ``min`` and ``max``, so on a sparse panel the policy decided on
+    bars it had never observed (their features were zero-filled) and the
+    benchmarks were compared against a policy that traded far more often than
+    they did (audit R2). The mask and the session clock travel with the window.
+    """
     if steps.size == 0:
         raise ValidationError("пустое окно наблюдений", code="empty_window")
     start = int(np.min(steps))
@@ -266,7 +429,7 @@ def window_of(
             code="window_too_short",
             details={"start": start, "end": end},
         )
-    return DenseWindow(
+    window = DenseWindow(
         features=features[start : end + 1],
         prices=panel.prices[start : end + 1],
         available=panel.available[start : end + 1],
@@ -275,6 +438,24 @@ def window_of(
         start=start,
         end=end,
     )
+    window.decision_mask = window.mask_for(np.unique(np.asarray(steps, dtype=np.int64)))
+    window.sessions = step_sessions(panel)[start : end + 1]
+    return window
+
+
+def step_sessions(panel: T.Panel) -> np.ndarray:
+    """Session id per dense step, from the panel's own bar timestamps."""
+    cached = getattr(panel, "_step_sessions", None)
+    if cached is not None:
+        return cached
+    from .trading_rules import session_of
+
+    sessions = session_of(list(panel.steps))
+    try:
+        panel._step_sessions = sessions  # type: ignore[attr-defined]
+    except (AttributeError, TypeError):  # pragma: no cover - slots panel
+        pass
+    return sessions
 
 
 def env_config(config: RLConfig, panel: T.Panel) -> rl.EnvConfig:
@@ -301,7 +482,7 @@ def env_config(config: RLConfig, panel: T.Panel) -> rl.EnvConfig:
     )
 
 
-def _env(window: DenseWindow, config: rl.EnvConfig) -> rl.PortfolioEnv:
+def _env(window: DenseWindow, config: rl.EnvConfig, rules: TradingRules | None = None) -> rl.PortfolioEnv:
     if window.features.ndim == 2:
         features = window.features[:, :, None]
     else:
@@ -313,7 +494,26 @@ def _env(window: DenseWindow, config: rl.EnvConfig) -> rl.PortfolioEnv:
         tradable=window.tradable,
         volumes=window.volumes,
         config=config,
+        decision_mask=window.decision_mask,
+        rules=rules,
+        sessions=window.sessions,
     )
+
+
+def _window_labels(panel: T.Panel, window: "DenseWindow") -> dict[str, str]:
+    """Resolve the fill log's instrument keys to tickers.
+
+    The environment is built with the panel's own ``instrument_ids``, which are
+    opaque hashes. A report that lists «inst_249e34841ba787bd90df» per row cannot
+    be audited, so the same directory lookup the supervised report uses maps
+    them to MOEX tickers. ``asset_N`` keys are kept as a defensive case for a
+    window built without ids.
+    """
+    panel_labels = T._instrument_labels(panel)
+    labels = {str(name): panel_labels.get(str(name), str(name)) for name in panel.instrument_ids}
+    for index in range(window.prices.shape[1]):
+        labels.setdefault(f"asset_{index}", f"asset_{index}")
+    return labels
 
 
 def _benchmarks(
@@ -321,12 +521,24 @@ def _benchmarks(
     *,
     config: RLConfig,
     decision_steps: np.ndarray,
+    rules: TradingRules | None = None,
 ) -> dict[str, Any]:
-    """Cash / equal / momentum on the same window and the same engine."""
+    """Cash / equal / momentum on the same window, bars and engine as the policy.
+
+    The mask handed to the backtest is the *same* rebalance schedule the policy
+    runs on. A benchmark that rebalanced on every bar while the policy was
+    throttled (or the other way round) would compare two different trading
+    frequencies and call the difference alpha.
+    """
+    active = rules or TradingRules()
     mask = np.zeros(window.n_steps, dtype=bool)
-    for step in decision_steps:
+    gated = TradingGate(rules=active)
+    for step in np.unique(np.asarray(decision_steps, dtype=np.int64)):
         position = int(step) - window.start
-        if 0 <= position < window.n_steps:
+        if not 0 <= position < window.n_steps:
+            continue
+        session = int(window.sessions[position]) if window.sessions is not None else 0
+        if gated.due(int(step), session):
             mask[position] = True
     profile = config.fee_profile or FEES.symmetric_profile(
         commission_bps=config.commission_bps, slippage_bps=config.slippage_bps
@@ -339,24 +551,47 @@ def _benchmarks(
     )
     results: dict[str, Any] = {}
     n_steps, n_instruments = window.prices.shape
-    for kind in ("cash", "equal", "momentum"):
+    for kind in ("cash", "equal", "equal_buy_hold", "momentum"):
         scores = None
         if kind == "momentum":
             scores = _momentum_scores(window.prices, lookback=20)
         weights = BT.benchmark_weights(
             n_steps, n_instruments, kind=kind, scores=scores, top_k=config.max_positions
         )
-        outcome = BT.simulate_portfolio(
-            {},
-            weights,
-            prices=window.prices,
-            available=window.available,
-            decision_mask=mask,
-            instrument_ids=[f"asset_{index}" for index in range(n_instruments)],
-            lots=[1] * n_instruments,
-            costs=costs,
-            volumes=window.volumes,
-        )
+        if kind == "equal_buy_hold":
+            # One purchase, then hold: the same "buy the basket and do nothing"
+            # baseline the supervised path reports. Without it the policy was
+            # compared only against strategies that also trade every few bars,
+            # so beating them said nothing about beating a passive investor.
+            single = np.zeros(n_steps, dtype=bool)
+            start = int(np.min(np.asarray(decision_steps, dtype=np.int64))) - window.start
+            start = min(max(0, start), max(0, n_steps - 1))
+            single[start] = True
+            weights = np.zeros((n_steps, n_instruments), dtype=np.float64)
+            weights[start, :] = 1.0 / n_instruments
+            outcome = BT.simulate_portfolio(
+                {},
+                weights,
+                prices=window.prices,
+                available=window.available,
+                decision_mask=single,
+                instrument_ids=[f"asset_{index}" for index in range(n_instruments)],
+                lots=[1] * n_instruments,
+                costs=costs,
+                volumes=window.volumes,
+            )
+        else:
+            outcome = BT.simulate_portfolio(
+                {},
+                weights,
+                prices=window.prices,
+                available=window.available,
+                decision_mask=mask,
+                instrument_ids=[f"asset_{index}" for index in range(n_instruments)],
+                lots=[1] * n_instruments,
+                costs=costs,
+                volumes=window.volumes,
+            )
         results[kind] = outcome.metrics
     return results
 
@@ -402,9 +637,22 @@ def run_rl_fold(
 ) -> dict[str, Any]:
     train_steps = steps_of(panel, np.asarray(fold.train_indices))
     validation_steps = steps_of(panel, np.asarray(fold.validation_indices))
-    train_window = window_of(panel, features, volumes, train_steps)
-    validation_window = window_of(panel, features, volumes, validation_steps)
+    # Standardise once per fold, on train rows only, then slice both windows:
+    # the policy and its evaluation must see the same transform (audit R3).
+    scaled_features, scaler_stats = normalize_features(
+        panel, features, train_indices=np.asarray(fold.train_indices, dtype=np.int64)
+    )
+    train_window = window_of(panel, scaled_features, volumes, train_steps)
+    validation_window = window_of(panel, scaled_features, volumes, validation_steps)
     env_cfg = env_config(config, panel)
+    # One rule set for the environment and the benchmarks: the comparison is
+    # only meaningful if both pay the same commissions on the same bars.
+    rules = TradingRules(
+        rebalance_bars=int(config.rebalance_bars),
+        min_hold_bars=int(config.min_hold_bars),
+        min_weight_band=float(config.min_weight_band),
+        turnover_daily_cap=float(config.turnover_daily_cap),
+    )
     adapter, metrics = rl.run_rl(
         algorithm_id=config.algorithm,
         features=train_window.features,
@@ -421,11 +669,17 @@ def run_rl_fold(
         eval_available=validation_window.available,
         eval_tradable=validation_window.tradable,
         eval_volumes=validation_window.volumes,
+        decision_mask=train_window.decision_mask,
+        eval_decision_mask=validation_window.decision_mask,
+        rules=rules,
+        sessions=train_window.sessions,
+        eval_sessions=validation_window.sessions,
     )
     benchmarks = _benchmarks(
         validation_window,
         config=config,
         decision_steps=validation_steps,
+        rules=rules,
     )
     return {
         "fold": int(fold.fold_index),
@@ -439,6 +693,24 @@ def run_rl_fold(
             "n_validation_steps": int(validation_window.n_steps),
             "n_train": int(fold.n_train),
             "n_validation": int(fold.n_validation),
+            "decision_steps_train": int(np.count_nonzero(train_window.decision_mask))
+            if train_window.decision_mask is not None
+            else int(train_window.n_steps),
+            "decision_steps_validation": int(
+                np.count_nonzero(validation_window.decision_mask)
+            )
+            if validation_window.decision_mask is not None
+            else int(validation_window.n_steps),
+            "feature_scaling": {
+                "kind": scaler_stats["kind"],
+                "fitted_on": scaler_stats["fitted_on"],
+                "n_train": int(scaler_stats["n_train"]),
+            },
+        },
+        "scaler": {
+            "mean": [float(value) for value in scaler_stats["mean"]],
+            "scale": [float(value) for value in scaler_stats["scale"]],
+            "fitted_on": scaler_stats["fitted_on"],
         },
         "benchmarks": benchmarks,
         "adapter": adapter,
@@ -446,24 +718,54 @@ def run_rl_fold(
 
 
 def aggregate(outcomes: list[dict[str, Any]]) -> dict[str, Any]:
+    """Per-configuration summary across **all** folds and seeds.
+
+    The previous selection took ``max`` over fold×seed pairs, which is a lottery:
+    one lucky seed became "the model" and the spread was never reported
+    (audit R6). A configuration is now described by its mean, its worst fold and
+    its worst seed, so a fragile result is visibly fragile.
+    """
     if not outcomes:
-        return {"fold_count": 0}
+        return {"fold_count": 0, "runs": 0, "positive_fold_fraction": None}
     keys = ("net_pnl_pct", "max_drawdown", "turnover", "trade_count")
     aggregated: dict[str, Any] = {
         "fold_count": len({item["fold"] for item in outcomes}),
         "runs": len(outcomes),
+        "seeds": sorted({int(item.get("seed", 0)) for item in outcomes}),
     }
     for key in keys:
         values = [float(item["metrics"].get(key, 0.0)) for item in outcomes]
         aggregated[f"{key}_mean"] = round(float(np.mean(values)), 6)
         aggregated[f"{key}_std"] = round(float(np.std(values)), 6)
+        aggregated[f"{key}_worst"] = round(
+            float(min(values) if key != "max_drawdown" else min(values)), 6
+        )
     aggregated["max_drawdown_worst"] = round(
         min(float(item["metrics"].get("max_drawdown", 0.0)) for item in outcomes), 6
     )
+    nets = [float(item["metrics"].get("net_pnl_pct", 0.0)) for item in outcomes]
+    aggregated["positive_fold_fraction"] = round(
+        sum(1 for value in nets if value > 0) / len(nets), 6
+    )
+    aggregated["worst_run_net_pnl_pct"] = round(min(nets), 6)
+    aggregated["best_run_net_pnl_pct"] = round(max(nets), 6)
     aggregated["folds"] = [
         {key: value for key, value in item.items() if key != "adapter"} for item in outcomes
     ]
     return aggregated
+
+
+def selection_score(aggregated: dict[str, Any]) -> float:
+    """Pre-declared ranking of one configuration, not of one lucky run.
+
+    Median net return is not available with a handful of runs, so the score is
+    the mean net return *minus* half the worst run's shortfall: a configuration
+    that only works in its best fold cannot win on its best fold alone.
+    """
+    mean = float(aggregated.get("net_pnl_pct_mean", 0.0) or 0.0)
+    worst = float(aggregated.get("worst_run_net_pnl_pct", 0.0) or 0.0)
+    drawdown = abs(float(aggregated.get("max_drawdown_worst", 0.0) or 0.0))
+    return mean + 0.5 * worst - 0.25 * drawdown
 
 
 # ---------------------------------------------------------------------------
@@ -650,14 +952,66 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
                 )
                 done += 1
         cv = aggregate(outcomes)
-        best = max(outcomes, key=lambda item: float(item["metrics"].get("net_pnl_pct", 0.0)))
+        # Selection happens on **seed aggregates**, never on a single fold×seed
+        # pair: the previous ``max(...)`` picked the luckiest run and presented it
+        # as "the model", which is how a fragile policy became a candidate
+        # (audit R6). Every seed is scored by its own mean across folds, and the
+        # winner is the one that survives the pre-declared rule.
+        by_seed: dict[int, list[dict[str, Any]]] = {}
+        for item in outcomes:
+            by_seed.setdefault(int(item.get("seed", 0)), []).append(item)
+        seed_scores: dict[int, float] = {}
+        seed_aggregates: dict[int, dict[str, Any]] = {}
+        for seed_value, items in by_seed.items():
+            aggregate_for_seed = aggregate(items)
+            seed_aggregates[seed_value] = aggregate_for_seed
+            seed_scores[seed_value] = selection_score(aggregate_for_seed)
+        winning_seed = max(seed_scores, key=lambda value: seed_scores[value])
+        seed_runs = by_seed[winning_seed]
+        # Within the winning seed the representative run is its *median* fold, so
+        # the artifact is not the best-looking fold of an already chosen seed.
+        ordered = sorted(
+            seed_runs, key=lambda item: float(item["metrics"].get("net_pnl_pct", 0.0))
+        )
+        best = ordered[len(ordered) // 2]
+        cv["selection"] = {
+            "rule": "mean_across_folds_then_seed",
+            "seeds": {str(key): round(value, 6) for key, value in seed_scores.items()},
+            "winning_seed": int(winning_seed),
+            "representative_fold": int(best["fold"]),
+            "seed_aggregates": {
+                str(key): {
+                    "net_pnl_pct_mean": value.get("net_pnl_pct_mean"),
+                    "worst_run_net_pnl_pct": value.get("worst_run_net_pnl_pct"),
+                    "positive_fold_fraction": value.get("positive_fold_fraction"),
+                    "max_drawdown_worst": value.get("max_drawdown_worst"),
+                }
+                for key, value in seed_aggregates.items()
+            },
+        }
 
         ctx.progress(0.84, stage="test", message="Оценка отложенной выборки (один раз)")
         # Selection happened on validation; the test tail is now evaluated once
         # with the already-chosen policy. No re-tuning follows this point.
         test_steps = steps_of(panel, np.asarray(fold_set.test_indices))
-        test_window = window_of(panel, features, volumes, test_steps)
-        test_env = _env(test_window, env_config(config, panel))
+        # The scaler is fitted on **train** rows only, then applied to the test
+        # window: fitting it on test rows (or on their statistics) would leak the
+        # held-out distribution into the observation the policy sees.
+        train_rows = np.concatenate(
+            [np.asarray(fold.train_indices, dtype=np.int64) for fold in fold_set.folds]
+        )
+        scaled_all, _scaler_stats = normalize_features(
+            panel, features, train_indices=np.unique(train_rows)
+        )
+        test_window = window_of(panel, scaled_all, volumes, test_steps)
+
+        test_rules = TradingRules(
+            rebalance_bars=int(config.rebalance_bars),
+            min_hold_bars=int(config.min_hold_bars),
+            min_weight_band=float(config.min_weight_band),
+            turnover_daily_cap=float(config.turnover_daily_cap),
+        )
+        test_env = _env(test_window, env_config(config, panel), test_rules)
         test_metrics = rl.evaluate_policy(best["adapter"], test_env, seed=config.seed)
         test_payload = {
             "available": True,
@@ -666,9 +1020,37 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
                 test_window,
                 config=config,
                 decision_steps=test_steps,
+                rules=test_rules,
             ),
             "note": "отложенная выборка оценена один раз после выбора конфигурации",
         }
+        # The same trading report the supervised path produces, built from the
+        # policy's own fill log: the lab screen renders one shape for both.
+        from .report import build_trading_report
+
+        report = build_trading_report(
+            metrics=test_metrics,
+            equity=test_env.equity_curve(),
+            fills=test_env.history(),
+            skipped=test_env.skipped_events(),
+            # ``steps`` must be indexed by the same absolute step number the fills
+            # carry (``executed_at``). Passing the window-local range made every
+            # fill land on a distinct "day" — a real run reported «1 648 дней со
+            # сделками» on a 148-day window.
+            steps=list(panel.steps),
+            instrument_labels=_window_labels(panel, test_window),
+            extra={
+                "decisions": test_metrics.get("decisions"),
+                "trading_rules": test_metrics.get("trading_rules"),
+                "drawdown_penalty": test_metrics.get("drawdown_penalty"),
+                "evaluations": best["adapter"].diagnostics.get("evaluations"),
+                "best_checkpoint_restored": best["adapter"].diagnostics.get(
+                    "best_checkpoint_restored"
+                ),
+            },
+        ).to_dict()
+        test_payload["report"] = report
+
 
         ctx.progress(0.92, stage="artifact", message="Сохранение артефакта политики")
         manifest = rl.save_policy_artifact(
@@ -692,8 +1074,7 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
             cv=cv,
             test=test_payload,
             benchmarks=cv.get("folds", [{}])[0].get("benchmarks", {}) if outcomes else {},
-            warnings=warnings,
-        )
+            warnings=warnings,        )
         model = _persist_model(
             experiment_id=experiment_id,
             config=config,
