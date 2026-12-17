@@ -87,13 +87,46 @@ DEFAULT_SCREENER_HORIZON_DAYS = 5
 #: research/renderers; day-based screener runs convert via TRADING_MINUTES_PER_DAY).
 SCREENER_HORIZONS: tuple[int, ...] = (5, 15, 30, 60, 120, 180, 360)
 
+#: Внутридневная сетка удержания: от 15 минут до 6 часов торговли за один вход.
+#: Верхняя граница — ровно одна торговая сессия 10:00–18:40, поэтому позиция не
+#: переносится через ночь.
+INTRADAY_HORIZONS: tuple[int, ...] = (
+    15,
+    30,
+    45,
+    60,
+    90,
+    120,
+    150,
+    180,
+    210,
+    240,
+    270,
+    300,
+    330,
+    360,
+)
+
+#: Горизонты, по которым отчёт строит срезы «вход × удержание».
+INTRADAY_REPORT_HORIZONS: tuple[int, ...] = (15, 30, 60, 120, 180, 240, 300, 360)
+
+#: Допустимый диапазон удержания одного входа, в минутах.
+MIN_INTRADAY_HORIZON_MIN = 15
+MAX_INTRADAY_HORIZON_MIN = 360
+
 #: Horizons in minutes for the day-based screener grid.
 SCREENER_HORIZONS_MINUTES: tuple[int, ...] = tuple(
     days * TRADING_MINUTES_PER_DAY for days in SCREENER_HORIZON_DAYS
 )
 
 #: Presets accepted by the API.
-SCREENER_PRESETS: tuple[str, ...] = ("balanced", "volatile", "liquid")
+SCREENER_PRESETS: tuple[str, ...] = (
+    "balanced",
+    "volatile",
+    "liquid",
+    "intraday",
+    "scalp",
+)
 
 #: Fraction of the window reserved for test, then for validation.
 TEST_FRACTION = 0.2
@@ -119,9 +152,20 @@ AUTO_PREPARE_UNIVERSE_LIMIT = 50
 #: How many of the most liquid MOEX stocks a whole-market run evaluates.
 WHOLE_MARKET_LIMIT = 50
 
-#: Universe values accepted by a run: stored history only (default) or the
-#: whole MOEX catalogue ranked by the exchange's own day turnover.
-SCREENER_UNIVERSES: tuple[str, ...] = ("history", "all")
+#: Третий эшелон: сколько верхних бумаг по обороту пропустить, чтобы не брать
+#: голубые фишки (доля списка и абсолютный минимум).
+ECHELON3_SKIP_SHARE = 0.10
+ECHELON3_SKIP_TOP = 10
+
+#: Universe values accepted by a run: stored history only (default), the whole
+#: MOEX catalogue ranked by the exchange's own day turnover, or the third echelon
+#: (everything that trades but is not a blue chip).
+SCREENER_UNIVERSES: tuple[str, ...] = ("history", "all", "echelon3")
+
+#: Внутридневной режим: одно удержание, от 15 минут до 6 часов торговли.
+#: ``True`` означает, что горизонты задаются в минутах (``horizons``) и позиция
+#: принудительно закрывается не позже конца сессии.
+SCREENER_MODES: tuple[str, ...] = ("daily", "intraday")
 
 #: Minimum bars an instrument must have at a cutoff to be considered at all.
 DEFAULT_MIN_OBSERVATIONS = 120
@@ -159,6 +203,13 @@ class ScreenerRequest:
     edge_buffer_bps: float = 5.0
     #: Independent session blocks required before a bound is reported at all.
     min_edge_blocks: int = MIN_BLOCKS
+    #: ``daily`` — прежнее поведение; ``intraday`` — сетка 15…360 минут и запрет
+    #: переноса позиции через ночь.
+    mode: str = "daily"
+    #: Требовать закрытия внутри той же сессии (для ``intraday`` — всегда).
+    force_session_close: bool = True
+    #: Список стратегий, если пользователь хочет ограничить перебор (None — все).
+    strategies: tuple[str, ...] = ()
 
     @classmethod
     def parse(cls, raw: dict[str, Any] | None) -> ScreenerRequest:
@@ -168,11 +219,30 @@ class ScreenerRequest:
         interval_min = validate_interval(
             int(request.get("interval_min", DEFAULT_SCREENER_INTERVAL_MIN) or DEFAULT_SCREENER_INTERVAL_MIN)
         )
+        mode = str(request.get("mode") or ("intraday" if "horizons_min" in request else "daily"))
+        mode = mode.strip().lower()
+        if mode not in SCREENER_MODES:
+            raise ValidationError(
+                f"unknown mode {mode!r}",
+                code="invalid_mode",
+                field_errors=[_fe("mode", f"допустимо: {list(SCREENER_MODES)}")],
+            )
         raw_days = request.get("horizons_days")
         raw_horizon_days = request.get("horizon_days")
+        raw_minutes = request.get("horizons_min")
         legacy_requested = "horizons" in request or "horizon_min" in request
         horizon_days: int | None
-        if raw_days is not None or raw_horizon_days is not None:
+        if mode == "intraday" or raw_minutes is not None:
+            # Внутридневной режим: горизонты — минуты удержания от 15 до 360.
+            horizons = _parse_intraday_horizons(raw_minutes)
+            horizon_min = int(request.get("horizon_min") or horizons[-1])
+            if horizon_min <= 0:
+                horizon_min = horizons[-1]
+            if horizon_min not in horizons:
+                horizons = tuple(sorted({*horizons, horizon_min}))
+            horizon_days = None
+            mode = "intraday"
+        elif raw_days is not None or raw_horizon_days is not None:
             days = _parse_horizon_days(raw_days, raw_horizon_days)
             horizon_days = (
                 int(raw_horizon_days) if raw_horizon_days is not None else days[0]
@@ -261,6 +331,29 @@ class ScreenerRequest:
                 )
             instrument_ids = [item.strip() for item in raw_ids if item.strip()] or None
 
+        raw_strategies = request.get("strategies")
+        strategies: tuple[str, ...] = ()
+        if raw_strategies:
+            from .strategies import STRATEGY_NAMES
+
+            if not isinstance(raw_strategies, (list, tuple)):
+                raise ValidationError(
+                    "strategies must be a list of rule names",
+                    code="invalid_strategies",
+                    field_errors=[_fe("strategies", "ожидался список правил")],
+                )
+            picked = tuple(
+                str(item).strip() for item in raw_strategies if str(item).strip()
+            )
+            unknown = [item for item in picked if item not in STRATEGY_NAMES]
+            if unknown:
+                raise ValidationError(
+                    f"unknown strategies: {unknown}",
+                    code="invalid_strategies",
+                    field_errors=[_fe("strategies", f"допустимо: {list(STRATEGY_NAMES)}")],
+                )
+            strategies = picked
+
         return cls(
             interval_min=interval_min,
             horizon_min=horizon_min,
@@ -283,6 +376,9 @@ class ScreenerRequest:
             as_of=request.get("as_of"),
             auto_prepare=bool(request.get("auto_prepare", True)),
             universe=universe,
+            mode=mode,
+            force_session_close=bool(request.get("force_session_close", True)),
+            strategies=strategies,
         )
 
     @property
@@ -479,8 +575,8 @@ def execute_screener(
     # "нет истории" exclusions and drowned the real candidates. An explicit
     # ``instrument_ids`` list (the dataset's instruments) is always honoured.
     if not request.instrument_ids:
-        if request.universe == "all":
-            instruments = _whole_market_universe(instruments)
+        if request.universe in {"all", "echelon3"}:
+            instruments = _whole_market_universe(instruments, echelon3=request.universe == "echelon3")
         else:
             with_history = _instruments_with_any_bars(market_db, instruments)
             if with_history:
@@ -581,7 +677,10 @@ def execute_screener(
 
     splits = _market_splits(tradable)
     trade_params = strategy_params_for_preset(
-        request.preset, capital=request.capital, fee_profile=_active_fee_profile()
+        request.preset,
+        capital=request.capital,
+        fee_profile=_active_fee_profile(),
+        intraday=request.mode == "intraday",
     )
     factor_params = FactorParams()
 
@@ -877,6 +976,8 @@ def _instruments_with_any_bars(
 
 def _whole_market_universe(
     instruments: Sequence[dict[str, Any]],
+    *,
+    echelon3: bool = False,
 ) -> list[dict[str, Any]]:
     """Most liquid MOEX stocks by today's exchange turnover (ISS ``VALTODAY``).
 
@@ -885,6 +986,12 @@ def _whole_market_universe(
     instead of an arbitrary catalogue slice. If the bulk market-data request
     fails, the catalogue is returned unchanged and the usual history-based
     filtering decides.
+
+    ``echelon3=True`` — третий эшелон: те же обороты, но отбрасываются бумаги из
+    верхней части списка по обороту. Это не «самые большие» бумаги, а именно
+    «прочие торгуемые»: они дают волатильность для внутридневных сделок, но
+    требуют ограниченного участия в объёме, иначе исполнение становится
+    фиктивным.
     """
     from ..market.iss import MoexClient, rows_to_dicts
 
@@ -909,7 +1016,13 @@ def _whole_market_universe(
         return list(instruments)
 
     ranked = sorted(instruments, key=lambda item: -turnover.get(str(item["secid"]).upper(), 0.0))
-    return ranked[:WHOLE_MARKET_LIMIT]
+    if not echelon3:
+        return ranked[:WHOLE_MARKET_LIMIT]
+    # Третий эшелон: пропускаем верхние 10% по обороту (голубые фишки) и берём
+    # следующий блок. Срез по обороту, а не по индексу: индексный состав ISS
+    # не отдаёт.
+    skip = max(ECHELON3_SKIP_TOP, int(len(ranked) * ECHELON3_SKIP_SHARE))
+    return ranked[skip : skip + WHOLE_MARKET_LIMIT]
 
 
 def _instruments_without_bars(
@@ -1312,19 +1425,40 @@ def _evaluate_instrument(
         vwap_dev_threshold=trade_params.vwap_dev_threshold,
         atr_pct_max=trade_params.atr_pct_max,
         min_ready_bars=trade_params.min_ready_bars,
+        min_relative_volume=trade_params.min_relative_volume,
+        min_efficiency_ratio=trade_params.min_efficiency_ratio,
+        min_bb_pct_b=trade_params.min_bb_pct_b,
+        max_bb_width=trade_params.max_bb_width,
+        min_channel_position=trade_params.min_channel_position,
+        rsi_long_max=trade_params.rsi_long_max,
+        rsi_short_min=trade_params.rsi_short_min,
+        opening_range_bars=trade_params.opening_range_bars,
+        session_close_buffer_min=(
+            trade_params.session_close_buffer_min
+            if request.mode != "intraday"
+            else max(trade_params.session_close_buffer_min, 15)
+        ),
+        force_session_close=bool(
+            request.force_session_close and request.mode == "intraday"
+        ),
     )
 
+    # Внутридневной режим проверяет одно правило на сетке удержаний, но каждое
+    # правило допускается к отбору только по своей нижней границе edge.
+    strategies = request.strategies or STRATEGY_NAMES
     horizon_metrics: dict[str, Any] = {}
+    horizon_table: dict[str, Any] = {}
     best: dict[str, Any] | None = None
     best_key: tuple[float, float] | None = None
 
-    for strategy in STRATEGY_NAMES:
+    for strategy in strategies:
         enriched = compute_signal(
             factor_frame, strategy, params, factor_params=factor_params
         )
         if not bool(enriched.get_column("signal").ne(0).any()):
             continue
         series = prepare_signal_series(enriched)
+        per_strategy: dict[str, Any] = {}
         for horizon in request.horizons:
             trades = simulate_from_series(
                 series,
@@ -1335,10 +1469,18 @@ def _evaluate_instrument(
                 instrument_id=data.instrument_id,
             )
             if not trades:
+                per_strategy[str(horizon)] = {"trade_count": 0}
                 continue
             buckets = _split_rows(trades, splits)
             validation_trades = buckets[SPLIT_VALIDATION]
             validation_metrics = _metrics(validation_trades)
+            per_strategy[str(horizon)] = {
+                "trade_count": validation_metrics["trade_count"],
+                "net_expectancy": validation_metrics["net_expectancy"],
+                "win_rate": validation_metrics["win_rate"],
+                "max_drawdown": validation_metrics["max_drawdown"],
+                "mean_bars_held": validation_metrics["mean_bars_held"],
+            }
             horizon_metrics[f"{strategy}:{horizon}"] = {
                 "trade_count": validation_metrics["trade_count"],
                 "net_expectancy": validation_metrics["net_expectancy"],
@@ -1383,6 +1525,7 @@ def _evaluate_instrument(
                     "buckets": buckets,
                     "validation": validation_metrics,
                 }
+        horizon_table[strategy] = per_strategy
 
     if best is None:
         return None
@@ -1400,6 +1543,11 @@ def _evaluate_instrument(
         "strategy": best["strategy"],
         "horizon_min": best["horizon_min"],
         "horizons": horizon_metrics,
+        # Матрица «правило × удержание» для отчёта: по каждой паре — число
+        # сделок, expectancy, доля прибыльных, просадка. Пары, где сделок не
+        # было, остаются с trade_count = 0, а не выпадают из таблицы.
+        "horizon_table": horizon_table,
+        "mode": request.mode,
         # Market liquidity of the instrument, so the liquidity component cannot be
         # fed by the strategy's own traded notional (audit §5 «ликвидность»).
         "market_turnover": _mean_turnover(frame),
@@ -1605,6 +1753,48 @@ def _minutes_to_days(minutes: Any) -> int | None:
     if value % TRADING_MINUTES_PER_DAY == 0:
         return value // TRADING_MINUTES_PER_DAY
     return None
+
+
+def _parse_intraday_horizons(raw: Any) -> tuple[int, ...]:
+    """Горизонты удержания внутри дня: минуты от 15 до 360.
+
+    Разрешены не только узлы фиксированной сетки (15, 30, …, 360): пользователь
+    может попросить, например, 100 минут. Ограничение — диапазон и кратность
+    шагу бара, чтобы горизонт был исполнимым.
+    """
+    if not raw:
+        return INTRADAY_HORIZONS
+    if not isinstance(raw, (list, tuple)):
+        raw = [raw]
+    values: list[int] = []
+    for item in raw:
+        try:
+            minutes = int(item)
+        except (TypeError, ValueError):
+            continue
+        if minutes <= 0:
+            continue
+        values.append(minutes)
+    if not values:
+        return INTRADAY_HORIZONS
+    unsupported = [
+        value
+        for value in values
+        if value < MIN_INTRADAY_HORIZON_MIN or value > MAX_INTRADAY_HORIZON_MIN
+    ]
+    if unsupported:
+        raise ValidationError(
+            f"horizons out of range: {unsupported}",
+            code="invalid_horizons",
+            field_errors=[
+                _fe(
+                    "horizons_min",
+                    f"допустимо {MIN_INTRADAY_HORIZON_MIN}–{MAX_INTRADAY_HORIZON_MIN} минут",
+                    "out_of_range",
+                )
+            ],
+        )
+    return tuple(sorted(set(values)))
 
 
 def _parse_horizons(raw: Any) -> tuple[int, ...]:

@@ -24,20 +24,49 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, Sequence
 
 import polars as pl
 
 from .factors import FactorParams, compute_factors
 
-StrategyName = Literal["breakout", "momentum", "mean_reversion", "vwap_reversion"]
+StrategyName = Literal[
+    "breakout",
+    "momentum",
+    "mean_reversion",
+    "vwap_reversion",
+    "orb",
+    "vwap_reclaim",
+    "momentum_ignition",
+    "pullback_trend",
+    "squeeze_expansion",
+]
 
-STRATEGY_NAMES: tuple[str, ...] = ("breakout", "momentum", "mean_reversion", "vwap_reversion")
+STRATEGY_NAMES: tuple[str, ...] = (
+    "breakout",
+    "momentum",
+    "mean_reversion",
+    "vwap_reversion",
+    "orb",
+    "vwap_reclaim",
+    "momentum_ignition",
+    "pullback_trend",
+    "squeeze_expansion",
+)
+
+#: Правила, которым нужен набор индикаторов (а не только базовые факторы).
+INDICATOR_STRATEGIES: tuple[str, ...] = (
+    "orb",
+    "vwap_reclaim",
+    "momentum_ignition",
+    "pullback_trend",
+    "squeeze_expansion",
+)
 
 Side = Literal["long", "short"]
 
 #: Why a position was closed.
-ExitReason = Literal["stop", "take", "time", "end_of_data"]
+ExitReason = Literal["stop", "take", "time", "end_of_data", "session_close"]
 
 NO_SIGNAL = 0
 LONG = 1
@@ -70,6 +99,21 @@ class StrategyParams:
     vwap_dev_threshold: float = 0.002
     atr_pct_max: float = 0.05
     min_ready_bars: int = 25
+    #: Подтверждения для новых правил (все — причинные величины бара t).
+    min_relative_volume: float = 1.0
+    min_efficiency_ratio: float = 0.0
+    min_bb_pct_b: float = 0.0
+    max_bb_width: float = 1.0
+    min_channel_position: float = 0.0
+    rsi_long_max: float = 100.0
+    rsi_short_min: float = 0.0
+    #: Утренний диапазон ORB: сколько баров от начала сессии считаются «открытием».
+    opening_range_bars: int = 3
+    #: Запрет входа в конце сессии: не позже N минут до закрытия.
+    session_close_buffer_min: int = 0
+    #: Не переносить позицию через ночь: выход не позже последнего бара сессии,
+    #: в которой был вход. Внутридневной режим включает это принудительно.
+    force_session_close: bool = False
     #: Independent per-side rates. ``None`` means "use the symmetric shorthand".
     commission_buy_bps: float | None = None
     commission_sell_bps: float | None = None
@@ -161,6 +205,7 @@ def strategy_params_for_preset(
     lot_size: int = 1,
     capital: float = 100_000.0,
     fee_profile: Any = None,
+    intraday: bool = False,
 ) -> StrategyParams:
     """Preset-level risk/liquidity profile and the **shared** cost scenario.
 
@@ -170,6 +215,10 @@ def strategy_params_for_preset(
     produced different net numbers. Costs now come from one versioned
     :class:`traider.research.fees.FeeProfile`; without one the module default is
     used and clearly labelled as a scenario, not a tariff.
+
+    ``intraday=True`` — профиль для внутридневных сделок (удержание до 6 часов):
+    короче стоп, ниже участие в объёме, строже фильтр волатильности, потому что
+    третий эшелон на часовых барах даёт мало ликвидности.
     """
     from ..research import fees as FEES
 
@@ -188,6 +237,32 @@ def strategy_params_for_preset(
         "fee_profile_status": profile.status,
     }
     normalized = (preset or "balanced").strip().lower()
+    if normalized in {"scalp", "intraday_scalp", "скальп"}:
+        return StrategyParams(
+            **cost_fields,
+            max_participation=0.005,
+            stop_atr_mult=1.0,
+            take_atr_mult=1.6,
+            lot_size=lot_size,
+            capital=capital,
+            atr_pct_max=0.04,
+            min_relative_volume=1.3,
+            min_ready_bars=40,
+            opening_range_bars=2,
+            session_close_buffer_min=20,
+        )
+    if normalized in {"intraday", "внутридневной"} or intraday:
+        return StrategyParams(
+            **cost_fields,
+            max_participation=0.01,
+            stop_atr_mult=1.2,
+            take_atr_mult=2.2,
+            lot_size=lot_size,
+            capital=capital,
+            atr_pct_max=0.06,
+            min_relative_volume=1.1,
+            min_ready_bars=30,
+        )
     if normalized in {"volatile", "high_volatility", "волатильный"}:
         return StrategyParams(
             **cost_fields,
@@ -226,8 +301,23 @@ def compute_signal(
     accidentally evaluate a raw price column as if it were a factor.
     """
     cfg = params or StrategyParams()
-    if "range_high_prev" not in frame.columns:
-        frame = compute_factors(frame, factor_params)
+    needs_indicators = strategy in INDICATOR_STRATEGIES
+    if "range_high_prev" not in frame.columns or (
+        needs_indicators and "efficiency_ratio_20" not in frame.columns
+    ):
+        frame = compute_factors(frame, factor_params or FactorParams(include_indicators=True))
+    # Новым правилам нужны индикаторы; если кадр пришёл без них, считаем на месте.
+    required_columns = {
+        "orb": ("ema_21", "atr_pct_14", "rel_volume_20"),
+        "vwap_reclaim": ("vwap_dev", "rsi_14", "rel_volume_20"),
+        "momentum_ignition": ("rel_volume_tod", "ema_stack", "atr_pct_14"),
+        "pullback_trend": ("ema_21", "ema_50", "rsi_14"),
+        "squeeze_expansion": ("bb_width_20", "range_expansion_10", "atr_pct_14"),
+    }.get(strategy, ())
+    if required_columns and any(column not in frame.columns for column in required_columns):
+        from ..indicators import compute_indicators
+
+        frame = compute_indicators(frame, required_columns)
 
     if strategy == "breakout":
         buffer = cfg.breakout_buffer_bps / 10_000.0
@@ -246,6 +336,94 @@ def compute_signal(
     elif strategy == "vwap_reversion":
         long_condition = pl.col("vwap_dev") <= -cfg.vwap_dev_threshold
         short_condition = pl.col("vwap_dev") >= cfg.vwap_dev_threshold
+    elif strategy == "orb":
+        # Opening range breakout: границы = экстремумы первых N баров сессии,
+        # доступные только внутри той же сессии (окно считается по прошлому).
+        session = pl.col("ts").dt.convert_time_zone("Europe/Moscow").dt.date()
+        bars_in_session = pl.int_range(0, pl.len()).over([session])
+        opening = bars_in_session < cfg.opening_range_bars
+        or_high = pl.col("high").filter(opening).max().over([session])
+        or_low = pl.col("low").filter(opening).min().over([session])
+        # Вход разрешён только после формирования диапазона.
+        after_or = bars_in_session >= cfg.opening_range_bars
+        buffer = cfg.breakout_buffer_bps / 10_000.0
+        confirm = pl.col("rel_volume_20") >= cfg.min_relative_volume
+        long_condition = (
+            after_or
+            & (pl.col("close") > or_high * (1.0 + buffer))
+            & confirm
+            & (pl.col("efficiency_ratio_20") >= cfg.min_efficiency_ratio)
+        )
+        short_condition = (
+            after_or
+            & (pl.col("close") < or_low * (1.0 - buffer))
+            & confirm
+            & (pl.col("efficiency_ratio_20") >= cfg.min_efficiency_ratio)
+        )
+    elif strategy == "vwap_reclaim":
+        # Возврат к VWAP: цена была ниже, восстановилась выше, RSI не перегрет.
+        below = pl.col("vwap_dev") < -cfg.vwap_dev_threshold
+        was_below = below.shift(1).fill_null(False)
+        long_condition = (
+            was_below
+            & (pl.col("vwap_dev") >= 0.0)
+            & (pl.col("rsi_14") <= cfg.rsi_long_max)
+            & (pl.col("rel_volume_20") >= cfg.min_relative_volume)
+        )
+        above = pl.col("vwap_dev") > cfg.vwap_dev_threshold
+        was_above = above.shift(1).fill_null(False)
+        short_condition = (
+            was_above
+            & (pl.col("vwap_dev") <= 0.0)
+            & (pl.col("rsi_14") >= cfg.rsi_short_min)
+            & (pl.col("rel_volume_20") >= cfg.min_relative_volume)
+        )
+    elif strategy == "momentum_ignition":
+        # Импульс с объёмным поджигом: средние по порядку, объём к тому же времени.
+        long_condition = (
+            (pl.col("ema_stack") > 0)
+            & (pl.col("rel_volume_tod") >= cfg.min_relative_volume)
+            & (pl.col("atr_pct_14") <= cfg.atr_pct_max)
+            & (pl.col("stoch_k_14_3") < 80.0)
+        )
+        short_condition = (
+            (pl.col("ema_stack") < 0)
+            & (pl.col("rel_volume_tod") >= cfg.min_relative_volume)
+            & (pl.col("atr_pct_14") <= cfg.atr_pct_max)
+            & (pl.col("stoch_k_14_3") > 20.0)
+        )
+    elif strategy == "pullback_trend":
+        # Откат к EMA(21) внутри тренда: цена выше EMA(50), а закрытие коснулось
+        # средней. Порог 0.5% — «рядом с линией», иначе сигналом считается любой
+        # тренд целиком.
+        long_condition = (
+            (pl.col("close") > pl.col("ema_50"))
+            & (pl.col("close") <= pl.col("ema_21") * 1.005)
+            & (pl.col("rsi_14") < 60.0)
+            & (pl.col("rsi_14") > 30.0)
+        )
+        short_condition = (
+            (pl.col("close") < pl.col("ema_50"))
+            & (pl.col("close") >= pl.col("ema_21") * 0.995)
+            & (pl.col("rsi_14") > 40.0)
+            & (pl.col("rsi_14") < 70.0)
+        )
+    elif strategy == "squeeze_expansion":
+        # Сжатие полос, затем расширение диапазона: вход по направлению бара.
+        squeeze = pl.col("bb_width_20") <= cfg.max_bb_width
+        expansion = pl.col("range_expansion_10") >= cfg.min_relative_volume
+        long_condition = (
+            squeeze
+            & expansion
+            & (pl.col("log_ret_1") > 0)
+            & (pl.col("atr_pct_14") <= cfg.atr_pct_max)
+        )
+        short_condition = (
+            squeeze
+            & expansion
+            & (pl.col("log_ret_1") < 0)
+            & (pl.col("atr_pct_14") <= cfg.atr_pct_max)
+        )
     else:
         raise ValueError(f"unknown strategy {strategy!r}; expected one of {STRATEGY_NAMES}")
 
@@ -297,7 +475,26 @@ def prepare_signal_series(enriched: pl.DataFrame) -> dict[str, list[object]]:
         "close": enriched.get_column("close").to_list(),
         "volume": enriched.get_column("volume").to_list(),
         "atr": enriched.get_column("atr_n").to_list(),
+        # Номер сессии (московская дата) — по нему обрезается удержание, чтобы
+        # внутридневная сделка не переносилась через ночь.
+        "session": _session_ordinals(enriched.get_column("ts").to_list()),
     }
+
+
+def _session_ordinals(timestamps: Sequence[object]) -> list[int]:
+    """Ordinal number of the Moscow trading date for every bar."""
+    from ..timeutil import from_iso
+
+    ordinals: list[int] = []
+    seen: dict[str, int] = {}
+    for value in timestamps:
+        text = _iso(value)
+        day = text[:10]
+        if day not in seen:
+            seen[day] = len(seen)
+        ordinals.append(seen[day])
+    _ = from_iso  # документирует, что ключ — ISO-дата, а не локальное время
+    return ordinals
 
 
 def simulate_from_series(
@@ -463,6 +660,8 @@ def _round_trip(
         highs=series["high"],
         lows=series["low"],
         closes=series["close"],
+        sessions=series.get("session"),
+        force_session_close=cfg.force_session_close,
     )
     if exit_reason == "end_of_data" and _as_float(series["close"][exit_index]) <= 0:
         return None
@@ -505,10 +704,23 @@ def _resolve_exit(
     highs: list[object],
     lows: list[object],
     closes: list[object],
+    sessions: list[int] | None = None,
+    force_session_close: bool = False,
 ) -> tuple[int, float, str]:
-    """Walk bars forward; a stop wins over a take inside the same bar."""
+    """Walk bars forward; a stop wins over a take inside the same bar.
+
+    ``force_session_close`` обрезает удержание последним баром сессии входа: без
+    этого «внутридневная» сделка тихо ночевала бы, а отчёт показывал бы удержание
+    в минутах, которых в сессии не было.
+    """
     last_index = len(closes) - 1
     deadline = min(entry_index + bars_ahead, last_index)
+    if force_session_close and sessions:
+        entry_session = sessions[entry_index]
+        session_end = entry_index
+        while session_end + 1 <= last_index and sessions[session_end + 1] == entry_session:
+            session_end += 1
+        deadline = min(deadline, session_end)
     for index in range(entry_index, deadline + 1):
         high = _as_float(highs[index])
         low = _as_float(lows[index])
@@ -528,6 +740,8 @@ def _resolve_exit(
 
     close_price = _as_float(closes[deadline])
     if close_price > 0:
+        if force_session_close and sessions and deadline < entry_index + bars_ahead:
+            return deadline, close_price, "session_close"
         return deadline, close_price, ("time" if deadline < last_index else "end_of_data")
     return deadline, 0.0, "end_of_data"
 

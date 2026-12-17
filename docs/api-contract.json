@@ -9996,6 +9996,40 @@
       }
      ],
      "title": "Params"
+    },
+    "research_preset": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Research Preset"
+    },
+    "top_k": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Top K"
+    },
+    "risk_limits": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Risk Limits"
     }
    },
    "additionalProperties": false,

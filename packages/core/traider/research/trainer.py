@@ -740,6 +740,25 @@ def fit_model(
         diagnostics = dict(model.diagnostics)
         diagnostics["scaler"] = "identity"
         return model, diagnostics
+    if algorithm_id in B.SKLEARN_ALGORITHMS:
+        # Леса и sklearn-бустинг сплитуют по порядку, линейные модели учатся на
+        # той же масштабированной матрице, на которой предсказывают.
+        family = B.SKLEARN_ALGORITHMS[algorithm_id]
+        model = B.SklearnModel(
+            algorithm_id=algorithm_id,
+            family=family,
+            params=merged_params,
+        )
+        fit_matrix = panel.matrix if family in {"forest"} else features
+        model.fit(
+            fit_matrix,
+            full_labels,
+            indices=train_indices,
+            feature_ids=panel.feature_ids,
+        )
+        diagnostics = dict(model.diagnostics)
+        diagnostics["scaler"] = "identity" if family == "forest" else "fold"
+        return model, diagnostics
     if spec.family == "rl":
         # RL is not a scorer: it needs the environment, the fills and the
         # portfolio state, so it runs as its own job kind (``rl_train``). Saying

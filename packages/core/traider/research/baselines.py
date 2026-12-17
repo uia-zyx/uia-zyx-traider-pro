@@ -22,7 +22,18 @@ import numpy as np
 
 from ..errors import ValidationError
 
-BASELINES_IMPL_VERSION = "4"
+BASELINES_IMPL_VERSION = "5"
+
+#: Модели scikit-learn, которые идут в базовой установке (без optional-extra).
+#: Значение — семейство в терминах каталога алгоритмов.
+SKLEARN_ALGORITHMS: dict[str, str] = {
+    "ElasticNet": "linear",
+    "Huber": "linear",
+    "Quantile": "linear",
+    "RandomForest": "forest",
+    "ExtraTrees": "forest",
+    "HistGradientBoosting": "gbdt",
+}
 
 
 class RankModel(Protocol):
@@ -251,6 +262,194 @@ class MeanReversionModel:
         return {"kind": "rule", "params": self.params()}
 
 
+@dataclass(slots=True)
+class SklearnModel:
+    """Адаптер для моделей scikit-learn с тем же контрактом, что у Ridge.
+
+    Один класс на несколько семейств (ElasticNet, Huber, RandomForest,
+    ExtraTrees, HistGradientBoosting, QuantileRegressor): все они принимают
+    ``fit(X, y)`` и ``predict(X)``, а различия — только в конструкторе. Так
+    каталог алгоритмов растёт без копирования пайплайна обучения.
+
+    Лес и бустинг из sklearn не требуют optional-extra: они уже в базовой
+    установке, в отличие от LightGBM/CatBoost.
+    """
+
+    algorithm_id: str
+    family: str = "linear"
+    hyperparams: dict[str, Any] = field(default_factory=dict)
+    estimator: Any = None
+    feature_ids: tuple[str, ...] = ()
+    diagnostics: dict[str, Any] = field(default_factory=dict)
+
+    def fit(
+        self,
+        matrix: np.ndarray,
+        target: np.ndarray,
+        *,
+        indices: Iterable[int],
+        feature_ids: Iterable[str] | None = None,
+        **_: Any,
+    ) -> SklearnModel:
+        rows_index = np.asarray(tuple(indices), dtype=np.int64)
+        x = _select(matrix, rows_index)
+        y = np.asarray(target, dtype=np.float64)[rows_index]
+        if not np.all(np.isfinite(x)) or not np.all(np.isfinite(y)):
+            raise ValidationError(
+                "в обучающей выборке есть NaN/inf: очистите признаки перед обучением",
+                code="non_finite_training_data",
+            )
+        if feature_ids is not None:
+            self.feature_ids = tuple(str(item) for item in feature_ids)
+        self.estimator = _build_sklearn(self.algorithm_id, self.hyperparams)
+        self.estimator.fit(x, y)
+        predictions = np.asarray(self.estimator.predict(x), dtype=np.float64)
+        residual = y - predictions
+        ss_res = float(residual @ residual)
+        centred = y - float(y.mean())
+        ss_tot = float(centred @ centred)
+        self.diagnostics = {
+            "n_train": int(x.shape[0]),
+            "n_features": int(x.shape[1]),
+            "r2_train": (1.0 - ss_res / ss_tot) if ss_tot > 0 else 0.0,
+            "rmse_train": float(np.sqrt(ss_res / max(1, x.shape[0]))),
+            "family": self.family,
+        }
+        return self
+
+    def predict(self, matrix: np.ndarray) -> np.ndarray:
+        if self.estimator is None:
+            raise ValidationError(
+                f"{self.algorithm_id} не обучен", code="model_not_fitted"
+            )
+        if matrix.size == 0:
+            return np.empty(0, dtype=np.float64)
+        return np.asarray(self.estimator.predict(np.asarray(matrix, dtype=np.float64)),
+                          dtype=np.float64).reshape(-1)
+
+    def params(self) -> dict[str, Any]:
+        return {
+            "algorithm": self.algorithm_id,
+            "family": self.family,
+            **{key: value for key, value in self.hyperparams.items()},
+            "feature_ids": list(self.feature_ids),
+        }
+
+    def checkpoint(self) -> dict[str, Any]:
+        # Деревья и линейные коэффициенты не сериализуются в общий JSON-чекпоинт:
+        # повторный запуск переобучает модель. Так же, как у GBDT, это заявлено
+        # явно, а не выдаётся за точное восстановление.
+        payload: dict[str, Any] = {
+            "kind": "warm_restart",
+            "algorithm": self.algorithm_id,
+            "params": self.params(),
+            "feature_ids": list(self.feature_ids),
+            "diagnostics": dict(self.diagnostics),
+            "note": "Модель переобучается при повторном запуске: точное восстановление не заявляется",
+        }
+        coefficients = getattr(self.estimator, "coef_", None)
+        if coefficients is not None:
+            flat = np.asarray(coefficients, dtype=np.float64).reshape(-1)
+            if flat.size <= 512:
+                payload["kind"] = "linear_weights"
+                payload["weights"] = [float(value) for value in flat]
+                intercept = getattr(self.estimator, "intercept_", 0.0)
+                payload["intercept"] = float(np.asarray(intercept).reshape(-1)[0])
+        return payload
+
+    @classmethod
+    def from_checkpoint(cls, payload: dict[str, Any]) -> SklearnModel:
+        model = cls(
+            algorithm_id=str(payload.get("algorithm") or "ElasticNet"),
+            family=str(payload.get("family") or "linear"),
+            hyperparams=dict(payload.get("params") or {}),
+        )
+        model.feature_ids = tuple(str(item) for item in payload.get("feature_ids") or ())
+        model.diagnostics = dict(payload.get("diagnostics") or {})
+        weights = payload.get("weights")
+        if payload.get("kind") == "linear_weights" and weights:
+            model.estimator = _LinearFromWeights(
+                weights=np.asarray(weights, dtype=np.float64),
+                intercept=float(payload.get("intercept") or 0.0),
+            )
+        return model
+
+
+class _LinearFromWeights:
+    """Линейная модель, восстановленная из чекпоинта (без повторного обучения)."""
+
+    def __init__(self, *, weights: np.ndarray, intercept: float) -> None:
+        self.weights = weights
+        self.intercept = intercept
+        self.coef_ = weights
+        self.intercept_ = intercept
+
+    def predict(self, matrix: np.ndarray) -> np.ndarray:
+        return np.asarray(matrix, dtype=np.float64) @ self.weights + self.intercept
+
+
+def _build_sklearn(algorithm_id: str, params: dict[str, Any]) -> Any:
+    """Конструктор модели по идентификатору; параметры уже проверены схемой."""
+    from sklearn.ensemble import (  # noqa: PLC0415 - ленивый импорт
+        ExtraTreesRegressor,
+        HistGradientBoostingRegressor,
+        RandomForestRegressor,
+    )
+    from sklearn.linear_model import ElasticNet, HuberRegressor, QuantileRegressor
+
+    if algorithm_id == "ElasticNet":
+        return ElasticNet(
+            alpha=float(params.get("alpha", 0.001)),
+            l1_ratio=float(params.get("l1_ratio", 0.5)),
+            max_iter=int(params.get("max_iter", 5000)),
+            random_state=int(params.get("random_state", 42)),
+        )
+    if algorithm_id == "Huber":
+        return HuberRegressor(
+            epsilon=float(params.get("epsilon", 1.35)),
+            alpha=float(params.get("alpha", 0.0001)),
+            max_iter=int(params.get("max_iter", 200)),
+        )
+    if algorithm_id == "Quantile":
+        return QuantileRegressor(
+            quantile=float(params.get("quantile", 0.5)),
+            alpha=float(params.get("alpha", 0.0)),
+            solver="highs",
+        )
+    if algorithm_id == "RandomForest":
+        return RandomForestRegressor(
+            n_estimators=int(params.get("n_estimators", 200)),
+            max_depth=int(params.get("max_depth", 8)),
+            min_samples_leaf=int(params.get("min_samples_leaf", 20)),
+            max_features=float(params.get("max_features", 0.5)),
+            n_jobs=1,
+            random_state=int(params.get("random_state", 42)),
+        )
+    if algorithm_id == "ExtraTrees":
+        return ExtraTreesRegressor(
+            n_estimators=int(params.get("n_estimators", 300)),
+            max_depth=int(params.get("max_depth", 10)),
+            min_samples_leaf=int(params.get("min_samples_leaf", 10)),
+            max_features=float(params.get("max_features", 0.5)),
+            n_jobs=1,
+            random_state=int(params.get("random_state", 42)),
+        )
+    if algorithm_id == "HistGradientBoosting":
+        return HistGradientBoostingRegressor(
+            max_iter=int(params.get("max_iter", 300)),
+            learning_rate=float(params.get("learning_rate", 0.05)),
+            max_depth=int(params.get("max_depth", 6)),
+            min_samples_leaf=int(params.get("min_samples_leaf", 20)),
+            l2_regularization=float(params.get("l2_regularization", 0.0)),
+            random_state=int(params.get("random_state", 42)),
+        )
+    raise ValidationError(
+        f"нет конструктора sklearn для алгоритма {algorithm_id!r}",
+        code="algorithm_not_implemented",
+        field_errors=[{"field": "algorithm", "message": algorithm_id, "code": "not_supported"}],
+    )
+
+
 def build_baseline(algorithm_id: str, params: dict[str, Any] | None = None) -> RankModel:
     """Construct a deterministic baseline; unknown ids raise structurally."""
     merged = dict(params or {})
@@ -268,13 +467,22 @@ def build_baseline(algorithm_id: str, params: dict[str, Any] | None = None) -> R
             entry_z=float(merged.get("entry_z", 1.5)),
             column_index=int(merged.get("column_index", -1)),
         )
+    if algorithm_id in SKLEARN_ALGORITHMS:
+        return SklearnModel(
+            algorithm_id=algorithm_id,
+            family=SKLEARN_ALGORITHMS[algorithm_id],
+            hyperparams=merged,
+        )
     raise ValidationError(
         f"нет реализации baseline для алгоритма {algorithm_id!r}",
         code="algorithm_not_implemented",
         field_errors=[
             {
                 "field": "algorithm",
-                "message": f"baseline поддерживает Ridge/Momentum/MeanReversion, получено {algorithm_id}",
+                "message": (
+                    "baseline поддерживает Ridge/Momentum/MeanReversion и "
+                    f"{sorted(SKLEARN_ALGORITHMS)}, получено {algorithm_id}"
+                ),
                 "code": "not_supported",
             }
         ],
@@ -306,10 +514,12 @@ def spearman(prediction: np.ndarray, target: np.ndarray) -> float:
 
 __all__ = [
     "BASELINES_IMPL_VERSION",
+    "SKLEARN_ALGORITHMS",
     "MeanReversionModel",
     "MomentumModel",
     "RankModel",
     "RidgeModel",
+    "SklearnModel",
     "build_baseline",
     "rank_scores",
     "spearman",
