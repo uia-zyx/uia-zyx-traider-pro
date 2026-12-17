@@ -44,15 +44,27 @@ from ..timeutil import utc_now_iso
 router = APIRouter(prefix="/api/models", tags=["models"])
 
 #: Minimum metrics a candidate must show before paper approval is allowed.
+#:
+#: Tightened after the 16.12.2026 audit: four folds (not two), an artifact that
+#: actually loads (not just "a checkpoint key exists"), a positive out-of-sample
+#: result *relative to the fixed baselines of the same window*, and a drawdown
+#: floor that a doubling strategy cannot satisfy by luck. The old numbers let
+#: TD3 reach ``validated`` with a negative test and four Ridge models reach
+#: ``approved_paper`` without ever beating cash.
 PAPER_GATE = {
-    "min_folds": 2,
-    "max_drawdown_floor": -0.60,
+    "min_folds": 4,
+    "max_drawdown_floor": -0.35,
     "min_spearman": -1.0,
-    # A model that loses money out of sample is not promotable, no matter how
-    # clean its artifact is: existence of a test number used to be enough.
     "min_test_net_pnl_pct": 0.0,
-    # The promoted model must also beat the fixed cash baseline of zero return.
     "require_positive_test": True,
+    # The candidate must beat the *stored* cash baseline of its own test window,
+    # and must be no worse than the best active baseline minus a tolerance. A
+    # model that merely avoids losing is not an improvement over holding cash.
+    "require_beat_cash": True,
+    "max_gap_to_best_baseline": 0.0,
+    # An artifact whose reload check failed cannot be deployed, whatever its
+    # metrics say: the numbers were produced by weights nobody can restore.
+    "require_loadable_artifact": True,
 }
 
 
@@ -342,6 +354,33 @@ def validate_model(model_id: str) -> ValidationResultDto:
             )
             if not beats_cash:
                 blockers.append("Модель не превышает результат свободных денег")
+        # Beating cash alone is a low bar: cash returns zero. A candidate that
+        # loses to equal weights or momentum on the *same* window has not shown
+        # an edge over a strategy a user could run without it.
+        active_returns: dict[str, float] = {}
+        for name in ("equal", "momentum"):
+            value = _as_float(_json_dict(benchmarks.get(name)).get("net_pnl_pct"))
+            if value is not None:
+                active_returns[name] = value
+        if active_returns and net_pnl_pct is not None:
+            best_name, best_value = max(active_returns.items(), key=lambda pair: pair[1])
+            tolerance = float(PAPER_GATE["max_gap_to_best_baseline"])
+            ahead = net_pnl_pct >= best_value - tolerance
+            checks.append(
+                GateCheckDto(
+                    name="beats_active_baseline",
+                    passed=ahead,
+                    detail=(
+                        f"модель {net_pnl_pct:+.4%} против лучшего активного "
+                        f"ориентира «{best_name}» {best_value:+.4%}"
+                    ),
+                )
+            )
+            if not ahead:
+                blockers.append(
+                    f"Модель хуже активного ориентира «{best_name}» на том же окне: "
+                    "преимущества над простой стратегией не показано"
+                )
     else:
         # No held-out evaluation must block promotion, not merely warn: a
         # candidate with an empty test cannot be shown to work.

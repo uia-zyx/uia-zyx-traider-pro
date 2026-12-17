@@ -22,6 +22,7 @@ from ..db import get_databases
 from ..dto import ApiModel, StrictRequest
 from ..errors import NotFoundError
 from ..research import fees as FEES
+from ..research import presets as RESEARCH_PRESETS
 from ..research import protocol as P
 from ..research import trainer as trainer_module
 from ..research.preflight import DatasetFacts, run_preflight
@@ -80,6 +81,12 @@ class PreflightRequest(StrictRequest):
     graph: dict[str, Any] | None = None
     interval_min: int | None = None
     params: dict[str, Any] | None = None
+    #: A research preset resolves the *limits* server-side (§5, §6). The form
+    #: cannot widen them: an explicit ``risk_limits`` is checked against the
+    #: preset and must not exceed it.
+    research_preset: str | None = None
+    top_k: int | None = None
+    risk_limits: dict[str, Any] | None = None
 
 
 class PreflightResponse(ApiModel):
@@ -147,16 +154,36 @@ def preflight(payload: PreflightRequest) -> JSONResponse:
     facts = _dataset_facts(payload.dataset, payload.interval_min)
     profile = RISK_PROFILES.get(payload.risk_profile, RISK_PROFILES["default"])
     fee = FEES.profile_from_payload(payload.model_dump(exclude_none=True))
+    # A research preset is the server's own limit set. It resolves the risk
+    # numbers, the cadence and the top-K, and an explicit ``risk_limits`` may
+    # only narrow them: the UI cannot widen a preset by editing a field (§5, §6).
+    # ``resolve_run_limits`` is the same function the trainer and the RL handler
+    # use, so the preflight describes the run that will actually happen rather
+    # than the numbers the browser sent.
+    preset_id = payload.research_preset
+    try:
+        resolved = RESEARCH_PRESETS.resolve_run_limits(
+            preset_id, payload.model_dump(exclude_none=True)
+        )
+    except KeyError:
+        resolved = {"applied": None, "notes": [], "blocked": [f"неизвестный пресет {preset_id!r}"]}
+    preset_limits, preset_blockers = _resolve_preset_limits(
+        preset_id, explicit=payload.risk_limits
+    )
+    preset_blockers = [*resolved.get("blocked", []), *preset_blockers]
+    resolved_profile = dict(profile)
+    resolved_profile.update(preset_limits)
+    top_k = resolved.get("top_k") or payload.top_k
     result = run_preflight(
         dataset=facts,
         algorithm_ids=payload.algorithms,
         feature_selection=payload.feature_selection,
         preset=payload.preset,
         n_folds=payload.n_folds,
-        horizon_bars=payload.horizon_bars,
+        horizon_bars=int(resolved.get("horizon_bars") or payload.horizon_bars),
         embargo_bars=payload.embargo_bars,
         risk_profile=payload.risk_profile,
-        profile=profile,
+        profile=resolved_profile,
         capital=payload.capital,
         commission_bps=float(fee.buy_bps),
         slippage_bps=float(fee.slippage_buy_bps),
@@ -169,9 +196,68 @@ def preflight(payload: PreflightRequest) -> JSONResponse:
     )
     body = result.to_dict()
     body["dataset"] = facts.to_dict()
+    if payload.research_preset:
+        preset = RESEARCH_PRESETS.get_preset(payload.research_preset)
+        body["research_preset"] = {
+            "preset_id": payload.research_preset,
+            "applied": preset is not None,
+            "resolved_limits": resolved_profile,
+            "top_k": top_k,
+            "blockers": preset_blockers,
+            "preset": preset.to_dict() if preset is not None else None,
+            # What the server had to narrow to keep the preset's promise. Empty
+            # means the request was already inside the limits.
+            "notes": list(resolved.get("notes") or []),
+        }
+        if preset_blockers:
+            body["ready"] = False
+            existing = list(body.get("errors") or [])
+            existing.extend(
+                {
+                    "code": "preset_limit_conflict",
+                    "message": message,
+                    "field": "risk_limits",
+                    "hint": "Уменьшите лимит или выберите другой пресет",
+                }
+                for message in preset_blockers
+            )
+            body["errors"] = existing
     # Preflight is advisory: a not-ready config is still 200 so the wizard can
     # render every blocking error at once instead of one 422 per attempt.
     return JSONResponse(status_code=200, content=body)
+
+
+def _resolve_preset_limits(
+    preset_id: str | None, *, explicit: dict[str, Any] | None
+) -> tuple[dict[str, Any], list[str]]:
+    """Server-authoritative limits of a research preset, and any violation.
+
+    A preset defines a ceiling. An explicit value may be lower (a tighter stop is
+    always allowed) but never higher: silently accepting a wider position cap
+    would let the form claim a preset it does not run.
+    """
+    if not preset_id:
+        return {}, []
+    preset = RESEARCH_PRESETS.get_preset(preset_id)
+    if preset is None:
+        return {}, [f"неизвестный исследовательский пресет {preset_id!r}"]
+    limits = RESEARCH_PRESETS.risk_limits_of(preset)
+    blockers: list[str] = []
+    for key, ceiling in limits.items():
+        if not isinstance(explicit, dict) or key not in explicit:
+            continue
+        try:
+            value = float(explicit[key])
+        except (TypeError, ValueError):
+            blockers.append(f"{key}: ожидается число")
+            continue
+        if abs(value) > abs(float(ceiling)) and key != "max_positions":
+            blockers.append(
+                f"{key}: {value} превышает предел пресета {ceiling}"
+            )
+        elif key == "max_positions" and int(value) > int(ceiling):
+            blockers.append(f"max_positions: {int(value)} больше {int(ceiling)}")
+    return limits, blockers
 
 
 def _dataset_facts(manifest_id: str, interval_min: int | None, *, cheap: bool = False) -> DatasetFacts:

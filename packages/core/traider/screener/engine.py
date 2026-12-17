@@ -45,6 +45,12 @@ from ..ids import new_id
 from ..jobs import JobContext
 from ..timeutil import MSK, from_iso, to_iso, utc_now
 from .factors import FactorParams, assert_factors_causal, compute_factors
+from .edge import DEFAULT_SEED as EDGE_SEED
+from .edge import LOWER_QUANTILE, MIN_BLOCKS, assess_edge
+
+#: Rank penalty when a candidate has too few blocks for any lower bound. It is
+#: larger than any realistic per-trade edge so "unknown" never beats "measured".
+EDGE_INSUFFICIENT_PENALTY = 1_000.0
 from .scoring import (
     FITTABLE_SPLITS,
     SPLIT_TEST,
@@ -149,6 +155,10 @@ class ScreenerRequest:
     as_of: str | None = None
     auto_prepare: bool = True
     universe: str = "history"
+    #: Extra margin over costs a candidate must clear in its lower bound (§5).
+    edge_buffer_bps: float = 5.0
+    #: Independent session blocks required before a bound is reported at all.
+    min_edge_blocks: int = MIN_BLOCKS
 
     @classmethod
     def parse(cls, raw: dict[str, Any] | None) -> ScreenerRequest:
@@ -1335,7 +1345,35 @@ def _evaluate_instrument(
             }
             if validation_metrics["trade_count"] == 0:
                 continue
-            key = (validation_metrics["net_expectancy"], -abs(validation_metrics["max_drawdown"]))
+            # Rank the candidates by the *lower* bound of their session-blocked
+            # edge, not by the point estimate: the best of four strategies on
+            # validation is a selection on the statistic being reported, and a
+            # lucky variant currently wins the race and then loses on the test
+            # tail (screener run of 17.12.2026).
+            edge = assess_edge(
+                validation_trades,
+                cost_bps=(
+                    trade_params.commission_bps
+                    + trade_params.slippage_bps
+                    + (trade_params.commission_sell_bps
+                       if trade_params.commission_sell_bps is not None
+                       else trade_params.commission_bps)
+                    + (trade_params.slippage_sell_bps
+                       if trade_params.slippage_sell_bps is not None
+                       else trade_params.slippage_bps)
+                ),
+                buffer_bps=float(request.edge_buffer_bps or 0),
+                seed=EDGE_SEED,
+                min_blocks=int(request.min_edge_blocks or MIN_BLOCKS),
+            )
+            validation_metrics["edge"] = edge.to_dict()
+            score_key = (
+                edge.lower_bound_bps
+                if edge.lower_bound_bps is not None
+                else validation_metrics["net_expectancy"] * 10_000.0
+                - EDGE_INSUFFICIENT_PENALTY,
+            )
+            key = (float(score_key[0]), -abs(validation_metrics["max_drawdown"]))
             if best_key is None or key > best_key:
                 best_key = key
                 best = {
@@ -1370,6 +1408,25 @@ def _evaluate_instrument(
         "validation": validation_metrics,
         "test": test_metrics,
         "overall": all_metrics,
+        # The verdict on whether this instrument may be admitted at all, from
+        # independent session blocks rather than a point estimate.
+        "edge": validation_metrics.get("edge")
+        or assess_edge(
+            buckets[SPLIT_VALIDATION],
+            cost_bps=(
+                trade_params.commission_bps
+                + trade_params.slippage_bps
+                + (trade_params.commission_sell_bps
+                   if trade_params.commission_sell_bps is not None
+                   else trade_params.commission_bps)
+                + (trade_params.slippage_sell_bps
+                   if trade_params.slippage_sell_bps is not None
+                   else trade_params.slippage_bps)
+            ),
+            buffer_bps=float(request.edge_buffer_bps or 0),
+            seed=EDGE_SEED,
+            min_blocks=int(request.min_edge_blocks or MIN_BLOCKS),
+        ).to_dict(),
         "freshness": {
             "bars": frame.height,
             "last_ts": _last_timestamp(frame),

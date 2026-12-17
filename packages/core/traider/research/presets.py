@@ -13,7 +13,7 @@ those switches exist in the spec as ``false`` and are not exposed as options.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Mapping
 
 PRESET_SPEC_VERSION = 1
 
@@ -276,6 +276,121 @@ def risk_limits_of(preset: ResearchPreset) -> dict[str, float]:
     }
 
 
+def resolve_run_limits(
+    preset_id: str | None, payload: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """Resolve a job request against its research preset, server-side.
+
+    A preset is not a hint in the form: it is the hypothesis the run claims to
+    test. Before this, ``research_preset`` reached the preflight and stopped
+    there — the trainer ran with whatever ``top_k``, ``horizon_bars`` and
+    ``rebalance_bars`` the browser sent, so a run labelled "Контроль" could hold
+    twice the positions its own principle allows (audit §5, prompt v2 §5).
+
+    Resolution rules:
+    * limits come from the preset and an explicit value may only **narrow** them;
+    * cadence (horizon, rebalance, band, turnover cap) comes from the preset when
+      the request does not state it, and a stated value is clamped to the preset;
+    * ``top_k`` is clamped to ``max_positions``;
+    * an unknown preset id raises so a job cannot silently run unconstrained.
+
+    Returns a flat dict of fields to merge into the trainer config, plus
+    ``applied`` (the preset id) and ``notes`` (what was clamped, in Russian).
+    """
+    if not preset_id:
+        return {"applied": None, "notes": []}
+    preset = get_preset(preset_id)
+    if preset is None:
+        raise KeyError(preset_id)
+    request = dict(payload or {})
+    notes: list[str] = []
+
+    def _explicit(key: str) -> float | None:
+        raw = request.get(key)
+        if raw is None:
+            return None
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            return None
+
+    horizon = _explicit("horizon_bars")
+    if horizon is None:
+        horizon = float(preset.horizon_bars)
+    elif int(horizon) > int(preset.horizon_bars):
+        notes.append(
+            f"горизонт {int(horizon)} бар(ов) сужен до {preset.horizon_bars}: предел пресета"
+        )
+        horizon = float(preset.horizon_bars)
+
+    rebalance = _explicit("rebalance_bars")
+    if rebalance is None:
+        rebalance = float(preset.rebalance_bars)
+    elif int(rebalance) < int(preset.rebalance_bars):
+        notes.append(
+            f"пересмотр каждые {int(rebalance)} бар(ов) растянут до "
+            f"{preset.rebalance_bars}: пресет не чаще"
+        )
+        rebalance = float(preset.rebalance_bars)
+
+    band = _explicit("min_weight_band")
+    if band is None:
+        band = float(preset.min_weight_change)
+    elif band < float(preset.min_weight_change):
+        band = float(preset.min_weight_change)
+
+    turnover = _explicit("turnover_daily_cap")
+    if turnover is None:
+        turnover = float(preset.turnover_daily_cap)
+    elif turnover > float(preset.turnover_daily_cap):
+        notes.append(
+            f"дневной оборот {turnover:g} ограничен {preset.turnover_daily_cap:g}: предел пресета"
+        )
+        turnover = float(preset.turnover_daily_cap)
+
+    top_k = _explicit("top_k")
+    resolved_top_k = int(preset.max_positions) if top_k is None else int(top_k)
+    if resolved_top_k > int(preset.max_positions):
+        notes.append(
+            f"позиций {resolved_top_k} уменьшено до {preset.max_positions}: предел пресета"
+        )
+        resolved_top_k = int(preset.max_positions)
+
+    explicit_limits = request.get("risk_limits")
+    limits = risk_limits_of(preset)
+    blocked: list[str] = []
+    if isinstance(explicit_limits, dict):
+        for key, ceiling in limits.items():
+            if key not in explicit_limits:
+                continue
+            try:
+                value = float(explicit_limits[key])
+            except (TypeError, ValueError):
+                blocked.append(f"{key}: ожидается число")
+                continue
+            if key == "max_positions":
+                if int(value) > int(ceiling):
+                    blocked.append(f"{key}: {int(value)} больше {int(ceiling)}")
+                else:
+                    limits[key] = int(value)
+            elif abs(value) > abs(float(ceiling)) and float(ceiling) > 0:
+                blocked.append(f"{key}: {value} превышает предел пресета {ceiling}")
+            elif float(ceiling) > 0:
+                limits[key] = value
+    return {
+        "applied": preset.preset_id,
+        "horizon_bars": int(horizon),
+        "rebalance_bars": int(rebalance),
+        "min_weight_band": float(band),
+        "turnover_daily_cap": float(turnover),
+        "top_k": resolved_top_k,
+        "risk_limits": limits,
+        "position_band_minutes": preset.hold_minutes,
+        "notes": notes,
+        "blocked": blocked,
+    }
+
+
 __all__ = [
     "EXECUTION_DEFAULTS",
     "PRESETS",
@@ -284,5 +399,6 @@ __all__ = [
     "build_presets",
     "get_preset",
     "preset_payload",
+    "resolve_run_limits",
     "risk_limits_of",
 ]

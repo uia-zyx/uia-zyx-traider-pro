@@ -94,8 +94,11 @@ def _admissible(
     alphabetically early ticker decide membership.
 
     A row is admissible when the screener gave it a real score, a non-zero trade
-    count and an entry reason that is not an exclusion. Ranking is by score, then
-    by measured net expectancy, and only then by id as a stable tie-break.
+    count, an entry reason that is not an exclusion, **and** its measured edge is
+    proven: the lower bound of the session-blocked mean per-trade result must
+    exceed the full round-trip cost plus the buffer. "Sufficient" is required —
+    a row whose edge could not be established ("Недостаточно данных") is not
+    admitted, because an unknown edge is not evidence of one.
     """
     admissible: list[dict[str, Any]] = []
     for row in rows:
@@ -111,6 +114,11 @@ def _admissible(
         if int(row.get("trade_count") or 0) <= 0:
             continue
         if str(row.get("selection_reason") or "").startswith("Недостаточно"):
+            continue
+        edge = row.get("edge")
+        if isinstance(edge, dict) and edge.get("status") != "sufficient":
+            # The screener measured an edge and it did not clear costs, or there
+            # were too few independent sessions to conclude. Both are "not now".
             continue
         admissible.append(row)
     admissible.sort(

@@ -35,13 +35,18 @@ def _insert_model(*, model_id: str, checkpoint_kind: str, checkpoint: dict) -> N
             json.dumps(
                 {
                     "cv": {
-                        "fold_count": 3,
+                        "fold_count": 4,
                         "max_drawdown_worst": -0.12,
                     },
                     # A promotable candidate needs a positive held-out result that
-                    # also beats the cash baseline of this gate.
+                    # also beats the cash baseline *and* the best active baseline
+                    # of the same window (gate of 17.12.2026).
                     "test": {"available": True, "metrics": {"net_pnl_pct": 0.03}},
-                    "benchmarks": {"cash": {"net_pnl_pct": 0.0}},
+                    "benchmarks": {
+                        "cash": {"net_pnl_pct": 0.0},
+                        "equal": {"net_pnl_pct": -0.05},
+                        "momentum": {"net_pnl_pct": -0.08},
+                    },
                 }
             ),
             "{}",
