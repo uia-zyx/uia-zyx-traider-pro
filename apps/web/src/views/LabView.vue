@@ -75,6 +75,7 @@ import {
   formatDuration,
   formatInteger,
   formatMoney,
+  formatMultiple,
   formatNumber,
   formatPercent,
   formatRatio,
@@ -145,6 +146,11 @@ const preflightPayload = computed<PreflightRequest>(() => ({
   sell_bps: bpsOf(config.value.sellPercent),
   slippage_bps: config.value.slippageBps,
   interval_min: intervalMin.value,
+  // The research preset is a *constraint*, resolved by the server: it clamps
+  // positions, horizon, cadence and turnover and reports what it clamped. The
+  // browser states which hypothesis it wants, not which limits it gets.
+  research_preset: config.value.researchPreset || undefined,
+  top_k: config.value.topK,
   params: { ...config.value.params },
 }))
 
@@ -158,6 +164,25 @@ const ready = computed(() => preflightFresh.value && preflightResult.value?.read
 const preflightErrors = computed(() => preflightResult.value?.errors ?? [])
 const preflightWarnings = computed(() => preflightResult.value?.warnings ?? [])
 const preflightChecks = computed(() => preflightResult.value?.checks ?? [])
+
+/**
+ * What the server narrowed to keep the research preset's promise. Shown inside
+ * the preflight panel, because "позиций 99 уменьшено до 8" is part of the
+ * verdict — the run is not the configuration the form displays.
+ */
+const presetClamps = computed<string[]>(
+  () => preflightResult.value?.research_preset?.notes ?? [],
+)
+
+const presetApplied = computed(() => {
+  const applied = preflightResult.value?.research_preset
+  if (!applied) return null
+  return {
+    label: String((applied.preset as { label?: string } | null)?.label ?? applied.preset_id),
+    topK: applied.top_k,
+    limits: applied.resolved_limits,
+  }
+})
 
 /** Readable Russian names for the server's preflight check keys. */
 const PREFLIGHT_CHECK_LABELS: Record<string, string> = {
@@ -302,6 +327,7 @@ const jobRequestBody = computed<Record<string, unknown>>(() => ({
   top_k: config.value.topK,
   max_trials: config.value.maxTrials,
   interval_min: intervalMin.value,
+  research_preset: config.value.researchPreset || undefined,
   params: { ...config.value.params },
 }))
 
@@ -324,6 +350,8 @@ const rlJobRequestBody = computed<Record<string, unknown>>(() => ({
   interval_min: intervalMin.value,
   seeds: Number(config.value.params.seeds ?? 1),
   total_timesteps: Number(config.value.params.total_timesteps ?? 4000),
+  research_preset: config.value.researchPreset || undefined,
+  top_k: config.value.topK,
   params: { ...config.value.params },
 }))
 
@@ -440,6 +468,222 @@ const testMetrics = computed<Record<string, unknown> | null>(() => {
   return fallback && typeof fallback === 'object' ? fallback : null
 })
 
+/* ------------------------------------------------------- trading report */
+
+/** Server-built report of what the model actually did (see research/report.py). */
+const tradingReport = computed<Record<string, any> | null>(() => {
+  const live = testSection.value?.report
+  if (live && typeof live === 'object') return live as Record<string, any>
+  const stored = experimentMetrics.value?.test
+  if (stored && typeof stored === 'object') {
+    const report = (stored as Record<string, any>).report
+    if (report && typeof report === 'object') return report as Record<string, any>
+  }
+  return null
+})
+
+const reportSummaryRows = computed(() => {
+  const report = tradingReport.value
+  if (!report) return []
+  const summary = report.summary ?? {}
+  return [
+    { key: 'cash', label: 'Стартовый капитал', value: formatMoney(summary.initial_cash, 'RUB', 2) },
+    { key: 'final', label: 'Конечная стоимость', value: formatMoney(summary.final_equity, 'RUB', 2) },
+    { key: 'pnl', label: 'Чистый результат', value: formatMoney(summary.net_pnl, 'RUB', 2) },
+    {
+      key: 'pct',
+      label: 'Доходность',
+      value:
+        summary.net_pnl_pct === null || summary.net_pnl_pct === undefined
+          ? DASH
+          : formatPercent(summary.net_pnl_pct, { decimals: 2 }),
+    },
+    {
+      key: 'dd',
+      label: 'Макс. просадка',
+      value:
+        summary.max_drawdown === null || summary.max_drawdown === undefined
+          ? DASH
+          : formatPercent(summary.max_drawdown, { decimals: 2 }),
+    },
+    {
+      key: 'turnover',
+      label: 'Оборот к капиталу',
+      value:
+        summary.turnover === null || summary.turnover === undefined
+          ? DASH
+          : formatMultiple(summary.turnover),
+    },
+    { key: 'trades', label: 'Исполнений', value: formatInteger(summary.trade_count ?? null) },
+    {
+      key: 'fillrate',
+      label: 'Доля исполнений',
+      value:
+        summary.fill_rate === null || summary.fill_rate === undefined
+          ? DASH
+          : formatPercent(summary.fill_rate, { decimals: 1 }),
+    },
+    { key: 'partial', label: 'Частичных исполнений', value: formatInteger(summary.partial_fills ?? null) },
+    { key: 'realized', label: 'Реализованный PnL', value: formatMoney(summary.realized_pnl, 'RUB', 2) },
+    { key: 'unrealized', label: 'Открытый PnL', value: formatMoney(summary.unrealized_pnl, 'RUB', 2) },
+  ]
+})
+
+const reportCostRows = computed(() => {
+  const costs = tradingReport.value?.costs
+  if (!costs) return []
+  return [
+    { key: 'commission', label: 'Комиссия брокера', value: formatMoney(costs.commission_rub, 'RUB', 2) },
+    { key: 'slippage', label: 'Проскальзывание', value: formatMoney(costs.slippage_rub, 'RUB', 2) },
+    { key: 'total', label: 'Всего расходов', value: formatMoney(costs.total_rub, 'RUB', 2) },
+    { key: 'turnover', label: 'Оборот', value: formatMoney(costs.turnover_rub, 'RUB', 2) },
+    {
+      key: 'bps',
+      label: 'Расходы к обороту',
+      value: costs.total_bps === null ? DASH : `${formatNumber(costs.total_bps, 2)} б.п.`,
+    },
+  ]
+})
+
+const reportBehaviourRows = computed(() => {
+  const report = tradingReport.value
+  if (!report) return []
+  const behaviour = report.behaviour ?? {}
+  const holding = behaviour.holding_bars ?? {}
+  const rules = report.quality?.trading_rules ?? {}
+  return [
+    { key: 'days', label: 'Дней со сделками', value: formatInteger(behaviour.days_traded ?? null) },
+    {
+      key: 'daily',
+      label: 'Максимальный оборот за день',
+      value:
+        behaviour.max_daily_turnover === null || behaviour.max_daily_turnover === undefined
+          ? DASH
+          : formatMultiple(behaviour.max_daily_turnover),
+    },
+    {
+      key: 'meanfills',
+      label: 'Сделок в среднем за день',
+      value:
+        behaviour.mean_daily_fills === null || behaviour.mean_daily_fills === undefined
+          ? DASH
+          : formatNumber(behaviour.mean_daily_fills, 2),
+    },
+    {
+      key: 'exposure',
+      label: 'Средняя доля в рынке',
+      value:
+        behaviour.exposure === null || behaviour.exposure === undefined
+          ? DASH
+          : formatPercent(behaviour.exposure, { decimals: 1 }),
+    },
+    {
+      key: 'hold',
+      label: 'Среднее удержание, баров',
+      value:
+        holding.average_bars === null || holding.average_bars === undefined
+          ? DASH
+          : formatNumber(holding.average_bars, 1),
+    },
+    { key: 'closed', label: 'Закрытых позиций', value: formatInteger(holding.closed_trades ?? null) },
+    {
+      key: 'rebalance',
+      label: 'Пересмотр, баров',
+      value: rules.rebalance_bars === undefined ? DASH : formatInteger(rules.rebalance_bars),
+    },
+    {
+      key: 'minhold',
+      label: 'Минимальное удержание, баров',
+      value: rules.min_hold_bars === undefined ? DASH : formatInteger(rules.min_hold_bars),
+    },
+    {
+      key: 'turncap',
+      label: 'Лимит оборота за день',
+      value:
+        rules.turnover_daily_cap === undefined ? DASH : formatMultiple(rules.turnover_daily_cap),
+    },
+    {
+      key: 'blocked',
+      label: 'Заблокировано увеличений',
+      value: formatInteger(rules.increases_blocked_hold ?? null),
+    },
+  ]
+})
+
+const reportQualityRows = computed(() => {
+  const report = tradingReport.value
+  if (!report) return []
+  const quality = report.quality ?? {}
+  return [
+    {
+      key: 'decisions',
+      label: 'Решений принято',
+      value: quality.decisions === undefined || quality.decisions === null ? DASH : formatInteger(quality.decisions),
+    },
+    {
+      key: 'evaluations',
+      label: 'Проверок на валидации',
+      value: quality.evaluations === undefined || quality.evaluations === null ? DASH : formatInteger(quality.evaluations),
+    },
+    {
+      key: 'best',
+      label: 'Лучшая модель восстановлена',
+      value:
+        quality.best_checkpoint_restored === undefined
+          ? DASH
+          : quality.best_checkpoint_restored
+            ? 'да'
+            : 'нет',
+    },
+    {
+      key: 'penalty',
+      label: 'Штраф за просадку',
+      value:
+        quality.drawdown_penalty === undefined || quality.drawdown_penalty === null
+          ? DASH
+          : formatNumber(quality.drawdown_penalty, 5),
+    },
+    {
+      key: 'spearman',
+      label: 'Связь сигнала с доходностью',
+      value:
+        quality.spearman === undefined || quality.spearman === null
+          ? DASH
+          : formatNumber(quality.spearman, 4),
+    },
+  ]
+})
+
+const REPORT_REASON_LABELS: Record<string, string> = {
+  zero_volume: 'Нулевой объём бара',
+  insufficient_cash: 'Не хватило денег',
+  nothing_to_sell: 'Нечего продавать',
+  no_price: 'Нет цены',
+  zero_price: 'Нулевая цена',
+  below_one_lot: 'Меньше одного лота',
+  partial_fill: 'Частичное исполнение',
+  unknown: 'Неуказанная причина',
+}
+
+const reportReasonRows = computed(() =>
+  ((tradingReport.value?.reasons ?? []) as Array<Record<string, any>>).map((row) => ({
+    reason: String(row.reason ?? 'unknown'),
+    label: REPORT_REASON_LABELS[String(row.reason)] ?? String(row.reason ?? 'Неизвестно'),
+    count: row.count,
+  })),
+)
+
+const reportDayRows = computed(() => tradingReport.value?.per_day ?? [])
+const reportInstrumentRows = computed(() => tradingReport.value?.per_instrument ?? [])
+const reportFills = computed(() => tradingReport.value?.fills ?? [])
+const reportGaps = computed<string[]>(() => tradingReport.value?.gaps ?? [])
+
+function sideLabel(side: unknown): string {
+  if (side === 'buy') return 'Покупка'
+  if (side === 'sell') return 'Продажа'
+  return String(side ?? DASH)
+}
+
 /* -------------------------------------------------------------- chart data */
 
 function toEquityPoints(raw: unknown): EquityPoint[] {
@@ -472,11 +716,23 @@ function stepLabel(point: EquityPoint): string {
 /* ------------------------------------------------------------- benchmarks */
 
 const benchmarkRows = computed(() => {
-  const raw = currentResult.value?.benchmarks
+  // The test-period comparison lives in `test.benchmarks` (same window, same
+  // rules, same costs). Older experiments stored it at the top level, measured on
+  // validation steps — those are shown too, but the label says which window.
+  const result = currentResult.value
+  const fromTest =
+    result?.test && typeof result.test === 'object'
+      ? (result.test as Record<string, unknown>).benchmarks
+      : null
+  const raw =
+    fromTest && typeof fromTest === 'object' && Object.keys(fromTest as object).length > 0
+      ? fromTest
+      : result?.benchmarks
   if (!raw || typeof raw !== 'object') return []
   const labels: Record<string, string> = {
     cash: 'Деньги',
-    equal: 'Равные веса',
+    equal: 'Равные веса (ребаланс)',
+    equal_buy_hold: 'Купил и держу',
     momentum: 'Моментум',
   }
   return Object.entries(raw as Record<string, unknown>)
@@ -488,6 +744,9 @@ const benchmarkRows = computed(() => {
         label: labels[key] ?? key,
         netPnl: typeof metrics.net_pnl === 'string' ? metrics.net_pnl : null,
         netPnlPct: typeof metrics.net_pnl_pct === 'number' ? metrics.net_pnl_pct : null,
+        tradeCount: typeof metrics.trade_count === 'number' ? metrics.trade_count : null,
+        turnover: typeof metrics.turnover === 'number' ? metrics.turnover : null,
+        fees: typeof metrics.fees_paid === 'string' ? metrics.fees_paid : null,
       }
     })
 })
@@ -648,7 +907,10 @@ function formattedTestMetric(key: string, value: unknown): string {
   if (key === 'net_pnl' || key === 'final_equity' || key === 'initial_cash') {
     return formatMoney(value as string | number, 'RUB', 2)
   }
-  if (key === 'net_pnl_pct' || key === 'max_drawdown' || key === 'turnover' || key === 'fill_rate') {
+  // Turnover is a multiple of capital, not a share of it: formatting 270.8 as a
+  // percent printed «27 080 %» instead of «270,8 ×».
+  if (key === 'turnover') return formatMultiple(numeric)
+  if (key === 'net_pnl_pct' || key === 'max_drawdown' || key === 'fill_rate') {
     return formatPercent(numeric, { decimals: key === 'fill_rate' ? 1 : 2 })
   }
   if (key === 'trade_count' || key === 'skipped_count' || key === 'steps' || key === 'n_test') {
@@ -700,6 +962,8 @@ function formatCvValue(key: string, value: unknown): string {
   if (key === 'fold_count' || key === 'trade_count') return formatInteger(numeric)
   if (key === 'net_pnl_total') return formatMoney(value as string | number, 'RUB', 2)
   if (key === 'spearman_mean' || key === 'spearman_std') return formatNumber(numeric, 4)
+  // Fold turnover is also a multiple of capital.
+  if (key === 'turnover_mean') return formatMultiple(numeric)
   return formatPercent(numeric, { decimals: 2 })
 }
 
@@ -815,6 +1079,7 @@ watch(
       <TabList>
         <Tab value="setup">Настройка</Tab>
         <Tab value="results">Результаты</Tab>
+        <Tab value="report">Отчёт о торговле</Tab>
         <Tab value="features">Признаки</Tab>
         <Tab value="history">История</Tab>
       </TabList>
@@ -894,6 +1159,13 @@ watch(
                   </div>
 
                   <dl class="check__kv">
+                    <div v-if="presetApplied" class="check__kv-row">
+                      <dt>Исследовательский пресет</dt>
+                      <dd class="u-tabular">
+                        {{ presetApplied.label }} · {{ presetApplied.topK }} позиц. ·
+                        {{ formatPercent(Number(presetApplied.limits.max_gross_exposure ?? 0), { decimals: 0 }) }} всего
+                      </dd>
+                    </div>
                     <div v-if="preflightDataset?.manifest_id" class="check__kv-row">
                       <dt>Набор данных</dt>
                       <dd class="u-tabular">
@@ -957,6 +1229,13 @@ watch(
                         {{ item.message }}
                         <template v-if="item.hint"> — {{ item.hint }}</template>
                       </span>
+                    </li>
+                  </ul>
+
+                  <ul v-if="presetClamps.length > 0" class="check__list check__list--warn">
+                    <li v-for="(note, index) in presetClamps" :key="`clamp-${index}`">
+                      <CircleAlert :size="12" aria-hidden="true" />
+                      <span>{{ note }}</span>
                     </li>
                   </ul>
 
@@ -1148,8 +1427,10 @@ watch(
 
             <GlassPanel v-if="benchmarkRows.length > 0" label="Сравнение с рынком">
               <p class="results__hint u-muted">
-                Деньги, равные веса и моментум на тех же шагах принятия решений и с теми же
-                издержками.
+                Деньги, равные веса, «купил и держу» и моментум на том же контрольном
+                периоде, с теми же издержками и теми же правилами торговли, что и
+                стратегия. «Равные веса» пересобирается на каждом шаге, «купил и держу»
+                покупает один раз.
               </p>
               <BarChart
                 v-if="benchmarkBars.length > 0"
@@ -1166,9 +1447,19 @@ watch(
                     <template v-if="row.netPnlPct !== null">
                       · {{ formatPercent(row.netPnlPct, { decimals: 2 }) }}
                     </template>
+                    <template v-if="row.tradeCount !== null">
+                      · {{ formatInteger(row.tradeCount) }} сдел.
+                    </template>
+                    <template v-if="row.turnover !== null">
+                      · оборот {{ formatMultiple(row.turnover) }}
+                    </template>
                   </dd>
                 </div>
               </dl>
+              <p class="results__hint u-muted">
+                Ориентир без сделок — деньги: он не платит издержек и служит точкой
+                отсчёта, а не стратегией.
+              </p>
             </GlassPanel>
 
             <GlassPanel label="Подробности прогона">
@@ -1324,6 +1615,172 @@ watch(
                   </template>
                 </Column>
               </DataTable>
+            </GlassPanel>
+          </div>
+        </TabPanel>
+
+        <!-- ----------------------------------------------------- report -->
+        <TabPanel value="report">
+          <RetryPanel
+            v-if="experiments.isError.value"
+            :error="experiments.error.value"
+            title="Эксперименты недоступны"
+            @retry="experiments.refetch()"
+          />
+          <SkeletonBlock v-else-if="experiments.isPending.value" :lines="6" />
+          <EmptyState
+            v-else-if="!tradingReport"
+            title="Отчёта о торговле пока нет"
+            description="Отчёт строится по фактическим исполнениям контрольного периода. Запустите обучение — здесь появятся расходы, оборот по дням, удержание и журнал сделок."
+            action-label="К настройке"
+            @action="activeTab = 'setup'"
+          />
+          <div v-else class="report">
+            <p class="report__lead u-muted">
+              Все числа ниже выведены из записанных событий исполнения, а не
+              пересчитаны из цен. Пропущенное измерение показано как «{{ DASH }}», а не нулём.
+            </p>
+
+            <div class="panes-2">
+              <GlassPanel label="Итог">
+                <dl class="results__kv">
+                  <div v-for="row in reportSummaryRows" :key="`rep-${row.key}`" class="results__kv-row">
+                    <dt>{{ row.label }}</dt>
+                    <dd class="u-tabular">{{ row.value }}</dd>
+                  </div>
+                </dl>
+              </GlassPanel>
+
+              <GlassPanel label="Расходы">
+                <dl class="results__kv">
+                  <div v-for="row in reportCostRows" :key="`cost-${row.key}`" class="results__kv-row">
+                    <dt>{{ row.label }}</dt>
+                    <dd class="u-tabular">{{ row.value }}</dd>
+                  </div>
+                </dl>
+                <p class="results__hint u-muted">
+                  {{ tradingReport.costs.note }}
+                </p>
+              </GlassPanel>
+            </div>
+
+            <GlassPanel label="Как торговала модель">
+              <dl class="results__kv">
+                <div v-for="row in reportBehaviourRows" :key="`beh-${row.key}`" class="results__kv-row">
+                  <dt>{{ row.label }}</dt>
+                  <dd class="u-tabular">{{ row.value }}</dd>
+                </div>
+              </dl>
+            </GlassPanel>
+
+            <GlassPanel v-if="reportDayRows.length > 0" label="Оборот по дням" flush>
+              <DataTable :value="reportDayRows" size="small" :rows="15" paginator class="results__folds">
+                <Column field="day" header="Сессия" sortable style="min-width: 110px" />
+                <Column header="Сделок" sortable field="fills" style="width: 90px">
+                  <template #body="{ data }">
+                    <span class="u-tabular">{{ formatInteger(data.fills) }}</span>
+                  </template>
+                </Column>
+                <Column header="Оборот, ₽" sortable field="turnover_rub" style="min-width: 130px">
+                  <template #body="{ data }">
+                    <MoneyText :value="data.turnover_rub" size="sm" />
+                  </template>
+                </Column>
+                <Column header="Комиссия, ₽" field="commission_rub" style="min-width: 120px">
+                  <template #body="{ data }">
+                    <MoneyText :value="data.commission_rub" size="sm" />
+                  </template>
+                </Column>
+              </DataTable>
+            </GlassPanel>
+
+            <GlassPanel v-if="reportInstrumentRows.length > 0" label="По бумагам" flush>
+              <DataTable :value="reportInstrumentRows" size="small" :rows="10" paginator class="results__folds">
+                <Column field="label" header="Бумага" sortable style="min-width: 110px" />
+                <Column header="Куплено" field="buys" style="min-width: 100px">
+                  <template #body="{ data }">
+                    <span class="u-tabular">{{ formatInteger(data.buys) }}</span>
+                  </template>
+                </Column>
+                <Column header="Продано" field="sells" style="min-width: 100px">
+                  <template #body="{ data }">
+                    <span class="u-tabular">{{ formatInteger(data.sells) }}</span>
+                  </template>
+                </Column>
+                <Column header="Оборот покупок, ₽" field="bought_rub" style="min-width: 150px">
+                  <template #body="{ data }">
+                    <MoneyText :value="data.bought_rub" size="sm" />
+                  </template>
+                </Column>
+                <Column header="Комиссия, ₽" field="commission_rub" style="min-width: 120px">
+                  <template #body="{ data }">
+                    <MoneyText :value="data.commission_rub" size="sm" />
+                  </template>
+                </Column>
+              </DataTable>
+            </GlassPanel>
+
+            <GlassPanel v-if="reportReasonRows.length > 0" label="Почему сделок не было">
+              <ul class="check__list">
+                <li v-for="row in reportReasonRows" :key="`why-${row.reason}`">
+                  <CircleAlert :size="12" aria-hidden="true" />
+                  <span>{{ row.label }} — {{ formatInteger(row.count) }}</span>
+                </li>
+              </ul>
+            </GlassPanel>
+
+            <GlassPanel v-if="reportFills.length > 0" label="Журнал исполнений" flush>
+              <DataTable :value="reportFills" size="small" :rows="25" paginator class="results__folds">
+                <Column field="label" header="Бумага" sortable frozen style="min-width: 100px" />
+                <Column field="side" header="Сторона" style="width: 90px">
+                  <template #body="{ data }">{{ sideLabel(data.side) }}</template>
+                </Column>
+                <Column header="Штук" field="quantity" style="width: 90px">
+                  <template #body="{ data }">
+                    <span class="u-tabular">{{ formatInteger(data.quantity) }}</span>
+                  </template>
+                </Column>
+                <Column header="Цена" field="price" style="min-width: 100px">
+                  <template #body="{ data }">
+                    <span class="u-tabular">{{ data.price }}</span>
+                  </template>
+                </Column>
+                <Column header="Оборот, ₽" field="notional" style="min-width: 120px">
+                  <template #body="{ data }">
+                    <MoneyText :value="data.notional" size="sm" />
+                  </template>
+                </Column>
+                <Column header="Комиссия" field="commission" style="min-width: 100px">
+                  <template #body="{ data }">
+                    <MoneyText :value="data.commission" size="sm" />
+                  </template>
+                </Column>
+                <Column header="Проскальзывание" field="slippage" style="min-width: 130px">
+                  <template #body="{ data }">
+                    <MoneyText :value="data.slippage" size="sm" />
+                  </template>
+                </Column>
+                <Column field="executed_at" header="Шаг" style="width: 80px" />
+                <Column field="reason" header="Причина" style="min-width: 120px" />
+              </DataTable>
+            </GlassPanel>
+
+            <GlassPanel v-if="reportGaps.length > 0" label="Чего не хватает для полного отчёта">
+              <ul class="check__list check__list--warn">
+                <li v-for="(gap, index) in reportGaps" :key="`gap-${index}`">
+                  <CircleAlert :size="12" aria-hidden="true" />
+                  <span>{{ gap }}</span>
+                </li>
+              </ul>
+            </GlassPanel>
+
+            <GlassPanel v-if="reportQualityRows.length > 0" label="Качество и проверки">
+              <dl class="results__kv">
+                <div v-for="row in reportQualityRows" :key="`q-${row.key}`" class="results__kv-row">
+                  <dt>{{ row.label }}</dt>
+                  <dd class="u-tabular">{{ row.value }}</dd>
+                </div>
+              </dl>
             </GlassPanel>
           </div>
         </TabPanel>
@@ -1656,6 +2113,18 @@ watch(
 .results__hint {
   font-size: 10px;
   line-height: 1.45;
+}
+
+.report {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.report__lead {
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 0;
 }
 
 .results__kv {

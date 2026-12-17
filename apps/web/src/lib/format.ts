@@ -122,6 +122,19 @@ export function formatRatio(value: DecimalLike, decimals = 1): string {
   return formatPercent(normalized, { decimals })
 }
 
+/**
+ * Turnover as a multiple of capital: `261.86` → `261,9 ×`.
+ *
+ * Turnover is *not* a percentage. `formatRatio` treats a value above 1 as a
+ * fraction and divides by 100, so a real 524.9× turnover rendered as
+ * «524,9 %» — a hundredfold understatement of how much the portfolio churned.
+ */
+export function formatMultiple(value: DecimalLike, decimals = 1): string {
+  const decimal = toDecimal(value)
+  if (!decimal) return DASH
+  return `${numberFormat(decimals, decimals).format(decimal.toNumber())}\u00A0×`
+}
+
 /** Basis points: `12.5` → `12,5 б.п.` */
 export function formatBps(value: DecimalLike, decimals = 1): string {
   const decimal = toDecimal(value)

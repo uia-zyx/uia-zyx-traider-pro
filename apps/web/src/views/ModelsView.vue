@@ -57,7 +57,14 @@ import {
 import { useContextStore } from '@/stores/context'
 import { useTasksStore } from '@/stores/tasks'
 import { ApiError } from '@/api/client'
-import { formatDateTime, formatNumber } from '@/lib/format'
+import {
+  formatDateTime,
+  formatInteger,
+  formatMoney,
+  formatMultiple,
+  formatNumber,
+  formatPercent,
+} from '@/lib/format'
 import type { EquityPoint, Model, ModelApproval, ModelValidationReport } from '@/api/types'
 
 const route = useRoute()
@@ -339,23 +346,29 @@ function metricMoney(model: Model, key: string): string | null {
 const COMPARE_METRICS: Array<{
   key: string
   label: string
-  format: 'money' | 'percent' | 'number'
+  format: 'money' | 'percent' | 'number' | 'multiple' | 'count'
 }> = [
   { key: 'net_pnl', label: 'Чистый P&L', format: 'money' },
   { key: 'net_pnl_pct', label: 'Доходность', format: 'percent' },
   { key: 'max_drawdown', label: 'Макс. просадка', format: 'percent' },
-  { key: 'turnover', label: 'Оборот', format: 'percent' },
+  // Turnover is a multiple of capital: a percent formatter printed 270.8× as
+  // «27 080 %», overstating it a hundredfold in the comparison table.
+  { key: 'turnover', label: 'Оборот', format: 'multiple' },
   { key: 'fill_rate', label: 'Доля исполнения', format: 'percent' },
-  { key: 'trade_count', label: 'Сделок', format: 'number' },
+  { key: 'trade_count', label: 'Сделок', format: 'count' },
   { key: 'spearman', label: 'Корреляция Спирмена', format: 'number' },
 ]
 
 /* CV aggregate rows (cv_metrics has different names than test metrics). */
-const CV_ROWS: Array<{ key: string; label: string; kind: 'money' | 'percent' | 'number' }> = [
+const CV_ROWS: Array<{
+  key: string
+  label: string
+  kind: 'money' | 'percent' | 'number' | 'multiple'
+}> = [
   { key: 'net_pnl_total', label: 'Чистый результат за проверки', kind: 'money' },
   { key: 'net_pnl_pct_mean', label: 'Доходность, среднее', kind: 'percent' },
   { key: 'spearman_mean', label: 'Корреляция Спирмена, среднее', kind: 'number' },
-  { key: 'turnover_mean', label: 'Оборот, среднее', kind: 'percent' },
+  { key: 'turnover_mean', label: 'Оборот, среднее', kind: 'multiple' },
   { key: 'fill_rate_mean', label: 'Доля исполнения, среднее', kind: 'percent' },
   { key: 'max_drawdown', label: 'Макс. просадка', kind: 'percent' },
   { key: 'trade_count', label: 'Сделок', kind: 'number' },
@@ -498,6 +511,15 @@ const checks = computed(() => validationReport.value?.checks ?? [])
 const reportBlockers = computed(() => validationReport.value?.blockers ?? [])
 const reportWarnings = computed(() => validationReport.value?.warnings ?? [])
 const selectedWarnings = computed(() => selectedRow.value?.warnings ?? [])
+
+/** Full trading report of the selected model's held-out window, when stored. */
+const selectedReport = computed<Record<string, any> | null>(() => {
+  const metrics = selectedRow.value?.metrics as Record<string, any> | undefined
+  const test = metrics?.test
+  if (!test || typeof test !== 'object') return null
+  const report = (test as Record<string, any>).report
+  return report && typeof report === 'object' ? (report as Record<string, any>) : null
+})
 
 const canValidate = computed(
   () =>
@@ -708,6 +730,24 @@ watch(selectedId, () => {
               <template v-else-if="metric.format === 'percent'">
                 <PercentText :value="metricNumber(data, metric.key)" size="sm" :tone="false" />
               </template>
+              <template v-else-if="metric.format === 'multiple'">
+                <span class="u-tabular">
+                  {{
+                    metricNumber(data, metric.key) === null
+                      ? '—'
+                      : formatMultiple(Number(metricNumber(data, metric.key)))
+                  }}
+                </span>
+              </template>
+              <template v-else-if="metric.format === 'count'">
+                <span class="u-tabular">
+                  {{
+                    metricNumber(data, metric.key) === null
+                      ? '—'
+                      : formatInteger(Number(metricNumber(data, metric.key)))
+                  }}
+                </span>
+              </template>
               <template v-else>
                 <span class="u-tabular">
                   {{
@@ -811,6 +851,67 @@ watch(selectedId, () => {
                   :x-label="(point) => `шаг ${point.at}`"
                 />
                 <DrawdownChart :points="testEquity" :height="140" :x-label="(point) => `шаг ${point.at}`" />
+              </div>
+
+              <div v-if="selectedReport" class="detail__report">
+                <h3 class="detail__chart-title">Как торговала модель</h3>
+                <dl class="detail__kv">
+                  <div class="detail__kv-row">
+                    <dt>Комиссия брокера</dt>
+                    <dd class="u-tabular">
+                      {{ formatMoney(selectedReport.costs?.commission_rub, 'RUB', 2) }}
+                      <span class="u-muted">· {{ formatNumber(Number(selectedReport.costs?.commission_bps ?? 0), 2) }} б.п.</span>
+                    </dd>
+                  </div>
+                  <div class="detail__kv-row">
+                    <dt>Проскальзывание</dt>
+                    <dd class="u-tabular">
+                      {{ formatMoney(selectedReport.costs?.slippage_rub, 'RUB', 2) }}
+                      <span class="u-muted">· {{ formatNumber(Number(selectedReport.costs?.slippage_bps ?? 0), 2) }} б.п.</span>
+                    </dd>
+                  </div>
+                  <div class="detail__kv-row">
+                    <dt>Всего расходов</dt>
+                    <dd class="u-tabular">{{ formatMoney(selectedReport.costs?.total_rub, 'RUB', 2) }}</dd>
+                  </div>
+                  <div class="detail__kv-row">
+                    <dt>Оборот к капиталу</dt>
+                    <dd class="u-tabular">
+                      {{ selectedReport.summary?.turnover == null ? '—' : formatMultiple(Number(selectedReport.summary.turnover)) }}
+                    </dd>
+                  </div>
+                  <div class="detail__kv-row">
+                    <dt>Дней со сделками</dt>
+                    <dd class="u-tabular">{{ selectedReport.behaviour?.days_traded ?? '—' }}</dd>
+                  </div>
+                  <div class="detail__kv-row">
+                    <dt>Среднее удержание, баров</dt>
+                    <dd class="u-tabular">
+                      {{
+                        selectedReport.behaviour?.holding_bars?.average_bars == null
+                          ? '—'
+                          : formatNumber(
+                              Number(selectedReport.behaviour.holding_bars.average_bars),
+                              1,
+                            )
+                      }}
+                    </dd>
+                  </div>
+                  <div class="detail__kv-row">
+                    <dt>Средняя доля в рынке</dt>
+                    <dd class="u-tabular">
+                      {{
+                        selectedReport.behaviour?.exposure == null
+                          ? '—'
+                          : formatPercent(selectedReport.behaviour.exposure, { decimals: 1 })
+                      }}
+                    </dd>
+                  </div>
+                </dl>
+
+                <ul v-if="(selectedReport.gaps ?? []).length > 0" class="check__list check__list--warn">
+                  <li v-for="(gap, index) in selectedReport.gaps" :key="`gap-${index}`">{{ gap }}</li>
+                </ul>
               </div>
 
               <Message v-if="!testAvailable(selectedRow)" severity="info" :closable="false">
@@ -918,6 +1019,9 @@ watch(selectedId, () => {
                     size="sm"
                     :tone="false"
                   />
+                  <span v-else-if="row.kind === 'multiple'" class="u-tabular">
+                    {{ formatMultiple(row.value) }}
+                  </span>
                   <span v-else class="u-tabular">{{ formatNumber(row.value, 3) }}</span>
                 </dd>
               </div>

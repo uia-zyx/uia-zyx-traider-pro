@@ -728,6 +728,14 @@ export interface PreflightRequest {
   slippage_sell_bps?: Bps
   graph?: FeatureGraph | null
   interval_min?: number
+  /**
+   * Research preset id from `GET /api/v1/research/presets`. The server resolves
+   * its limits itself and rejects an explicit `risk_limits` that widens them,
+   * so the form cannot invent a larger position or gross cap.
+   */
+  research_preset?: string
+  /** Instruments per step; the preset narrows it, never widens it. */
+  top_k?: number
   /** Model parameters from the catalog schema (typed, never free-form JSON). */
   params?: Record<string, unknown>
 }
@@ -779,6 +787,19 @@ export interface PreflightResponse {
     last_ts?: string | null
     interval_min?: number
     quality_ok?: boolean
+  }
+  /**
+   * Present when the request named a research preset: what the server applied
+   * and what it had to clamp. The run is the hypothesis it claims to be.
+   */
+  research_preset?: {
+    preset_id: string
+    applied: boolean
+    resolved_limits: Record<string, number>
+    top_k: number
+    blockers: string[]
+    notes?: string[]
+    preset: Record<string, unknown> | null
   }
 }
 
