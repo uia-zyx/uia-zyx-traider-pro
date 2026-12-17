@@ -22,7 +22,7 @@ import numpy as np
 
 from ..errors import ValidationError
 
-BASELINES_IMPL_VERSION = "3"
+BASELINES_IMPL_VERSION = "4"
 
 
 class RankModel(Protocol):
@@ -285,10 +285,12 @@ def rank_scores(scores: np.ndarray) -> np.ndarray:
     """Cross-sectional percentile rank in ``[0, 1]``; ties get the average rank."""
     if scores.size == 0:
         return np.empty(0, dtype=np.float64)
-    order = np.argsort(np.argsort(scores, kind="stable"), kind="stable").astype(np.float64)
     if scores.size == 1:
-        return np.array([1.0], dtype=np.float64)
-    return order / (scores.size - 1)
+        return np.ones(1)
+    _, inverse, counts = np.unique(scores, return_inverse=True, return_counts=True)
+    mid = np.cumsum(counts) - (counts + 1) / 2
+    return mid[inverse] / (scores.size - 1)
+
 
 
 def spearman(prediction: np.ndarray, target: np.ndarray) -> float:

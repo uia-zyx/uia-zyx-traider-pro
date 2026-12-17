@@ -218,6 +218,11 @@ def test_rl_training_job_produces_a_model_and_an_artifact(data_dir) -> None:
         T.load_dataset_frame = original_loader  # type: ignore[assignment]
         T._ensure_manifest_history = original_ensure  # type: ignore[assignment]
 
+    import json
+    points = result["test"]["equity"]
+    assert points[0]["step"] == 0
+    assert points[-1]["step"] == result["test"]["metrics"]["steps"]
+    assert result["artifact"]["scaler"]["fitted_on"] == "train_only"
     assert result["algorithm"] == "PPO"
     assert result["cv"]["fold_count"] == 2
     assert result["test"]["available"] is True
@@ -243,6 +248,8 @@ def test_rl_training_job_produces_a_model_and_an_artifact(data_dir) -> None:
     )
     assert experiment is not None
     assert experiment["status"] == "succeeded"
+    assert json.loads(experiment["equity"]) == points
+    assert json.loads(experiment["metrics"])["benchmarks"] == result["test"]["benchmarks"]
 
 
 def test_backtest_engine_reports_partial_fills() -> None:

@@ -72,7 +72,7 @@ class RLConfig:
     test_fraction: float = 0.2
     seed: int = 42
     seeds: int = 1
-    total_timesteps: int = 4000
+    total_timesteps: int = 32768
     commission_bps: float = 5.0
     slippage_bps: float = 2.0
     max_participation: float = 0.10
@@ -183,7 +183,7 @@ def config_from_request(payload: dict[str, Any]) -> RLConfig:
     merged_params = dict(spec.default_params)
     if isinstance(params, dict):
         merged_params.update(params)
-    total = int(payload.get("total_timesteps") or merged_params.get("total_timesteps") or 4000)
+    total = int(payload.get("total_timesteps") or merged_params.get("total_timesteps") or 32768)
     # An explicit 0 bps is a value: "or 5.0" turned a free diagnostic run into a
     # charged one. Only an absent field falls back to the default.
     fee_profile = FEES.profile_from_payload(
@@ -308,6 +308,8 @@ class DenseWindow:
     decision_mask: np.ndarray | None = None
     #: Dense session id per step, so the environment knows when a day starts.
     sessions: np.ndarray | None = None
+    lots: tuple[int, ...] = ()
+    ids: tuple[str, ...] = ()
 
     @property
     def n_steps(self) -> int:
@@ -379,6 +381,18 @@ def normalize_features(
     return result, stats
 
 
+def apply_policy_scaler(panel, features, scaler):
+    mean = np.asarray(scaler["mean"], dtype=float)
+    scale = np.asarray(scaler["scale"], dtype=float)
+    if (mean.shape != (features.shape[-1],) or mean.shape != scale.shape
+            or not np.isfinite([mean, scale]).all() or np.any(scale <= 0)):
+        raise ValueError("invalid policy scaler")
+    result = np.zeros_like(features, dtype=float)
+    idx = (panel.step_index, panel.step_instrument)
+    result[idx] = (features[idx] - mean) / scale
+    return result
+
+
 def dense_arrays(panel: T.Panel) -> tuple[np.ndarray, np.ndarray | None]:
     """Expand the sparse panel matrix into ``[steps, instruments, features]``.
 
@@ -435,6 +449,8 @@ def window_of(
         available=panel.available[start : end + 1],
         tradable=panel.tradable[start : end + 1],
         volumes=None if volumes is None else volumes[start : end + 1],
+        lots=tuple(panel.lots),
+        ids=tuple(panel.instrument_ids),
         start=start,
         end=end,
     )
@@ -575,8 +591,8 @@ def _benchmarks(
                 prices=window.prices,
                 available=window.available,
                 decision_mask=single,
-                instrument_ids=[f"asset_{index}" for index in range(n_instruments)],
-                lots=[1] * n_instruments,
+                instrument_ids=list(window.ids) or [f"asset_{index}" for index in range(n_instruments)],
+                lots=list(window.lots) or [1] * n_instruments,
                 costs=costs,
                 volumes=window.volumes,
             )
@@ -587,8 +603,10 @@ def _benchmarks(
                 prices=window.prices,
                 available=window.available,
                 decision_mask=mask,
-                instrument_ids=[f"asset_{index}" for index in range(n_instruments)],
-                lots=[1] * n_instruments,
+                sessions=window.sessions,
+                rules=active,
+                instrument_ids=list(window.ids) or [f"asset_{index}" for index in range(n_instruments)],
+                lots=list(window.lots) or [1] * n_instruments,
                 costs=costs,
                 volumes=window.volumes,
             )
@@ -683,6 +701,7 @@ def run_rl_fold(
     )
     return {
         "fold": int(fold.fold_index),
+        "equity_points": int(metrics.get("steps", 0)) + 1,
         "seed": int(seed),
         "metrics": {
             **{key: value for key, value in metrics.items() if key != "fills"},
@@ -801,7 +820,7 @@ def _persist_experiment(
                                     created_at, started_at, finished_at)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(experiment_id) DO UPDATE SET
-                status=excluded.status, metrics=excluded.metrics, folds=excluded.folds,
+                status=excluded.status, metrics=excluded.metrics, folds=excluded.folds, equity=excluded.equity,
                 finished_at=excluded.finished_at
             """,
             (
@@ -813,7 +832,7 @@ def _persist_experiment(
                 json.dumps(config.effective(), default=str),
                 json.dumps({"dataset_hash": dataset_hash}, default=str),
                 json.dumps(metrics, default=str),
-                json.dumps(cv.get("equity", []), default=str),
+                json.dumps((test or {}).get("equity", []), default=str),
                 json.dumps(cv.get("folds", []), default=str),
                 "{}",
                 None,
@@ -994,15 +1013,8 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
         # Selection happened on validation; the test tail is now evaluated once
         # with the already-chosen policy. No re-tuning follows this point.
         test_steps = steps_of(panel, np.asarray(fold_set.test_indices))
-        # The scaler is fitted on **train** rows only, then applied to the test
-        # window: fitting it on test rows (or on their statistics) would leak the
-        # held-out distribution into the observation the policy sees.
-        train_rows = np.concatenate(
-            [np.asarray(fold.train_indices, dtype=np.int64) for fold in fold_set.folds]
-        )
-        scaled_all, _scaler_stats = normalize_features(
-            panel, features, train_indices=np.unique(train_rows)
-        )
+        # A policy and its input transform form a single artifact.
+        scaled_all = apply_policy_scaler(panel, features, best["scaler"])
         test_window = window_of(panel, scaled_all, volumes, test_steps)
 
         test_rules = TradingRules(
@@ -1015,6 +1027,11 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
         test_metrics = rl.evaluate_policy(best["adapter"], test_env, seed=config.seed)
         test_payload = {
             "available": True,
+            "equity": T._equity_view(
+                [{"step": 0, "equity": float(config.initial_cash), "exposure": 0.0}]
+                + [dict(row, step=i) for i, row in enumerate(test_env.equity_curve(), 1)],
+                first_step=0,
+            ),
             "metrics": {key: value for key, value in test_metrics.items() if key != "fills"},
             "benchmarks": _benchmarks(
                 test_window,
@@ -1037,7 +1054,7 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
             # carry (``executed_at``). Passing the window-local range made every
             # fill land on a distinct "day" — a real run reported «1 648 дней со
             # сделками» on a 148-day window.
-            steps=list(panel.steps),
+            steps=list(panel.steps[test_window.start:test_window.end + 1]),
             instrument_labels=_window_labels(panel, test_window),
             extra={
                 "decisions": test_metrics.get("decisions"),
@@ -1060,6 +1077,9 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
             dataset_hash=dataset_hash,
             experiment_id=experiment_id,
         )
+        manifest["scaler"] = best["scaler"]
+        manifest["representative_fold"] = int(best["fold"])
+        manifest["training_seed"] = int(winning_seed)
         load_check = rl.load_policy_artifact(manifest)
         manifest["load_check"] = {
             "loaded": load_check["loaded"],
@@ -1073,7 +1093,7 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
             dataset_hash=dataset_hash,
             cv=cv,
             test=test_payload,
-            benchmarks=cv.get("folds", [{}])[0].get("benchmarks", {}) if outcomes else {},
+            benchmarks=test_payload["benchmarks"],
             warnings=warnings,        )
         model = _persist_model(
             experiment_id=experiment_id,
@@ -1081,7 +1101,7 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
             manifest=manifest,
             cv=cv,
             test=test_payload,
-            benchmarks={},
+            benchmarks=test_payload["benchmarks"],
         )
         ctx.progress(1.0, stage="done", message="Готово")
         return {

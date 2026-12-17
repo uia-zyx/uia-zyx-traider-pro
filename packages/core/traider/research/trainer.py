@@ -63,7 +63,7 @@ from .trading_rules import (
     TradingRules,
 )
 
-TRAINER_IMPL_VERSION = "3"
+TRAINER_IMPL_VERSION = "4"
 DEFAULT_SEED = 42
 
 
@@ -77,6 +77,7 @@ class TrainerConfig:
     feature_ids: list[str] = field(default_factory=list)
     n_folds: int = 4
     horizon_bars: int = 3
+    latency_steps: int = 1
     embargo_bars: int = 1
     interval_min: int = 5
     test_fraction: float = 0.2
@@ -128,7 +129,7 @@ class TrainerConfig:
                 "initial_cash": self.initial_cash,
                 "execution_model": "next_available_quote",
                 "tie_break": "stop_first",
-                "latency_steps": 1,
+                "latency_steps": self.latency_steps,
             },
             "fee_profile": profile.to_dict(),
             "risk": {"profile": self.risk_profile, "limits": dict(self.risk_limits)},
@@ -813,7 +814,8 @@ def scores_to_weights(
     effective = max(1, int(top_k))
     for step, entries in buckets.items():
         entries.sort(key=lambda item: (-item[0], item[1]))
-        chosen = [item for item in entries[:effective] if item[0] > 0.0]
+        chosen = [item for item in entries if np.isfinite(item[0]) and item[0] > 0.0
+                  and panel.tradable[step, item[1]]][:effective]
         if not chosen:
             # No positive edge after the model's own scaling: stay in cash.
             continue
@@ -840,7 +842,7 @@ def cost_model(config: TrainerConfig) -> BT.CostModel:
         allow_short=False,
         stop_loss_pct=float(config.risk_limits.get("stop_loss_pct", 0.0)),
         take_profit_pct=float(config.risk_limits.get("take_profit_pct", 0.0)),
-        latency_steps=1,
+        latency_steps=max(1, int(getattr(config, "latency_steps", 1))),
     )
 
 
@@ -850,6 +852,7 @@ def simulate(
     *,
     config: TrainerConfig,
     step_mask: np.ndarray | None = None,
+    passive_end: int | None = None,
 ) -> BT.BacktestResult:
     """Simulate the portfolio with the shared cost model.
 
@@ -880,55 +883,33 @@ def simulate(
             lots=panel.lots,
             costs=costs,
         )
-    # The window ends at the last decision **or** at the end of the supplied
-    # series, whichever is later: a buy-and-hold baseline makes one decision and
-    # must still be marked to market afterwards, while a model's evaluation is
-    # bounded so a later price cannot change a finished result (audit P08).
-    # ``panel.prices`` is already the fold's own slice, so extending to its end
-    # does not reach beyond the window the caller prepared.
-    window = slice(0, int(decided[-1]) + 1)
-    if int(decided.size) <= 1 and int(decided[-1]) + 1 < panel.prices.shape[0]:
-        window = slice(0, panel.prices.shape[0])
-    prices = panel.prices[window]
-    available = panel.available[window]
-    # The decision mask alone says *when the model may act*, not how often it
-    # should. Without the trading rules below, the portfolio was rebuilt on every
-    # single bar of the window: 1 032× turnover and 17 313 fills for a −49.5 %
-    # result, of which 361 276 ₽ were costs (audit §1, reproduced 17.12.2026).
-    # The same ``TradingRules`` the RL environment uses now throttle the
-    # supervised path, so the two are comparable.
-    gated = apply_trading_rules(
-        weights=np.where(mask[:, None], weights, 0.0),
-        prices=panel.prices,
-        mask=mask,
-        sessions=step_sessions(panel),
-        rules=TradingRules(
+    end = int(decided[-1]) if passive_end is None else int(passive_end)
+    if not int(decided[-1]) <= end < mask.size:
+        raise ValueError("invalid evaluation boundary")
+    window = slice(0, end + 1)
+    volumes = None
+    frame = getattr(panel, "frame", None)
+    if frame is not None and "volume" in frame.columns:
+        volumes = np.zeros_like(panel.prices, dtype=float)
+        volumes[panel.step_index, panel.step_instrument] = frame["volume"].to_numpy()
+    # Lot rounding belongs to ExecutionState at actual fill price and NAV.
+    rules = None if passive_end is not None else TradingRules(
             rebalance_bars=int(getattr(config, "rebalance_bars", DEFAULT_REBALANCE_BARS)),
             min_hold_bars=int(getattr(config, "min_hold_bars", DEFAULT_MIN_HOLD_BARS)),
             min_weight_band=float(getattr(config, "min_weight_band", DEFAULT_BAND)),
             turnover_daily_cap=float(
                 getattr(config, "turnover_daily_cap", DEFAULT_TURNOVER_CAP)
             ),
-        ),
-        # A single-decision window is a *buy and hold*: the throttling exists to
-        # stop churn, and applying a hold band or a turnover budget to the one
-        # decision it is allowed would block that decision. The window says how
-        # often the rules may fire; the rules do not get to veto entry itself.
-        single_decision=int(np.count_nonzero(mask)) <= 1,
-    )
-    rounded = BT.lot_round_weights(
-        gated[window],
-        prices,
-        float(Decimal(config.initial_cash)),
-        panel.lots,
-    )
-    decision_mask = mask[window]
+        )
     return BT.simulate_portfolio(
         {},
-        rounded,
-        prices=prices,
-        available=available,
-        decision_mask=decision_mask,
+        weights[window],
+        prices=panel.prices[window],
+        available=panel.available[window],
+        volumes=None if volumes is None else volumes[window],
+        rules=rules,
+        sessions=step_sessions(panel)[window],
+        decision_mask=mask[window],
         instrument_ids=panel.instrument_ids,
         lots=panel.lots,
         costs=costs,
@@ -1054,6 +1035,39 @@ def _uses_scaled_matrix(algorithm_id: str) -> bool:
     return spec is None or spec.family != "gbdt"
 
 
+def predict_panel(algorithm_id, model, panel, scaled):
+    if algorithm_id in {"Momentum", "MeanReversion"}:
+        from .edge import price_rule
+        raw = price_rule(panel.prices, algorithm_id, model.lookback, getattr(model, "entry_z", 1.5))
+        return raw[panel.step_index, panel.step_instrument]
+    return model.predict(scaled if _uses_scaled_matrix(algorithm_id) else panel.matrix)
+
+
+def calibration_split(panel, rows):
+    """Last fifth of training sessions, purged by real label maturity."""
+    sessions = step_sessions(panel)[panel.step_index[rows]]
+    days = np.unique(sessions)
+    if days.size < 60:
+        return rows, np.empty(0, dtype=np.int64)
+    first = days[-max(20, days.size // 5)]
+    cal = rows[sessions >= first]
+    cutoff = panel.steps[int(panel.step_index[cal].min())]
+    known = panel.frame["label_available_at"].lt(cutoff).to_numpy()
+    fit = rows[(sessions < first) & known[rows]]
+    return (fit, cal) if fit.size else (rows, np.empty(0, dtype=np.int64))
+
+
+def edge_filter(panel, scores, calibration, config):
+    """Rank bins estimated on held-back TRAIN days only, with delayed entry."""
+    from .edge import estimate
+    costs = cost_model(config)
+    return estimate(
+        scores, panel.step_index, panel.step_instrument, panel.prices, panel.tradable,
+        step_sessions(panel), calibration, int(config.horizon_bars),
+        float(costs.round_trip_cost * 10000), costs.latency_steps,
+    )
+
+
 def run_fold(
     algorithm_id: str,
     *,
@@ -1073,6 +1087,7 @@ def run_fold(
             details={"fold": fold.fold_index},
         )
     validation = np.asarray(list(fold.validation_indices), dtype=np.int64)
+    train, calibration = calibration_split(panel, train)
     state = SC.fit_for_fold(
         matrix=panel.matrix,
         train_indices=train,
@@ -1093,8 +1108,12 @@ def run_fold(
         seed=config.seed,
         matrix=scaled if _uses_scaled_matrix(algorithm_id) else None,
     )
-    scores = model.predict(scaled)
-    weights = scores_to_weights(panel, scores, top_k=config.top_k, limits=config.risk_limits)
+    scores = predict_panel(algorithm_id, model, panel, scaled)
+    filtered, evidence = edge_filter(panel, scores, calibration, config)
+    diagnostics["edge_filter"] = evidence
+    if algorithm_id in {"Momentum", "MeanReversion"}:
+        filtered[scores <= 0] = 0
+    weights = scores_to_weights(panel, filtered, top_k=config.top_k, limits=config.risk_limits)
     step_mask = np.zeros(panel.prices.shape[0], dtype=bool)
     validation_steps = sorted({int(panel.step_index[index]) for index in validation})
     step_mask[validation_steps] = True
@@ -1190,7 +1209,7 @@ def benchmark_comparison(
             single[start] = True
             weights = np.zeros((n_steps, panel.prices.shape[1]), dtype=np.float64)
             weights[start, :] = 1.0 / panel.prices.shape[1]
-            result = simulate(panel, weights, config=config, step_mask=single)
+            result = simulate(panel, weights, config=config, step_mask=single, passive_end=int(np.flatnonzero(mask)[-1]))
         else:
             result = simulate(panel, weights, config=config, step_mask=mask)
         # A benchmark is a *portfolio*, not a number: same window, same rules,
@@ -1198,7 +1217,7 @@ def benchmark_comparison(
         # show why the model won or lost instead of two bare percentages.
         comparison[kind] = {
             "metrics": result.metrics,
-            "equity": result.equity[:2000],
+            "equity": _equity_view(result.equity, first_step=min(decision_steps) if decision_steps else 0),
             "report": build_report_payload(
                 panel,
                 result,
@@ -1495,6 +1514,7 @@ def evaluate_test(
     if train_indices.size == 0:
         return {"available": False, "reason": "нет обучающих индексов"}
     algorithm_id = config.algorithms[0]
+    train_indices, calibration = calibration_split(panel, train_indices)
     state = SC.fit_for_fold(
         matrix=panel.matrix,
         train_indices=train_indices,
@@ -1514,8 +1534,12 @@ def evaluate_test(
         seed=config.seed,
         matrix=scaled if _uses_scaled_matrix(algorithm_id) else None,
     )
-    scores = model.predict(scaled)
-    weights = scores_to_weights(panel, scores, top_k=config.top_k, limits=config.risk_limits)
+    scores = predict_panel(algorithm_id, model, panel, scaled)
+    filtered, evidence = edge_filter(panel, scores, calibration, config)
+    diagnostics["edge_filter"] = evidence
+    if algorithm_id in {"Momentum", "MeanReversion"}:
+        filtered[scores <= 0] = 0
+    weights = scores_to_weights(panel, filtered, top_k=config.top_k, limits=config.risk_limits)
     step_mask = np.zeros(panel.prices.shape[0], dtype=bool)
     test_steps = sorted({int(panel.step_index[index]) for index in test_indices})
     step_mask[test_steps] = True
@@ -1527,6 +1551,7 @@ def evaluate_test(
         step_index=panel.step_index,
         step_instrument=panel.step_instrument,
         rows=test_indices,
+        sessions=step_sessions(panel),
     )
     metrics.update(
         {
@@ -1590,6 +1615,7 @@ def rank_ic_by_moment(
     step_index: np.ndarray,
     step_instrument: np.ndarray,
     rows: np.ndarray,
+    sessions: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Median and mean rank IC over decision moments, with a confidence interval.
 
@@ -1613,6 +1639,7 @@ def rank_ic_by_moment(
             (float(scores[position]), float(labels[position]))
         )
     correlations: list[float] = []
+    clusters: list[int] = []
     constant_groups = 0
     for step in sorted(moments):
         pairs = [(s, y) for s, y in moments[step] if np.isfinite(s) and np.isfinite(y)]
@@ -1628,6 +1655,7 @@ def rank_ic_by_moment(
         value = float(B.spearman(score_values, label_values))
         if np.isfinite(value):
             correlations.append(value)
+            clusters.append(int(sessions[step]) if sessions is not None else int(step))
     if len(correlations) < 2:
         return {
             "status": "insufficient",
@@ -1640,16 +1668,23 @@ def rank_ic_by_moment(
         }
     values = np.array(correlations, dtype=np.float64)
     mean = float(values.mean())
-    std = float(values.std(ddof=1)) if values.size > 1 else 0.0
-    stderr = std / float(np.sqrt(values.size)) if values.size else 0.0
+    # Cluster by observed market day rather than counting overlapping
+    # intraday horizons as independent. Interval describes the mean only.
+    groups, ix = np.unique(clusters, return_inverse=True)
+    residuals = np.bincount(ix, weights=values-mean)
+    g = len(groups)
+    stderr = float(np.sqrt((residuals @ residuals)*g/(g-1))/values.size) if g>1 else None
     return {
         "status": "measured",
         "mean": round(mean, 6),
         "median": round(float(np.median(values)), 6),
-        "stderr": round(stderr, 6),
+        "stderr": round(stderr, 6) if stderr is not None else None,
+        "ci_target": "mean",
+        "cluster_count": g,
+        "cluster_unit": "msk_day" if sessions is not None else "moment",
         # A 90 % interval, matching the one-sided 90 % bound used for admission.
-        "ci90_low": round(mean - 1.645 * stderr, 6),
-        "ci90_high": round(mean + 1.645 * stderr, 6),
+        "ci90_low": round(mean - 1.645 * stderr, 6) if stderr is not None else None,
+        "ci90_high": round(mean + 1.645 * stderr, 6) if stderr is not None else None,
         "positive_share": round(float((values > 0).mean()), 4),
         "groups": int(values.size),
         "constant_groups": constant_groups,
@@ -1799,7 +1834,7 @@ def _stressed_config(config: TrainerConfig, scenario: Any) -> TrainerConfig:
         buy_bps=Decimal(str(buy_bps)),
         sell_bps=Decimal(str(sell_bps)),
         slippage_buy_bps=slippage,
-        slippage_sell_bps=slippage,
+        slippage_sell_bps=Decimal(str(base.slippage_sell_bps)) * Decimal(str(scenario.slippage_multiplier)),
         exchange_buy_bps=base.exchange_buy_bps,
         exchange_sell_bps=base.exchange_sell_bps,
         monthly_rub=base.monthly_rub,
@@ -1814,6 +1849,7 @@ def _stressed_config(config: TrainerConfig, scenario: Any) -> TrainerConfig:
         commission_bps=float(profile.buy_bps),
         slippage_bps=float(profile.slippage_buy_bps),
         max_participation=participation,
+        latency_steps=config.latency_steps + int(scenario.added_latency_bars),
     )
 
 
@@ -1829,6 +1865,7 @@ def build_checkpoint(
 ) -> tuple[dict[str, Any], str]:
     """Build a checkpoint and decide honestly whether it restores exactly."""
     train_indices = trainable_train_indices(fold_set.folds)
+    train_indices, calibration = calibration_split(panel, train_indices)
     base: dict[str, Any] = {
         "dataset_hash": dataset_hash,
         "graph_hash": graph_hash,
@@ -1859,6 +1896,7 @@ def build_checkpoint(
             seed=config.seed,
             matrix=state.transform(panel.matrix),
         )
+        _, base["edge_filter"] = edge_filter(panel, predict_panel(algorithm_id, model, panel, state.transform(panel.matrix)), calibration, config)
         checkpoint = model.checkpoint()
         exact = _roundtrip_exact(
             algorithm_id, model, checkpoint, panel, state.transform(panel.matrix)
@@ -1899,8 +1937,8 @@ def _roundtrip_exact(
             restored = type(model).from_checkpoint(checkpoint)
         else:
             return False
-        original = model.predict(scaled)
-        replayed = restored.predict(scaled)
+        original = predict_panel(algorithm_id, model, panel, scaled)
+        replayed = predict_panel(algorithm_id, restored, panel, scaled)
         return bool(np.array_equal(original, replayed))
     except Exception:  # noqa: BLE001 - a failed roundtrip simply is not exact
         return False
@@ -2158,6 +2196,9 @@ def _execute(
         graph_hash=run.graph_hash,
         params=dict(best["params"]),
     )
+    if run.test_metrics and run.test_metrics.get("available"):
+        run.equity = run.test_metrics["equity"]
+        run.benchmarks = run.test_metrics["benchmarks"]
     if isinstance(run.test_metrics, dict) and run.test_metrics.get("stress"):
         rows = run.test_metrics["stress"]
         measured = [row for row in rows if row.get("status") == "measured"]

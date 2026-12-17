@@ -44,7 +44,7 @@ from .gbdt import dependency_report
 from .registry import get_algorithm
 from .trading_rules import TradingGate, TradingRules, session_of
 
-RL_IMPL_VERSION = "5"
+RL_IMPL_VERSION = "6"
 
 #: Weight of the drawdown increase in the reward (spec §3: log NAV change minus
 #: ``0.25`` of the *increase* in drawdown). Without it a policy is free to earn
@@ -189,11 +189,7 @@ class EnvConfig:
     def observation_size(self) -> int:
         """Per-asset features + current weights + tradability mask + cash + clock.
 
-        The last entry is the *session progress*: the fraction of the trading
-        session which has already elapsed. A policy that cannot tell the first
-        bar of a session from the last has no way to learn to close a position
-        before the close, which is exactly what a day-trading preset requires
-        (audit R9).
+        The last entry encodes elapsed bars without reading the session end.
         """
         per_asset = max(1, int(self.n_features)) + 2
         return self.n_instruments * per_asset + 2
@@ -312,6 +308,10 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         )
         if self.sessions.size != n_steps:
             raise ValueError("sessions must have one entry per step")
+        # No inspection of the future length of the current session.
+        indexes = np.arange(n_steps)
+        starts = np.maximum.accumulate(np.where(np.r_[True, self.sessions[1:] != self.sessions[:-1]], indexes, 0))
+        self._elapsed = indexes - starts
         self._rng = np.random.default_rng(self.config.seed)
         self._step = self.start_step
         self._state = self._fresh_state()
@@ -374,18 +374,9 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         return max(0.0, min(1.0, float(self._state.cash) / equity))
 
     def _session_progress(self, step: int) -> float:
-        """Fraction of the session elapsed at ``step``, in ``[0, 1]``.
-
-        The policy needs to know how much of the day is left before it decides
-        whether holding is still worth the risk (audit R9). A step outside every
-        session reports ``1.0`` — "the session is over" — rather than a guess.
-        """
-        marker = int(self.sessions[step])
-        same = np.flatnonzero(self.sessions == marker)
-        if same.size <= 1:
-            return 1.0
-        position = int(np.searchsorted(same, step))
-        return float(position) / float(same.size - 1)
+        """Bounded elapsed bars, independent of future data availability."""
+        elapsed = float(self._elapsed[step])
+        return elapsed / (elapsed + 16.0)
 
     def _observation(self) -> np.ndarray:
         step = min(self._step, self.n_steps - 1)
@@ -477,6 +468,8 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
             )
             self._decisions_made += 1
             latency = max(1, int(self.config.latency_steps))
+            # A banded position means keep units, not retarget after the next quote.
+            targets[np.abs(targets - held) <= 1e-12] = np.nan
             self._pending.append((decision_step + latency, targets))
         else:
             if self.decision_mask[decision_step]:
@@ -545,16 +538,17 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
                 instrument: quotes.get(instrument) for instrument in instrument_ids
             }
             target_map = {
-                instrument: float(targets[index])
+                instrument: float(targets[index]) if np.isfinite(targets[index]) else 0.0
                 for index, instrument in enumerate(instrument_ids)
             }
             for intent in self._state.plan(targets=target_map, prices=price_map):
                 index = instrument_ids.index(intent.instrument_id)
+                if not np.isfinite(targets[instrument_ids.index(intent.instrument_id)]):
+                    continue
                 volume = None
                 if self.volumes is not None:
                     raw_volume = self.volumes[step, index]
-                    if np.isfinite(raw_volume) and float(raw_volume) > 0:
-                        volume = float(raw_volume)
+                    volume = float(raw_volume) if np.isfinite(raw_volume) and raw_volume > 0 else 0.0
                 fill = self._state.execute(
                     intent,
                     step=step,
@@ -653,6 +647,40 @@ def _hyperparameters(params: dict[str, Any] | None) -> dict[str, Any]:
     }
 
 
+class DecisionEnv(_BaseEnv):
+    """One learning transition per actionable decision. Still mark every bar."""
+    def __init__(self, base: PortfolioEnv):
+        self.base = base
+        self.observation_space = base.observation_space
+        self.action_space = base.action_space
+
+    def _due(self) -> bool:
+        b = self.base
+        t = b._step
+        return bool(b.decision_mask[t] and (
+            b.sessions[t] != b.gate.session_id or
+            t - b.gate.last_decision_step >= max(1, b.rules.rebalance_bars)))
+
+    def reset(self, *, seed=None, options=None):
+        observation, info = self.base.reset(seed=seed, options=options)
+        while not self._due():
+            observation, _, done, truncated, info = self.base.step(np.zeros(self.action_space.shape))
+            if done or truncated:
+                raise ValueError("no actionable decisions in training window")
+        return observation, info
+
+    def step(self, action):
+        total = 0.0
+        count = 0
+        while True:
+            observation, reward, done, truncated, info = self.base.step(action)
+            total += reward
+            count += 1
+            if done or truncated or self._due():
+                # Optimizer units only. The ledger, metrics and raw rewards stay unscaled.
+                return observation, 100.0 * total, done, truncated, dict(info, bars=count, raw_reward=total)
+
+
 @dataclass(slots=True)
 class PolicyAdapter:
     """One SB3 algorithm behind a single, saveable interface."""
@@ -694,18 +722,23 @@ class PolicyAdapter:
                 eval_freq=eval_freq,
                 patience=patience,
             )
-        vec = DummyVecEnv([lambda: env])  # type: ignore[list-item]
+        vec = DummyVecEnv([lambda: DecisionEnv(env)])  # type: ignore[list-item]
         merged = dict(defaults)
         merged.update(_hyperparameters(self.params))
         merged.update(_hyperparameters(kwargs))
         merged.setdefault("verbose", 0)
         merged.setdefault("device", "cpu")
         merged["seed"] = int(seed)
+        if self.algorithm_id == "TD3" and "action_noise" not in merged:
+            from stable_baselines3.common.noise import NormalActionNoise
+            merged["action_noise"] = NormalActionNoise(np.zeros(env.config.n_actions),
+                                                       np.full(env.config.n_actions, 0.1))
         self.model = algorithm("MlpPolicy", vec, **merged)
         self.model.set_random_seed(int(seed))
         self.model.learn(
             total_timesteps=int(total_timesteps), progress_bar=False, callback=callback
         )
+        trained_steps = int(self.model.num_timesteps)
         self.config = env.config
         best_restored = False
         if callback is not None:
@@ -717,6 +750,8 @@ class PolicyAdapter:
             {
                 "algorithm": self.algorithm_id,
                 "total_timesteps": int(total_timesteps),
+                "actual_decision_steps": trained_steps,
+                "reward_multiplier": 100.0,
                 "seed": int(seed),
                 "observation_size": env.config.observation_size,
                 "n_actions": env.config.n_actions,
@@ -802,7 +837,9 @@ def _sb3_algorithm(algorithm_id: str) -> tuple[Any, dict[str, Any]]:
             "gamma": 0.99,
             "gae_lambda": 0.95,
             "ent_coef": 0.0,
-            "clip_range": 0.2,
+            "clip_range": 0.15,
+            "target_kl": 0.02,
+            "n_epochs": 5,
             "policy_kwargs": {"net_arch": [64, 64]},
         }
     if algorithm_id == "SAC":
@@ -1100,7 +1137,7 @@ def save_policy_artifact(
         level="tensor",
         impl_version=RL_IMPL_VERSION,
         fold="policy",
-        extra=(("algorithm", adapter.algorithm_id), ("kind", "policy")),
+        extra=(("algorithm", adapter.algorithm_id), ("kind", "policy"), ("checksum", facts["checksum"])),
     )
     row = cache.put_bytes(
         key,

@@ -31,6 +31,7 @@ from typing import Any, Iterable, Sequence
 
 import numpy as np
 
+from .trading_rules import TradingRules, TradingGate
 from .execution import (
     EXECUTION_IMPL_VERSION,
     CENT,
@@ -44,7 +45,7 @@ from .execution import (
     cost_model_from_profile,
 )
 
-BACKTEST_IMPL_VERSION = "4"
+BACKTEST_IMPL_VERSION = "5"
 
 _CENT = CENT
 
@@ -167,6 +168,8 @@ def simulate_portfolio(
     costs: CostModel | None = None,
     universe_by_step: dict[int, tuple[str, ...]] | None = None,
     volumes: np.ndarray | None = None,
+    rules: TradingRules | None = None,
+    sessions: np.ndarray | None = None,
 ) -> BacktestResult:
     """Simulate long-only target weights across a multi-instrument panel.
 
@@ -221,7 +224,20 @@ def simulate_portfolio(
         warnings.append(f"auxiliary panels ignored by the execution model: {sorted(panels)}")
     stale_reported: set[str] = set()
 
+    gate = TradingGate(rules) if rules is not None else None
+    if gate and latency < 1:
+        raise ValueError("gated execution requires at least one bar of latency")
+    pending: dict[int, dict[str, float]] = {}
+    if volumes is not None and np.shape(volumes) != matrix_prices.shape:
+        raise ValueError("volume shape")
+    def liquidity(row: int, name: str) -> float | None:
+        if volumes is None:
+            return None
+        raw = float(volumes[row, instrument_list.index(name)])
+        return raw if np.isfinite(raw) and raw > 0 else 0.0
+
     for step in range(n_steps):
+        protected: set[str] = set()
         # -- mark to market with the quotes the market actually published ----
         marks: dict[str, Decimal] = {}
         for index, instrument in enumerate(instrument_list):
@@ -252,13 +268,16 @@ def simulate_portfolio(
                     OrderIntent(instrument, -held, reason=reason),
                     step=step,
                     price=quote,
+                    volume=liquidity(step, instrument),
                 )
+                protected.add(instrument)
                 if fill is not None:
                     turnover_notional += fill.notional
 
         # -- execute the decision made ``latency`` steps ago -----------------
         decision_step = step - latency
-        if decision_step >= 0 and mask[decision_step]:
+        due = pending.pop(step, None)
+        if decision_step >= 0 and mask[decision_step] and (gate is None or due is not None):
             allowed = universe_by_step.get(decision_step) if universe_by_step else None
             target_row = weights[decision_step]
             live_targets: dict[str, float] = {}
@@ -284,16 +303,26 @@ def simulate_portfolio(
                     live_targets[instrument] = float(target_row[index])
                 live_prices[instrument] = quote
 
+            if due is not None:
+                live_targets = {name: (due.get(name, 0.0) if allowed is None or name in allowed else 0.0)
+                                for name in instrument_list}
             for intent in state.plan(targets=live_targets, prices=live_prices):
-                volume = None
-                if volumes is not None:
-                    with np.errstate(invalid="ignore"):
-                        raw_volume = volumes[step, instrument_list.index(intent.instrument_id)]
-                    if np.isfinite(raw_volume) and float(raw_volume) > 0:
-                        volume = float(raw_volume)
+                if intent.instrument_id in protected or (due is not None and intent.instrument_id not in due):
+                    continue
+                volume = liquidity(step, intent.instrument_id)
                 fill = state.execute(intent, step=step, price=live_prices.get(intent.instrument_id), volume=volume)
                 if fill is not None:
                     turnover_notional += fill.notional
+
+        # Decide AFTER earlier orders have filled. Omitted symbols mean HOLD
+        # quantities, not another rebalance to the previous target.
+        if gate is not None and mask[step] and gate.due(step, int(sessions[step]) if sessions is not None else 0):
+            equity = float(state.equity())
+            held = {name: state.positions.get(name, 0) * float(state.last_price(name) or 0) / equity
+                    if equity > 0 else 0.0 for name in instrument_list}
+            admitted = gate.filter(step=step, held=held, instrument_order=instrument_list,
+                                   targets=dict(zip(instrument_list, weights[step])))
+            pending[step + latency] = {k: v for k, v in admitted.items() if abs(v - held[k]) > 1e-12}
 
         # -- end-of-step equity ---------------------------------------------
         step_equity = float(state.equity())
@@ -505,15 +534,15 @@ def project_risk(
     if projected.size == 0:
         return projected
     projected = np.where(np.isfinite(projected) & (projected > 0), projected, 0.0)
-    if max_position_weight > 0:
-        projected = np.minimum(projected, float(max_position_weight))
     if max_positions > 0 and projected.shape[1] > max_positions:
         for row in range(projected.shape[0]):
-            order = np.argsort(projected[row])[::-1]
+            order = np.argsort(-projected[row], kind="stable")
             keep = set(int(index) for index in order[:max_positions])
             for index in range(projected.shape[1]):
                 if index not in keep:
                     projected[row, index] = 0.0
+    if max_position_weight > 0:
+        projected = np.minimum(projected, float(max_position_weight))
     if max_gross_exposure > 0:
         gross = projected.sum(axis=1, keepdims=True)
         scale = np.where(

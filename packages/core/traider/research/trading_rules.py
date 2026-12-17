@@ -32,7 +32,7 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
-TRADING_RULES_VERSION = "1"
+TRADING_RULES_VERSION = "2"
 
 #: Weight change below this is treated as noise and skipped.
 DEFAULT_BAND = 0.025
@@ -226,24 +226,21 @@ class TradingGate:
         }
 
 
+def market_date(value: Any) -> str:
+    """Aware times are converted to MSK. Naive inputs retain their local date."""
+    from datetime import datetime, timedelta, timezone
+    try:
+        dt = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
+    except ValueError:
+        return str(value)[:10]
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone(timedelta(hours=3)))
+    return dt.date().isoformat()
+
+
 def session_of(steps: Sequence[Any]) -> np.ndarray:
-    """Map bar timestamps to dense session ids, one id per calendar day.
-
-    A bar's session is its Moscow trading date, not its UTC date: a 00:30 UTC bar
-    belongs to the previous Moscow evening on some clocks, and grouping by UTC
-    would merge two sessions. ``steps`` may hold ISO strings or datetimes.
-    """
-    from datetime import date, datetime
-
-    keys: list[str] = []
-    for value in steps:
-        if isinstance(value, datetime):
-            keys.append(value.date().isoformat())
-        elif isinstance(value, date):
-            keys.append(value.isoformat())
-        else:
-            text = str(value)
-            keys.append(text[:10])
+    """Dense ids by Moscow civil day."""
+    keys = [market_date(value) for value in steps]
     order: dict[str, int] = {}
     result = np.zeros(len(keys), dtype=np.int64)
     for index, key in enumerate(keys):

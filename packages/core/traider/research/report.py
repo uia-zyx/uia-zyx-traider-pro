@@ -224,7 +224,8 @@ def _day_of_step(step: Any, steps: Sequence[Any] | None) -> str:
     if not 0 <= index < len(steps):
         return "—"
     value = steps[index]
-    return str(value)[:10]
+    from .trading_rules import market_date
+    return market_date(value)
 
 
 def _mean_exposure(equity: Sequence[Mapping[str, Any]] | None) -> float | None:
