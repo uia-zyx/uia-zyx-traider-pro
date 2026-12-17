@@ -21,6 +21,7 @@ Honesty rules encoded here:
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
 import math
@@ -47,10 +48,20 @@ from . import baselines as B
 from . import features as F
 from . import fees as FEES
 from . import graph as G
+from . import presets as RP
+from . import report as RPT
 from . import scalers as SC
 from . import splits as S
 from .fees import DEFAULT_COMMISSION_BPS, DEFAULT_SLIPPAGE_BPS
 from .registry import get_algorithm
+from .trading_rules import (
+    DEFAULT_BAND,
+    DEFAULT_MIN_HOLD_BARS,
+    DEFAULT_REBALANCE_BARS,
+    DEFAULT_TURNOVER_CAP,
+    TradingGate,
+    TradingRules,
+)
 
 TRAINER_IMPL_VERSION = "3"
 DEFAULT_SEED = 42
@@ -83,6 +94,15 @@ class TrainerConfig:
     label_kind: str = "forward_return"
     fee_profile: FEES.FeeProfile | None = None
     model_params: dict[str, Any] = field(default_factory=dict)
+    #: Trading rules shared with RL, replay and the paper executor.
+    min_hold_bars: int = DEFAULT_MIN_HOLD_BARS
+    rebalance_bars: int = DEFAULT_REBALANCE_BARS
+    min_weight_band: float = DEFAULT_BAND
+    turnover_daily_cap: float = DEFAULT_TURNOVER_CAP
+    #: The research hypothesis this run claims to test, and what the server had
+    #: to clamp to keep that claim true.
+    research_preset: str | None = None
+    preset_notes: list[str] = field(default_factory=list)
 
     def effective(self) -> dict[str, Any]:
         profile = self.fee_profile or FEES.symmetric_profile(
@@ -112,6 +132,14 @@ class TrainerConfig:
             },
             "fee_profile": profile.to_dict(),
             "risk": {"profile": self.risk_profile, "limits": dict(self.risk_limits)},
+            "research_preset": self.research_preset,
+            "preset_notes": list(self.preset_notes),
+            "trading_rules": TradingRules(
+                rebalance_bars=self.rebalance_bars,
+                min_hold_bars=self.min_hold_bars,
+                min_weight_band=self.min_weight_band,
+                turnover_daily_cap=self.turnover_daily_cap,
+            ).to_dict(),
             "normalization": self.normalization,
             "seed": self.seed,
             "interval_min": self.interval_min,
@@ -166,13 +194,45 @@ def config_from_request(payload: dict[str, Any]) -> TrainerConfig:
         default_commission_bps=DEFAULT_COMMISSION_BPS,
         default_slippage_bps=DEFAULT_SLIPPAGE_BPS,
     )
+    # A research preset is resolved here, not in the browser: the run must be
+    # the hypothesis it names. ``resolve_run_limits`` clamps cadence, position
+    # count and limits to the preset and reports every clamp in Russian.
+    research_preset = str(payload.get("research_preset") or "").strip() or None
+    try:
+        resolved = RP.resolve_run_limits(research_preset, payload)
+    except KeyError:
+        raise ValidationError(
+            f"неизвестный исследовательский пресет {research_preset!r}",
+            code="unknown_research_preset",
+            field_errors=[
+                {
+                    "field": "research_preset",
+                    "message": "preset not found",
+                    "code": "unknown",
+                }
+            ],
+        ) from None
+    if resolved.get("blocked"):
+        raise ValidationError(
+            "лимиты шире исследовательского пресета",
+            code="preset_limit_conflict",
+            field_errors=[
+                {"field": "risk_limits", "message": message, "code": "conflict"}
+                for message in resolved["blocked"]
+            ],
+        )
+    resolved_limits = resolved.get("risk_limits")
+    if isinstance(resolved_limits, dict) and resolved_limits:
+        merged_limits = dict(limits) if isinstance(limits, dict) else {}
+        merged_limits.update(resolved_limits)
+        limits = merged_limits
     return TrainerConfig(
         dataset=dataset,
         algorithms=algorithms,
         preset=preset,
         feature_ids=feature_ids,
         n_folds=int(payload.get("n_folds") or 4),
-        horizon_bars=int(payload.get("horizon_bars") or 3),
+        horizon_bars=int(resolved.get("horizon_bars") or payload.get("horizon_bars") or 3),
         embargo_bars=int(payload.get("embargo_bars") or 1),
         interval_min=int(payload.get("interval_min") or 5),
         test_fraction=float(payload.get("test_fraction") or 0.2),
@@ -184,12 +244,29 @@ def config_from_request(payload: dict[str, Any]) -> TrainerConfig:
         initial_cash=str(payload.get("initial_cash") or "1000000"),
         risk_profile=str(payload.get("risk_profile") or "default"),
         risk_limits=dict(limits) if isinstance(limits, dict) else {},
-        top_k=int(payload.get("top_k") or 5),
+        top_k=int(resolved.get("top_k") or payload.get("top_k") or 5),
         max_trials=max(1, int(payload.get("max_trials") or 1)),
         graph=graph_payload,
         label_kind=str(payload.get("label_kind") or "forward_return"),
         fee_profile=fee_profile,
         model_params=dict(payload.get("params") or {}),
+        min_hold_bars=max(0, int(payload.get("min_hold_bars", DEFAULT_MIN_HOLD_BARS))),
+        rebalance_bars=int(
+            resolved.get("rebalance_bars")
+            or max(1, int(payload.get("rebalance_bars", DEFAULT_REBALANCE_BARS)))
+        ),
+        min_weight_band=float(
+            resolved.get("min_weight_band")
+            if resolved.get("min_weight_band") is not None
+            else _number(payload, "min_weight_band", DEFAULT_BAND)
+        ),
+        turnover_daily_cap=float(
+            resolved.get("turnover_daily_cap")
+            if resolved.get("turnover_daily_cap") is not None
+            else _number(payload, "turnover_daily_cap", DEFAULT_TURNOVER_CAP)
+        ),
+        research_preset=str(resolved.get("applied") or "") or None,
+        preset_notes=list(resolved.get("notes") or []),
     )
 
 
@@ -803,11 +880,44 @@ def simulate(
             lots=panel.lots,
             costs=costs,
         )
+    # The window ends at the last decision **or** at the end of the supplied
+    # series, whichever is later: a buy-and-hold baseline makes one decision and
+    # must still be marked to market afterwards, while a model's evaluation is
+    # bounded so a later price cannot change a finished result (audit P08).
+    # ``panel.prices`` is already the fold's own slice, so extending to its end
+    # does not reach beyond the window the caller prepared.
     window = slice(0, int(decided[-1]) + 1)
+    if int(decided.size) <= 1 and int(decided[-1]) + 1 < panel.prices.shape[0]:
+        window = slice(0, panel.prices.shape[0])
     prices = panel.prices[window]
     available = panel.available[window]
+    # The decision mask alone says *when the model may act*, not how often it
+    # should. Without the trading rules below, the portfolio was rebuilt on every
+    # single bar of the window: 1 032× turnover and 17 313 fills for a −49.5 %
+    # result, of which 361 276 ₽ were costs (audit §1, reproduced 17.12.2026).
+    # The same ``TradingRules`` the RL environment uses now throttle the
+    # supervised path, so the two are comparable.
+    gated = apply_trading_rules(
+        weights=np.where(mask[:, None], weights, 0.0),
+        prices=panel.prices,
+        mask=mask,
+        sessions=step_sessions(panel),
+        rules=TradingRules(
+            rebalance_bars=int(getattr(config, "rebalance_bars", DEFAULT_REBALANCE_BARS)),
+            min_hold_bars=int(getattr(config, "min_hold_bars", DEFAULT_MIN_HOLD_BARS)),
+            min_weight_band=float(getattr(config, "min_weight_band", DEFAULT_BAND)),
+            turnover_daily_cap=float(
+                getattr(config, "turnover_daily_cap", DEFAULT_TURNOVER_CAP)
+            ),
+        ),
+        # A single-decision window is a *buy and hold*: the throttling exists to
+        # stop churn, and applying a hold band or a turnover budget to the one
+        # decision it is allowed would block that decision. The window says how
+        # often the rules may fire; the rules do not get to veto entry itself.
+        single_decision=int(np.count_nonzero(mask)) <= 1,
+    )
     rounded = BT.lot_round_weights(
-        np.where(mask[:, None], weights, 0.0)[window],
+        gated[window],
         prices,
         float(Decimal(config.initial_cash)),
         panel.lots,
@@ -823,6 +933,74 @@ def simulate(
         lots=panel.lots,
         costs=costs,
     )
+
+
+def step_sessions(panel: Panel) -> np.ndarray:
+    """Session id per dense step, from the panel's own bar timestamps."""
+    from .trading_rules import session_of
+
+    return session_of(list(panel.steps))
+
+
+def apply_trading_rules(
+    *,
+    weights: np.ndarray,
+    prices: np.ndarray,
+    mask: np.ndarray,
+    sessions: np.ndarray,
+    rules: TradingRules,
+    single_decision: bool = False,
+) -> np.ndarray:
+    """Throttle a weight matrix by revisit frequency, band and daily turnover.
+
+    The sequence is simulated as it will be executed: a target set is only
+    adopted on a bar the schedule allows, and the adopted set carries forward
+    between decisions. The result is a legitimate target matrix, so the executor
+    afterwards applies lots, cash and participation exactly as before.
+
+    ``single_decision`` disables the *band* and the *turnover budget* for a
+    one-shot window: a buy-and-hold baseline makes exactly one decision, and a
+    "change smaller than 2.5 % is not worth it" rule would silently reduce it to
+    buying nothing at all.
+    """
+    matrix = np.array(weights, dtype=np.float64, copy=True)
+    n_steps, n_instruments = matrix.shape
+    if n_steps == 0 or n_instruments == 0:
+        return matrix
+    effective = (
+        TradingRules(
+            rebalance_bars=rules.rebalance_bars,
+            min_hold_bars=0,
+            min_weight_band=0.0,
+            turnover_daily_cap=0.0,
+        )
+        if single_decision
+        else rules
+    )
+    gate = TradingGate(rules=effective)
+    instrument_order = [str(index) for index in range(n_instruments)]
+    current = np.zeros(n_instruments, dtype=np.float64)
+    for step in range(n_steps):
+        session = int(sessions[step]) if sessions.size > step else 0
+        if not mask[step]:
+            matrix[step] = current
+            continue
+        if not gate.due(step, session):
+            matrix[step] = current
+            continue
+        desired = matrix[step]
+        admitted = gate.filter(
+            step=step,
+            targets={name: float(desired[int(name)]) for name in instrument_order},
+            held={name: float(current[int(name)]) for name in instrument_order},
+            instrument_order=instrument_order,
+        )
+        current = np.asarray(
+            [float(admitted.get(name, 0.0)) for name in instrument_order],
+            dtype=np.float64,
+        )
+        matrix[step] = current
+    return matrix
 
 
 def unique_train_indices(folds: Sequence[S.Fold]) -> np.ndarray:
@@ -994,7 +1172,7 @@ def benchmark_comparison(
                 panel.matrix[position, column]
             )
     comparison: dict[str, Any] = {}
-    for kind in ("cash", "equal", "momentum"):
+    for kind in ("cash", "equal", "equal_buy_hold", "momentum"):
         weights = BT.benchmark_weights(
             n_steps,
             panel.prices.shape[1],
@@ -1002,8 +1180,32 @@ def benchmark_comparison(
             scores=momentum if kind == "momentum" else None,
             top_k=config.top_k,
         )
-        result = simulate(panel, weights, config=config, step_mask=mask)
-        comparison[kind] = {"metrics": result.metrics, "equity": result.equity[:2000]}
+        if kind == "equal_buy_hold":
+            # One decision at the start, then nothing: the executor must not
+            # interpret the zero rows as "sell". The target has to be present on
+            # the same row the mask marks, otherwise the single decision asks for
+            # zero weight and buys nothing (the bug that produced 0 trades).
+            single = np.zeros(n_steps, dtype=bool)
+            start = int(min(decision_steps)) if decision_steps else 0
+            single[start] = True
+            weights = np.zeros((n_steps, panel.prices.shape[1]), dtype=np.float64)
+            weights[start, :] = 1.0 / panel.prices.shape[1]
+            result = simulate(panel, weights, config=config, step_mask=single)
+        else:
+            result = simulate(panel, weights, config=config, step_mask=mask)
+        # A benchmark is a *portfolio*, not a number: same window, same rules,
+        # same costs, and a report of its own, so the comparison in the UI can
+        # show why the model won or lost instead of two bare percentages.
+        comparison[kind] = {
+            "metrics": result.metrics,
+            "equity": result.equity[:2000],
+            "report": build_report_payload(
+                panel,
+                result,
+                metrics=result.metrics,
+                extra={"kind": kind, "decision_steps": len(decision_steps)},
+            ),
+        }
     return comparison
 
 
@@ -1319,6 +1521,13 @@ def evaluate_test(
     step_mask[test_steps] = True
     result = simulate(panel, weights, config=config, step_mask=step_mask)
     metrics = dict(result.metrics)
+    rank_ic = rank_ic_by_moment(
+        scores=scores,
+        labels=panel.labels,
+        step_index=panel.step_index,
+        step_instrument=panel.step_instrument,
+        rows=test_indices,
+    )
     metrics.update(
         {
             "spearman": round(
@@ -1326,6 +1535,10 @@ def evaluate_test(
             )
             if test_indices.size > 1
             else 0.0,
+            # Pooled Spearman hides the cross-section: it is dominated by
+            # between-moment variation. The per-moment IC is what a ranker is
+            # actually scored on (§3 of the prompt), so both are reported.
+            "rank_ic": rank_ic,
             "n_test": int(test_indices.size),
             "diagnostics": diagnostics,
             "frozen_rules": True,
@@ -1337,10 +1550,196 @@ def evaluate_test(
         "equity": _equity_view(
             result.equity, first_step=(test_steps[0] if test_steps else 0)
         ),
+        # Benchmarks on the **test** window, not on validation: comparing the
+        # model's held-out result with a baseline measured on a different period
+        # is not a comparison (audit §7 «Модели», §8 «ориентиры»).
+        "benchmarks": benchmark_comparison(
+            panel, config=config, decision_steps=test_steps
+        ),
+        "report": build_report_payload(
+            panel,
+            result,
+            metrics=metrics,
+            extra={
+                "spearman": metrics.get("spearman"),
+                "rank_ic": metrics.get("rank_ic"),
+                "n_test": metrics.get("n_test"),
+                "frozen_rules": True,
+                "step_window": [int(test_steps[0]), int(test_steps[-1])] if test_steps else None,
+                # The report's «как торговала модель» block asks which rules
+                # governed the run. They live in the config, not in the fills, so
+                # they are passed explicitly instead of being shown as «—».
+                "trading_rules": TradingRules(
+                    rebalance_bars=int(config.rebalance_bars),
+                    min_hold_bars=int(config.min_hold_bars),
+                    min_weight_band=float(config.min_weight_band),
+                    turnover_daily_cap=float(config.turnover_daily_cap),
+                ).to_dict(),
+            },
+        ),
     }
     if stress:
         payload["stress"] = run_stress(panel, weights, config=config, step_mask=step_mask)
     return payload
+
+
+def rank_ic_by_moment(
+    *,
+    scores: np.ndarray,
+    labels: np.ndarray,
+    step_index: np.ndarray,
+    step_instrument: np.ndarray,
+    rows: np.ndarray,
+) -> dict[str, Any]:
+    """Median and mean rank IC over decision moments, with a confidence interval.
+
+    A single pooled correlation mixes the cross-section with the time series and
+    can be near zero while the ranking works, or the reverse. The accepted
+    metric for a cross-sectional ranker is the correlation computed *inside* one
+    moment and then averaged, so that is what this returns — together with the
+    number of usable groups and ``insufficient`` when there are too few of them.
+
+    A group is usable when it holds at least two instruments with a non-constant
+    label; a constant target has no ranking to learn and would otherwise return
+    a NaN that silently disappears from an average.
+    """
+    rows = np.asarray(rows, dtype=np.int64)
+    if rows.size == 0:
+        return {"status": "insufficient", "reason": "нет строк теста", "groups": 0}
+    moments: dict[int, list[tuple[float, float]]] = {}
+    for position in rows:
+        step = int(step_index[position])
+        moments.setdefault(step, []).append(
+            (float(scores[position]), float(labels[position]))
+        )
+    correlations: list[float] = []
+    constant_groups = 0
+    for step in sorted(moments):
+        pairs = [(s, y) for s, y in moments[step] if np.isfinite(s) and np.isfinite(y)]
+        if len(pairs) < 2:
+            continue
+        score_values = np.array([pair[0] for pair in pairs], dtype=np.float64)
+        label_values = np.array([pair[1] for pair in pairs], dtype=np.float64)
+        if np.allclose(label_values, label_values[0]):
+            constant_groups += 1
+            continue
+        if np.allclose(score_values, score_values[0]):
+            continue
+        value = float(B.spearman(score_values, label_values))
+        if np.isfinite(value):
+            correlations.append(value)
+    if len(correlations) < 2:
+        return {
+            "status": "insufficient",
+            "reason": (
+                f"пригодных моментов {len(correlations)}, нужно минимум 2: "
+                "ранговая связь не измерена"
+            ),
+            "groups": len(correlations),
+            "constant_groups": constant_groups,
+        }
+    values = np.array(correlations, dtype=np.float64)
+    mean = float(values.mean())
+    std = float(values.std(ddof=1)) if values.size > 1 else 0.0
+    stderr = std / float(np.sqrt(values.size)) if values.size else 0.0
+    return {
+        "status": "measured",
+        "mean": round(mean, 6),
+        "median": round(float(np.median(values)), 6),
+        "stderr": round(stderr, 6),
+        # A 90 % interval, matching the one-sided 90 % bound used for admission.
+        "ci90_low": round(mean - 1.645 * stderr, 6),
+        "ci90_high": round(mean + 1.645 * stderr, 6),
+        "positive_share": round(float((values > 0).mean()), 4),
+        "groups": int(values.size),
+        "constant_groups": constant_groups,
+    }
+
+
+def build_report_payload(
+    panel: Panel,
+    result: BT.BacktestResult,
+    *,
+    metrics: dict[str, Any] | None = None,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The trading report of one simulation, for the lab screen.
+
+    The panel carries both ``instrument_id`` and a human ticker; the report uses
+    the ticker when it is available so a reader is not asked to decode an opaque
+    key. Nothing here is recomputed from prices: it is a view of recorded fills.
+    """
+    labels = _instrument_labels(panel)
+    return RPT.build_trading_report(
+        metrics=metrics if metrics is not None else result.metrics,
+        equity=result.equity,
+        fills=result.trades,
+        skipped=result.skipped,
+        steps=list(panel.steps),
+        instrument_labels=labels,
+        extra=extra,
+    ).to_dict()
+
+
+def _instrument_labels(panel: Panel) -> dict[str, str]:
+    """``instrument_id`` → ticker, when it can be resolved.
+
+    The panel carries bars, not the instrument dictionary, so ``secid`` is
+    normally absent. A report that lists «inst_249e34841ba787bd90df» for every
+    row is unreadable and asks the reader to decode an opaque key; the ticker is
+    one join away in the market database, so it is looked up there and only the
+    unresolvable ids fall back to themselves.
+    """
+    labels: dict[str, str] = {}
+    for column in ("secid", "symbol", "short_name"):
+        if column not in panel.frame.columns:
+            continue
+        try:
+            rows = panel.frame.select(["instrument_id", column]).unique().to_dicts()
+        except Exception:  # noqa: BLE001 - a missing label is not an error
+            continue
+        for row in rows:
+            value = row.get(column)
+            if value:
+                labels[str(row["instrument_id"])] = str(value)
+        if labels:
+            break
+    missing = [str(item) for item in panel.instrument_ids if str(item) not in labels]
+    if missing:
+        # A label is a convenience. If the directory is unavailable the report
+        # still builds, with ids standing in for tickers — never with blanks.
+        with contextlib.suppress(Exception):
+            labels.update(_tickers_from_directory(missing))
+    if not labels:
+        labels = {str(item): str(item) for item in panel.instrument_ids}
+    return labels
+
+
+def _tickers_from_directory(instrument_ids: Sequence[str]) -> dict[str, str]:
+    """Resolve ``instrument_id`` to its MOEX ``secid`` via the instruments table."""
+    resolved: dict[str, str] = {}
+    if not instrument_ids:
+        return resolved
+    try:
+        db = get_databases().market
+    except Exception:  # noqa: BLE001 - a label is a nicety, never a failure
+        return resolved
+    for chunk_start in range(0, len(instrument_ids), 200):
+        chunk = list(instrument_ids[chunk_start : chunk_start + 200])
+        placeholders = ",".join("?" for _ in chunk)
+        try:
+            rows = db.query_all(
+                f"SELECT instrument_id, secid FROM instruments "
+                f"WHERE instrument_id IN ({placeholders})",
+                tuple(chunk),
+            )
+        except Exception:  # noqa: BLE001
+            return resolved
+        for row in rows:
+            secid = str(row["secid"] or "")
+            if secid:
+                resolved[str(row["instrument_id"])] = secid
+    return resolved
 
 
 def run_stress(
@@ -1897,6 +2296,7 @@ __all__ = [
     "benchmark_comparison",
     "build_checkpoint",
     "build_panel",
+    "build_report_payload",
     "build_trials",
     "config_from_request",
     "cost_model",

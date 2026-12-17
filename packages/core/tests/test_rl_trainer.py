@@ -137,11 +137,14 @@ def test_benchmarks_use_the_shared_engine() -> None:
         {"dataset": "ds-test", "algorithm": "PPO", "preset": "technical"}
     )
     benchmarks = RT._benchmarks(window, config=config, decision_steps=steps)
-    assert set(benchmarks) == {"cash", "equal", "momentum"}
+    # ``equal_buy_hold`` is part of the set: a policy that beats scheduled
+    # rebalancing has still not been compared with a passive investor.
+    assert set(benchmarks) == {"cash", "equal", "equal_buy_hold", "momentum"}
     for metrics in benchmarks.values():
         assert isinstance(metrics["final_equity"], str)
         assert np.isfinite(float(metrics["net_pnl_pct"]))
     assert float(benchmarks["cash"]["net_pnl_pct"]) == pytest.approx(0.0, abs=1e-9)
+    assert int(benchmarks["equal_buy_hold"]["trade_count"]) <= 6
 
 
 def test_rl_config_rejects_a_supervised_algorithm() -> None:
@@ -218,7 +221,12 @@ def test_rl_training_job_produces_a_model_and_an_artifact(data_dir) -> None:
     assert result["algorithm"] == "PPO"
     assert result["cv"]["fold_count"] == 2
     assert result["test"]["available"] is True
-    assert set(result["test"]["benchmarks"]) == {"cash", "equal", "momentum"}
+    assert set(result["test"]["benchmarks"]) == {
+        "cash",
+        "equal",
+        "equal_buy_hold",
+        "momentum",
+    }
     artifact = result["artifact"]
     assert artifact["format"] == "sb3-zip"
     assert len(artifact["checksum"]) == 64

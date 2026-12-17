@@ -214,6 +214,7 @@ def simulate_portfolio(
         cash=_money(model_costs.initial_cash),
     )
     equity_curve: list[float] = []
+    exposures: list[float | None] = []
     warnings: list[str] = []
     turnover_notional = Decimal("0")
     if panels:
@@ -295,7 +296,16 @@ def simulate_portfolio(
                     turnover_notional += fill.notional
 
         # -- end-of-step equity ---------------------------------------------
-        equity_curve.append(float(state.equity()))
+        step_equity = float(state.equity())
+        equity_curve.append(step_equity)
+        # Exposure is what share of NAV is actually in the market. The report
+        # could not answer "сколько времени стратегия была в рынке" because the
+        # curve never recorded it, and a zero would have been a lie: it is a
+        # measured value, so it is measured (report §«Как торговала модель»).
+        position_value = float(state.position_value())
+        exposures.append(
+            round(position_value / step_equity, 6) if step_equity > 0 else None
+        )
         for name in state.stale_positions():
             if name not in stale_reported:
                 stale_reported.add(name)
@@ -309,6 +319,8 @@ def simulate_portfolio(
     profit = final - initial
     fills = state.fill_log
     partials = [item for item in state.skipped if item.get("reason") == "partial_fill"]
+    commission_total = sum((fill.commission for fill in fills), Decimal("0"))
+    slippage_total = sum((fill.slippage for fill in fills), Decimal("0"))
     metrics = {
         "initial_cash": format(_money(model_costs.initial_cash), "f"),
         "final_equity": format(_money(Decimal(str(round(final, 2)))), "f"),
@@ -321,7 +333,22 @@ def simulate_portfolio(
         "steps": n_steps,
         "fill_rate": round(len(fills) / max(1, len(fills) + len(state.skipped)), 4),
         "partial_fills": len(partials),
+        # ``fees_paid`` is the sum of commission and slippage; the two are also
+        # reported apart because calling their sum "commission" overstated the
+        # broker fee by the modelled market impact (audit R10, spec §4).
         "fees_paid": format(_money(state.fees_paid), "f"),
+        "commission_paid": format(_money(commission_total), "f"),
+        "slippage_paid": format(_money(slippage_total), "f"),
+        "costs_bps_of_turnover": (
+            format(
+                (
+                    (state.fees_paid / turnover_notional * Decimal(10_000))
+                    if turnover_notional > 0
+                    else Decimal(0)
+                ).quantize(Decimal("0.01")),
+                "f",
+            )
+        ),
         "realized_pnl": format(_money(state.realized_pnl), "f"),
         "unrealized_pnl": format(_money(state.unrealized_pnl()), "f"),
         "latency_steps": latency,
@@ -329,7 +356,11 @@ def simulate_portfolio(
     }
     return BacktestResult(
         equity=[
-            {"step": index, "equity": round(float(value), 2)}
+            {
+                "step": index,
+                "equity": round(float(value), 2),
+                "exposure": exposures[index] if index < len(exposures) else None,
+            }
             for index, value in enumerate(equity_curve)
         ],
         drawdown=drawdown,
@@ -392,13 +423,31 @@ def benchmark_weights(
     scores: np.ndarray | None = None,
     top_k: int = 5,
 ) -> np.ndarray:
-    """Equal-weight / cash / top-k momentum benchmark targets."""
+    """Equal-weight / cash / top-k momentum benchmark targets.
+
+    ``equal`` is a **constantly rebalanced** portfolio: the target is re-stated on
+    every bar, so the executor buys and sells as prices drift. That is a valid
+    strategy, but it is not "buy and hold": on the 27.09–16.12.2026 window it cost
+    525× turnover and turned a −5 % market into −31 %.
+
+    ``equal_buy_hold`` states the target **once** and then keeps the weights the
+    portfolio has drifted to, which is what an investor who buys the basket and
+    does nothing actually experiences. Both are reported, because the plan asks
+    for them separately (prompt v2 §1.3, §8).
+    """
     if n_steps <= 0 or n_instruments <= 0:
         return np.zeros((max(0, n_steps), max(0, n_instruments)), dtype=np.float64)
     if kind == "cash":
         return np.zeros((n_steps, n_instruments), dtype=np.float64)
     if kind == "equal":
         return np.full((n_steps, n_instruments), 1.0 / n_instruments, dtype=np.float64)
+    if kind == "equal_buy_hold":
+        # Only the first row is a decision; the executor applies the latency and
+        # then holds. Later rows are zeros, which the trading gate turns into
+        # "keep the current position" rather than "sell everything".
+        weights = np.zeros((n_steps, n_instruments), dtype=np.float64)
+        weights[0, :] = 1.0 / n_instruments
+        return weights
     if kind == "momentum":
         weights = np.zeros((n_steps, n_instruments), dtype=np.float64)
         if scores is None:
