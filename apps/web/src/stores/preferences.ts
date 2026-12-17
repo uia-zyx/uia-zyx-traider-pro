@@ -18,6 +18,7 @@ const KEYS = {
   glass: 'traider.glass',
   sidebarCollapsed: 'traider.sidebar.collapsed',
   reducedMotion: 'traider.reducedMotion',
+  terminalIndicators: 'traider.terminal.indicators',
 } as const
 
 function readString<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
@@ -59,6 +60,29 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+/**
+ * Read a list of identifiers from storage.
+ *
+ * Only identifier-shaped strings are accepted: a corrupted entry must not be
+ * able to turn into a request path, so anything with a slash, space or an
+ * unreasonable length is dropped.
+ */
+function readIds(key: string): string[] {
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => item.trim())
+      .filter((item) => /^[a-z0-9_]{1,48}$/.test(item))
+      .slice(0, 64)
+  } catch {
+    return []
+  }
+}
+
 export const usePreferencesStore = defineStore('preferences', () => {
   /* -------- state ------------------------------------------------------- */
   // Obsidian Pro: dark is the primary theme for a new user.
@@ -68,6 +92,8 @@ export const usePreferencesStore = defineStore('preferences', () => {
   const sidebarCollapsed = ref<boolean>(readBoolean(KEYS.sidebarCollapsed, false))
   const systemPrefersDark = ref<boolean>(prefersDark())
   const systemPrefersReducedMotion = ref<boolean>(prefersReducedMotion())
+  /** Indicator ids the terminal draws; identifiers only, never values. */
+  const terminalIndicators = ref<string[]>(readIds(KEYS.terminalIndicators))
 
   /* -------- derived ----------------------------------------------------- */
   const resolvedTheme = computed<'light' | 'dark'>(() => {
@@ -152,6 +178,18 @@ export const usePreferencesStore = defineStore('preferences', () => {
     setSidebarCollapsed(!sidebarCollapsed.value)
   }
 
+  /**
+   * Remember which indicators the terminal shows.
+   *
+   * Values are *not* stored: only ids. Storing prices in localStorage was the
+   * old failure mode where a stale quote could reappear after a restart.
+   */
+  function setTerminalIndicators(ids: string[]): void {
+    const clean = [...new Set(ids.filter((item) => /^[a-z0-9_]{1,48}$/.test(item)))].slice(0, 64)
+    terminalIndicators.value = clean
+    write(KEYS.terminalIndicators, JSON.stringify(clean))
+  }
+
   /* -------- persistence safety net ------------------------------------- */
   watch(resolvedTheme, applyToDocument)
   watch(density, applyToDocument)
@@ -166,6 +204,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
     sidebarCollapsed,
     systemPrefersDark,
     systemPrefersReducedMotion,
+    terminalIndicators,
     // derived
     resolvedTheme,
     reducedMotion,
@@ -181,5 +220,6 @@ export const usePreferencesStore = defineStore('preferences', () => {
     toggleGlass,
     setSidebarCollapsed,
     toggleSidebar,
+    setTerminalIndicators,
   }
 })

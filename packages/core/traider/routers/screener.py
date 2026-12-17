@@ -84,6 +84,9 @@ class ScreenerRunDto(ApiModel):
     finished_at: str | None = None
     survivorship_bias: bool = True
     events_url: str | None = None
+    #: Матрица «правило × удержание» (внутридневной режим).
+    horizon_table: dict[str, Any] = {}
+    mode: str = "daily"
 
 
 class ScreenerRunListDto(ApiModel):
@@ -248,6 +251,8 @@ def _dto(row: dict[str, Any]) -> ScreenerRunDto:
         finished_at=row.get("finished_at"),
         survivorship_bias=bool(row.get("survivorship_bias", True)),
         events_url=events_url,
+        horizon_table=row.get("horizon_table") or {},
+        mode=str(params.get("mode") or "daily"),
     )
 
 

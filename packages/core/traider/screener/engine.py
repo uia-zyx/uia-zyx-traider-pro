@@ -489,28 +489,32 @@ def run_screener(ctx: JobContext) -> dict[str, Any]:
 
     if payload["status"] == "empty":
         models_db.execute(
-            "UPDATE screener_runs SET status=?, finished_at=?, results=?, excluded=?, summary=?"
-            " WHERE run_id=?",
+            "UPDATE screener_runs SET status=?, finished_at=?, results=?, excluded=?, summary=?,"
+            " horizon_table=?, mode=? WHERE run_id=?",
             (
                 "empty",
                 to_iso(utc_now()),
                 json.dumps(payload.get("results", []), ensure_ascii=False, default=str),
                 json.dumps(payload.get("excluded", []), ensure_ascii=False, default=str),
                 json.dumps(payload.get("summary", {}), ensure_ascii=False, default=str),
+                json.dumps(payload.get("horizon_table", {}), ensure_ascii=False, default=str),
+                parsed.mode,
                 run_id,
             ),
         )
         return payload
 
     models_db.execute(
-        "UPDATE screener_runs SET status=?, finished_at=?, results=?, excluded=?, summary=?"
-        " WHERE run_id=?",
+        "UPDATE screener_runs SET status=?, finished_at=?, results=?, excluded=?, summary=?,"
+        " horizon_table=?, mode=? WHERE run_id=?",
         (
             "complete",
             to_iso(utc_now()),
             json.dumps(payload["results"], ensure_ascii=False, default=str),
             json.dumps(payload["excluded"], ensure_ascii=False, default=str),
             json.dumps(payload["summary"], ensure_ascii=False, default=str),
+            json.dumps(payload.get("horizon_table", {}), ensure_ascii=False, default=str),
+            parsed.mode,
             run_id,
         ),
     )
@@ -801,6 +805,9 @@ def execute_screener(
 
     selected = results[: request.positions]
     _mark("scoring_ms", scoring_started)
+    # Матрица «правило × удержание» поднимается на уровень прогона: браузер не
+    # должен складывать её из кандидатов, иначе два экрана посчитают её по-разному.
+    run_horizon_table = _aggregate_horizon_tables(per_instrument)
     summary = {
         "universe_size": len(tradable),
         "evaluated": len(per_instrument),
@@ -858,6 +865,8 @@ def execute_screener(
         "results": results,
         "selected": selected,
         "excluded": [item.as_dict() for item in excluded],
+        "horizon_table": run_horizon_table,
+        "mode": request.mode,
         "summary": summary,
         "survivorship_bias": True,
         "survivorship_bias_reason": SURVIVORSHIP_REASON,
@@ -1584,6 +1593,59 @@ def _evaluate_instrument(
     }
 
 
+def _aggregate_horizon_tables(
+    per_instrument: Sequence[dict[str, Any]],
+) -> dict[str, dict[str, dict[str, Any]]]:
+    """Свести матрицы «правило × удержание» по всем кандидатам прогона.
+
+    Каждый кандидат оценивает свою пару «правило × удержание» на validation.
+    Прогону нужен общий вид: какое удержание работает по набору в целом. Сводим
+    **средневзвешенно по числу сделок**, а не простым средним — иначе бумага с
+    двумя сделками весила бы столько же, сколько с двумя тысячами. Пары без
+    сделок остаются в таблице с нулём: «на этом удержании правило молчало» — это
+    результат, который не должен исчезать.
+    """
+    totals: dict[str, dict[str, dict[str, float]]] = {}
+    for item in per_instrument:
+        table = item.get("horizon_table")
+        if not isinstance(table, dict):
+            continue
+        for strategy, per_horizon in table.items():
+            if not isinstance(per_horizon, dict):
+                continue
+            for minutes, metrics in per_horizon.items():
+                if not isinstance(metrics, dict):
+                    continue
+                trades = int(metrics.get("trade_count") or 0)
+                slot = totals.setdefault(strategy, {}).setdefault(
+                    str(minutes),
+                    {"trades": 0.0, "net_weighted": 0.0, "positive_windows": 0.0, "bars": 0.0},
+                )
+                slot["trades"] += trades
+                if trades:
+                    slot["net_weighted"] += float(metrics.get("net_expectancy") or 0.0) * trades
+                    slot["positive_windows"] += float(
+                        metrics.get("share_positive_windows") or 0.0
+                    ) * trades
+                    slot["bars"] += float(metrics.get("mean_bars_held") or 0.0) * trades
+    result: dict[str, dict[str, dict[str, Any]]] = {}
+    for strategy, per_horizon in totals.items():
+        result[strategy] = {}
+        for minutes, slot in per_horizon.items():
+            trades = int(round(slot["trades"]))
+            result[strategy][minutes] = {
+                "trade_count": trades,
+                "net_expectancy": (
+                    round(slot["net_weighted"] / trades, 10) if trades else 0.0
+                ),
+                "share_positive_windows": (
+                    round(slot["positive_windows"] / trades, 6) if trades else 0.0
+                ),
+                "mean_bars_held": (round(slot["bars"] / trades, 4) if trades else 0.0),
+            }
+    return result
+
+
 def _metrics(trades: Sequence[Trade]) -> dict[str, Any]:
     """Per-split metrics: expectancy, median return, stability, drawdown, turnover."""
     count = len(trades)
@@ -1991,6 +2053,7 @@ def _serialize_run(row: Any, *, light: bool = False) -> dict[str, Any]:
         ("results", []),
         ("excluded", []),
         ("summary", {}),
+        ("horizon_table", {}),
     ):
         raw = data.get(field_name)
         try:

@@ -43,6 +43,8 @@ import OrderTicket from '@/components/domain/OrderTicket.vue'
 import AccountSelect from '@/components/domain/AccountSelect.vue'
 import InstrumentSelect from '@/components/domain/InstrumentSelect.vue'
 import CandleChart from '@/components/charts/CandleChart.vue'
+import IndicatorPanels from '@/components/charts/IndicatorPanels.vue'
+import IndicatorPicker from '@/components/domain/IndicatorPicker.vue'
 import StatusIndicator from '@/components/ui/StatusIndicator.vue'
 import FreshnessIndicator from '@/components/ui/FreshnessIndicator.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -54,17 +56,21 @@ import DonutChart from '@/components/charts/DonutChart.vue'
 import {
   useAccountOrders,
   useBars,
+  useIndicatorCatalog,
+  useIndicators,
   useInstruments,
   usePortfolio,
 } from '@/api/queries'
 import { useCancelOrder, useKillSwitch } from '@/api/mutations'
 import { useContextStore } from '@/stores/context'
+import { usePreferencesStore } from '@/stores/preferences'
 import { useTasksStore } from '@/stores/tasks'
 import { formatDateTime, formatMoney, formatNumber } from '@/lib/format'
 import type { Order, Position } from '@/api/types'
 
 const context = useContextStore()
 const tasks = useTasksStore()
+const preferences = usePreferencesStore()
 const confirm = useConfirm()
 
 /* ------------------------------------------------------------------ data */
@@ -123,6 +129,63 @@ const ticketVisible = ref(false)
 const barsList = computed(() => bars.data.value?.bars ?? [])
 const lastBar = computed(() => barsList.value.at(-1) ?? null)
 const lastClose = computed(() => lastBar.value?.close ?? null)
+
+/* ---------------------------------------------------------- indicators -- */
+
+/**
+ * Which indicators the terminal draws. Persisted in the preferences store as
+ * identifiers only (no money, no secrets), so the panel reopens as the user left
+ * it and a shared link cannot carry a price.
+ */
+const DEFAULT_INDICATORS = ['ema_price_21', 'ema_price_50', 'vwap_price', 'rsi_14', 'macd_hist_pct']
+
+const indicatorIds = ref<string[]>(
+  preferences.terminalIndicators.length
+    ? [...preferences.terminalIndicators]
+    : [...DEFAULT_INDICATORS],
+)
+
+watch(
+  indicatorIds,
+  (value) => {
+    preferences.setTerminalIndicators(value)
+  },
+  { deep: true },
+)
+
+const indicatorCatalog = useIndicatorCatalog()
+const indicatorSeries = useIndicators(
+  manifestId,
+  instrumentId,
+  computed(() => context.intervalMin),
+  indicatorIds,
+)
+
+/** Overlays drawn on the price scale; safe when the request has not resolved. */
+const chartOverlays = computed(() => {
+  const payload = indicatorSeries.data.value
+  if (!payload) return []
+  return payload.series
+    .filter((series) => series.panel === 'overlay')
+    .map((series) => ({
+      indicator_id: series.indicator_id,
+      label: series.label,
+      ts: payload.ts,
+      values: series.values,
+    }))
+})
+
+const oscillatorSeries = computed(() => indicatorSeries.data.value?.series ?? [])
+
+const indicatorNotice = computed(() => {
+  if (!indicatorIds.value.length) return ''
+  if (indicatorSeries.isError.value) {
+    return indicatorSeries.error.value?.message ?? 'Индикаторы недоступны.'
+  }
+  const payload = indicatorSeries.data.value
+  if (!payload) return ''
+  return payload.message ?? ''
+})
 
 const chartUnavailableReason = computed(() => {
   if (!manifestId.value) return 'Набор данных не выбран. Откройте «Данные» и загрузите свечи MOEX.'
@@ -499,7 +562,8 @@ function onReconcile(): void {
             :bars="barsList"
             :symbol="context.symbol ?? ''"
             :height="chartExpanded ? 620 : 380"
-            :moving-average="20"
+            :moving-average="0"
+            :overlays="chartOverlays"
           />
           <EmptyState
             v-else
@@ -507,10 +571,33 @@ function onReconcile(): void {
             :description="chartUnavailableReason"
           />
         </div>
+
+        <p v-if="indicatorNotice" class="terminal__indicator-note u-muted">
+          {{ indicatorNotice }}
+        </p>
+        <IndicatorPanels
+          v-if="oscillatorSeries.length"
+          :series="oscillatorSeries"
+          :height="chartExpanded ? 96 : 72"
+        />
       </section>
 
       <!-- ticket (desktop) -->
       <div class="terminal__ticket">
+        <IndicatorPicker
+          v-if="chartExpanded"
+          class="terminal__indicators"
+          :catalog="indicatorCatalog.data.value ?? null"
+          :loading="indicatorCatalog.isPending.value"
+          :error="
+            indicatorCatalog.isError.value
+              ? (indicatorCatalog.error.value?.message ?? 'Каталог индикаторов недоступен.')
+              : null
+          "
+          :selected="indicatorIds"
+          @update:selected="indicatorIds = $event"
+          @retry="indicatorCatalog.refetch()"
+        />
         <OrderTicket @submitted="onSubmitted" @reconcile="onReconcile" />
       </div>
     </div>
@@ -1065,6 +1152,19 @@ function onReconcile(): void {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
+}
+
+.terminal__indicators {
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.terminal__indicator-note {
+  margin: 0;
+  padding: 0 var(--space-1);
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .terminal__fills-note {

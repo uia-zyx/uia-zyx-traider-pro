@@ -464,18 +464,20 @@ export interface CacheGcResult {
 /* Screener                                                                  */
 /* ------------------------------------------------------------------------- */
 
-export type ScreenerPreset = 'balanced' | 'volatile' | 'liquid'
+export type ScreenerPreset = 'balanced' | 'volatile' | 'liquid' | 'intraday' | 'scalp'
 export type ScreenerHorizon = 1 | 3 | 5 | 10 | 20 | 30
+export type ScreenerMode = 'daily' | 'intraday'
+export type ScreenerUniverse = 'history' | 'all' | 'echelon3'
 
 /** `POST /api/screeners/runs` — strict request; only these fields are accepted. */
 export interface ScreenerRunRequest {
   interval_min?: number
   horizon_min?: number
-  horizon_days?: number
+  horizon_days?: number | null
   horizons_days?: number[]
   positions?: number
   candidates?: number
-  preset?: ScreenerPreset
+  preset?: ScreenerPreset | string
   lookback_days?: number
   min_observations?: number
   max_gap_ratio?: number
@@ -483,9 +485,16 @@ export interface ScreenerRunRequest {
   capital?: number
   instrument_ids?: string[]
   horizons?: number[]
+  /** Intraday holding grid: 15..360 minutes. */
+  horizons_min?: number[]
+  /** `intraday` forces the position to close inside the same session. */
+  mode?: ScreenerMode
+  force_session_close?: boolean
+  /** Restrict the run to a subset of rules instead of all of them. */
+  strategies?: string[]
   as_of?: string
   auto_prepare?: boolean
-  universe?: 'history' | 'all'
+  universe?: ScreenerUniverse
 }
 
 /** 202 response of `POST /api/screeners/runs` — the run is executed in the background. */
@@ -518,6 +527,9 @@ export interface ScreenerCandidate {
   uncertainty?: number
   liquidity?: number
   horizons?: Record<string, unknown>
+  /** Rule × holding matrix: `{ rule: { minutes: { trades, net_expectancy, … } } }`. */
+  horizon_table?: Record<string, Record<string, Record<string, unknown>>>
+  mode?: string
   train?: Record<string, unknown> | null
   validation?: Record<string, unknown> | null
   test?: Record<string, unknown> | null
@@ -548,6 +560,9 @@ export interface ScreenerRun {
   finished_at?: string | null
   survivorship_bias?: boolean
   events_url?: string | null
+  /** Rule × holding matrix, present on intraday runs. */
+  horizon_table?: Record<string, Record<string, Record<string, unknown>>>
+  mode?: string
 }
 
 export interface ScreenerRunList {

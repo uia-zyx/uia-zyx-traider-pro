@@ -39,9 +39,31 @@ const props = withDefaults(
     height?: number
     /** Show a crosshair readout above the chart. */
     showLegend?: boolean
+    /**
+     * Overlay series drawn on the price scale (EMA/VWAP/Bollinger/Donchian).
+     * Values come from `GET /api/datasets/{id}/indicators`, so the terminal and
+     * the screener share one formula instead of redrawing lines in the browser.
+     */
+    overlays?: OverlaySeries[]
   }>(),
-  { symbol: '', showVolume: true, movingAverage: 0, height: 360, showLegend: true },
+  {
+    symbol: '',
+    showVolume: true,
+    movingAverage: 0,
+    height: 360,
+    showLegend: true,
+    overlays: () => [],
+  },
 )
+
+/** One overlay line in price units, aligned with `bars` by timestamp. */
+export interface OverlaySeries {
+  indicator_id: string
+  label: string
+  /** Timestamps matching the values array (ISO strings). */
+  ts: string[]
+  values: (number | null)[]
+}
 
 const preferences = usePreferencesStore()
 
@@ -50,6 +72,7 @@ let chart: IChartApi | null = null
 let candleSeries: ISeriesApi<'Candlestick'> | null = null
 let volumeSeries: ISeriesApi<'Histogram'> | null = null
 let maSeries: ISeriesApi<'Line'> | null = null
+let overlaySeries: Array<{ key: string; series: ISeriesApi<'Line'>; label: string }> = []
 let resizeObserver: ResizeObserver | null = null
 
 const crosshairBar = ref<{ time: number; open: string; high: string; low: string; close: string } | null>(null)
@@ -135,6 +158,28 @@ const accessibleSummary = computed(() => {
     `Максимум ${formatNumber(high, 2)}, минимум ${formatNumber(low, 2)}.`
   )
 })
+
+/**
+ * Overlay lines mapped onto bar timestamps.
+ *
+ * The API returns its own `ts` array; joining by timestamp (rather than by
+ * index) keeps the line correct even when the indicator window was trimmed by
+ * warm-up: a shifted line would be a silent lie about the past.
+ */
+const overlayLines = computed(() =>
+  props.overlays.map((overlay) => {
+    const points: LineData[] = []
+    for (let position = 0; position < overlay.ts.length; position += 1) {
+      const stamp = overlay.ts[position]
+      const value = overlay.values[position]
+      if (value === null || value === undefined || !stamp) continue
+      const seconds = Math.floor(new Date(stamp).getTime() / 1000)
+      if (Number.isNaN(seconds)) continue
+      points.push({ time: seconds as UTCTimestamp, value })
+    }
+    return { indicator_id: overlay.indicator_id, label: overlay.label, points }
+  }),
+)
 
 /* --------------------------------------------------------------- helpers */
 
@@ -223,6 +268,22 @@ function create(): void {
     })
   }
 
+  // Overlays share the price scale with the candles: their values are prices.
+  overlaySeries = []
+  const palette = ['--primary', '--research', '--warning', '--muted', '--negative', '--positive']
+  overlayLines.value.forEach((line, position) => {
+    if (!chart) return
+    const series = chart.addSeries(LineSeries, {
+      color: token(palette[position % palette.length] ?? '--primary'),
+      lineWidth: 1,
+      priceLineVisible: false,
+      lastValueVisible: false,
+      crosshairMarkerVisible: false,
+    })
+    series.setData(line.points)
+    overlaySeries.push({ key: line.indicator_id, series, label: line.label })
+  })
+
   applyTheme()
   pushData()
 
@@ -282,6 +343,17 @@ function pushData(): void {
   if (data.length > 0) chart?.timeScale().fitContent()
 }
 
+/** Refresh overlay data without rebuilding the chart (common case). */
+function pushOverlays(): void {
+  if (!overlaySeries.length) return
+  const lines = overlayLines.value
+  overlaySeries.forEach((entry, position) => {
+    const line = lines[position]
+    if (!line) return
+    entry.series.setData(line.points)
+  })
+}
+
 function fitContent(): void {
   chart?.timeScale().fitContent()
 }
@@ -306,6 +378,22 @@ watch(
 )
 
 watch(
+  () => props.overlays,
+  () => {
+    // Set is not enough: the set of lines itself can change (toggle in the
+    // terminal), so a rebuild is required to add or remove a series.
+    const signature = props.overlays.map((item) => item.indicator_id).join('|')
+    if (signature === overlaySeries.map((item) => item.key).join('|')) {
+      pushOverlays()
+      return
+    }
+    dispose()
+    create()
+  },
+  { deep: false },
+)
+
+watch(
   () => [preferences.resolvedTheme, preferences.density],
   () => {
     applyTheme()
@@ -325,6 +413,7 @@ function dispose(): void {
   candleSeries = null
   volumeSeries = null
   maSeries = null
+  overlaySeries = []
 }
 
 onBeforeUnmount(() => {
@@ -348,6 +437,12 @@ defineExpose({ fitContent })
         Наведите курсор на свечу, чтобы увидеть цены открытия, максимум, минимум и закрытие.
       </span>
     </div>
+
+    <ul v-if="overlays.length" class="candle__overlays" aria-label="Индикаторы на графике">
+      <li v-for="overlay in overlays" :key="overlay.indicator_id" class="candle__overlay">
+        {{ overlay.label }}
+      </li>
+    </ul>
 
     <div
       ref="container"
@@ -396,6 +491,24 @@ defineExpose({ fitContent })
 
 .candle__hint {
   font-size: 10px;
+}
+
+.candle__overlays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-1);
+  list-style: none;
+}
+
+.candle__overlay {
+  font-size: 10px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 1px 8px;
+  white-space: nowrap;
 }
 
 .candle__canvas {

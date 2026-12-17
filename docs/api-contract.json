@@ -11808,6 +11808,17 @@
       }
      ],
      "title": "Events Url"
+    },
+    "horizon_table": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Horizon Table",
+     "default": {}
+    },
+    "mode": {
+     "type": "string",
+     "title": "Mode",
+     "default": "daily"
     }
    },
    "additionalProperties": false,
@@ -11953,6 +11964,44 @@
      "type": "string",
      "title": "Universe",
      "default": "history"
+    },
+    "mode": {
+     "type": "string",
+     "title": "Mode",
+     "default": "daily"
+    },
+    "horizons_min": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Horizons Min"
+    },
+    "force_session_close": {
+     "type": "boolean",
+     "title": "Force Session Close",
+     "default": true
+    },
+    "strategies": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Strategies"
     }
    },
    "additionalProperties": false,
