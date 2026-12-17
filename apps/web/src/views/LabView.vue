@@ -349,7 +349,7 @@ const rlJobRequestBody = computed<Record<string, unknown>>(() => ({
   slippage_bps: config.value.slippageBps,
   interval_min: intervalMin.value,
   seeds: Number(config.value.params.seeds ?? 1),
-  total_timesteps: Number(config.value.params.total_timesteps ?? 4000),
+  total_timesteps: Number(config.value.params.total_timesteps ?? 32768),
   research_preset: config.value.researchPreset || undefined,
   top_k: config.value.topK,
   params: { ...config.value.params },
@@ -421,12 +421,14 @@ const experimentMetrics = computed(() => latestExperiment.value?.metrics ?? null
 const cvMetrics = computed<Record<string, unknown> | null>(() => {
   const fromResult = currentResult.value?.cv
   if (fromResult && typeof fromResult === 'object') return fromResult as Record<string, unknown>
-  const fromHistory = experimentMetrics.value?.validation
-  return fromHistory && typeof fromHistory === 'object' ? fromHistory : null
+  const history = experimentMetrics.value as Record<string, unknown> | null
+  const fromHistory = history?.validation ?? history?.cv
+  return fromHistory && typeof fromHistory === 'object' ? (fromHistory as Record<string, unknown>) : null
 })
 
 const testSection = computed<Record<string, unknown> | null>(() => {
-  const raw = currentResult.value?.test
+  const saved = experimentMetrics.value?.test as Record<string, unknown> | undefined
+  const raw = currentResult.value?.test ?? (saved?.metrics ? saved : null)
   return raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null
 })
 
@@ -889,6 +891,17 @@ const historyResultBars = computed(() =>
   }),
 )
 
+const edgeSummary = computed(() => {
+  const d = testMetrics.value?.diagnostics as Record<string, unknown> | undefined
+  const e = d?.edge_filter as Record<string, unknown> | undefined
+  if (!e) return ''
+  return e.status === 'active'
+    ? `Фильтр входа · допущено групп: ${e.accepted} из 5 · затраты ${e.cost_bps} б.п.`
+    : e.status === 'insufficient'
+      ? 'Недостаточно данных для оценки преимущества. Новые входы отключены.'
+      : 'Прогноз не покрыл расходы и запас. Новые входы отключены.'
+})
+
 const runMeta = computed(() => {
   const algorithms = Array.isArray(currentResult.value?.algorithms)
     ? (currentResult.value.algorithms as unknown[]).filter((item): item is string => typeof item === 'string')
@@ -1302,7 +1315,11 @@ watch(
           <div v-else class="results">
             <div class="results__head">
               <div class="results__meta">
-                <StatusIndicator :status="latestExperiment.status" />
+                <Tag v-if="latestExperiment.status === 'succeeded'" value="Расчёт завершён" severity="secondary" />
+                <StatusIndicator v-else :status="latestExperiment.status" />
+                <Tag v-if="testMetrics?.net_pnl_pct != null && Number.isFinite(Number(testMetrics.net_pnl_pct))"
+                  :severity="Number(testMetrics.net_pnl_pct) < 0 ? 'danger' : Number(testMetrics.net_pnl_pct) > 0 ? 'success' : 'secondary'"
+                  :value="Number(testMetrics.net_pnl_pct) < 0 ? 'Убыток' : Number(testMetrics.net_pnl_pct) > 0 ? 'Прибыль' : 'Без прибыли'" />
                 <Tag :value="runMeta.algorithm" severity="secondary" />
                 <span class="u-muted">{{ formatDateTime(latestExperiment.created_at) }}</span>
                 <FreshnessIndicator :at="latestExperiment.finished_at" label="завершён" />
@@ -1323,6 +1340,7 @@ watch(
               </div>
             </div>
 
+            <p v-if="edgeSummary" class="u-muted">{{ edgeSummary }}</p>
             <div class="results__kpis">
               <MetricCard
                 label="Чистый результат"
@@ -1397,7 +1415,7 @@ watch(
 
               <GlassPanel label="Контрольный период">
                 <p class="results__hint u-muted">
-                  Независимый период, не участвовавший в обучении, — честная оценка.
+                  Контрольный период. После подбора настроек по его результатам нужна новая проверка.
                 </p>
                 <dl v-if="testMetricRows.length > 0" class="results__kv">
                   <div v-for="row in testMetricRows" :key="`test-${row.key}`" class="results__kv-row">
@@ -1877,8 +1895,7 @@ watch(
     </Tabs>
 
     <p class="lab__disclaimer-note u-muted">
-      Результат на контрольном периоде — единственная честная оценка: на данных для
-      подбора настроек метрики всегда оптимистичны. Прошлые результаты не гарантируют
+      Контрольный период нужно отделить от обучения и подбора параметров. Прошлые результаты не гарантируют
       будущую доходность.
     </p>
   </div>

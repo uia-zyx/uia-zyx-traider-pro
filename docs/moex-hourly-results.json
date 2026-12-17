@@ -1,0 +1,210 @@
+{
+  "calibration_days": 29,
+  "environment": {
+    "catboost": "1.2.10",
+    "gymnasium": "1.2.3",
+    "lightgbm": "4.7.0",
+    "numpy": "2.3.5",
+    "polars": "1.44.2",
+    "stable-baselines3": "2.7.1",
+    "torch": "2.6.0+cpu"
+  },
+  "first_bar": "2026-03-02T10:00:00+03:00",
+  "hashes": {
+    "AFLT": "ea21f25e69e1e8060537692224f7d702fcf5768c739ee0151dd47c6ae84b48d9",
+    "ALRS": "92c392a2c088b655e504dde7c5d8e3d16995501f343b7c3aa8b27783472698ca",
+    "CHMF": "554dce6e9c1c935a7c6159785e1a60b6d8e71aaaa8a0043b8b505d162cbea68f",
+    "GAZP": "f24b3348f4797f6b6c8b1484b9e06e69c8082f71b9176b0a8ef3571579dccae6",
+    "GMKN": "3b3adf5ad68723fa5350e4ad4d6dcb63dfaaa145892b5ebfd21fc1dbe9344581",
+    "LKOH": "7adf91671f17655952c5199bdf66800cbdd3e6e1912fb283ec6d6815c154b770",
+    "MGNT": "71c798a0213f78689d788b1a6dc5e5f6037900a8f089a1f2a07589bd9fd79013",
+    "MOEX": "58e52afd86fb814e4da7cbbf2885b6aeee99d0b04c14aad02626514215fd10c2",
+    "NLMK": "b8250bcda2e4f1eefbd02f701ed125e5a2294f7d0ffb9b1ac3030d209475ad78",
+    "NVTK": "9e8cb14eadf1db3f07ab318f45d1483a9492d5ba8c53dd076fc39d070764bd94",
+    "PLZL": "1ca010f9adf50d982b6c0327dd5de9e5684c6dac1f3cd6815a5c4d517ea8d47a",
+    "ROSN": "1a2a76cd7ff4d924468df34fca52cb7d38b5329569d16d4253f41bc77cd4ca03",
+    "SBER": "e7c985154e2dd2ae9c77026caf7e0092d6dbf38ca25f71da3cb9425ca19f4bba",
+    "TATN": "a1bd41ceaef4ba20c69c02688edc9c2c2fb055e9644973ed0c4e83291e70b682",
+    "VTBR": "4caeaa300e981765a17062f5b51a5af89f0c738e152b7a64d4b4e0bc1a6f4690",
+    "YDEX": "199e4bade56ee6753581f477114b31b1c48196cbde9ca4cc4d5b4144c3257ef7",
+    "instruments": "2467cbcade0e1ee6aa1adf20d48f6cc27136cf79bdb31486f02a9505ce1e8c4f"
+  },
+  "last_bar": "2026-08-31T17:00:00+03:00",
+  "models": {
+    "CatBoost": {
+      "bins": 0,
+      "commission_paid": "0.00",
+      "fees_paid": "0.00",
+      "filter_status": "blocked",
+      "max_drawdown": 0.0,
+      "net_pnl": "0.00",
+      "net_pnl_pct": 0.0,
+      "slippage_paid": "0.00",
+      "trade_count": 0,
+      "turnover": 0.0
+    },
+    "CatBoost_unfiltered": {
+      "commission_paid": "23479.74",
+      "fees_paid": "54806.84",
+      "max_drawdown": -0.204964,
+      "net_pnl": "-159627.91",
+      "net_pnl_pct": -0.159628,
+      "slippage_paid": "31327.10",
+      "trade_count": 1876,
+      "turnover": 156.635159
+    },
+    "LightGBM": {
+      "bins": 0,
+      "commission_paid": "0.00",
+      "fees_paid": "0.00",
+      "filter_status": "blocked",
+      "max_drawdown": 0.0,
+      "net_pnl": "0.00",
+      "net_pnl_pct": 0.0,
+      "slippage_paid": "0.00",
+      "trade_count": 0,
+      "turnover": 0.0
+    },
+    "LightGBM_unfiltered": {
+      "commission_paid": "18902.51",
+      "fees_paid": "44119.60",
+      "max_drawdown": -0.148524,
+      "net_pnl": "-112798.59",
+      "net_pnl_pct": -0.112799,
+      "slippage_paid": "25217.09",
+      "trade_count": 1248,
+      "turnover": 126.085358
+    },
+    "MeanReversion": {
+      "bins": 0,
+      "commission_paid": "0.00",
+      "fees_paid": "0.00",
+      "filter_status": "blocked",
+      "max_drawdown": 0.0,
+      "net_pnl": "0.00",
+      "net_pnl_pct": 0.0,
+      "slippage_paid": "0.00",
+      "trade_count": 0,
+      "turnover": 0.0
+    },
+    "MeanReversion_unfiltered": {
+      "commission_paid": "13018.99",
+      "fees_paid": "30387.09",
+      "max_drawdown": -0.109425,
+      "net_pnl": "-78153.76",
+      "net_pnl_pct": -0.078154,
+      "slippage_paid": "17368.10",
+      "trade_count": 938,
+      "turnover": 86.840622
+    },
+    "Momentum": {
+      "bins": 0,
+      "commission_paid": "0.00",
+      "fees_paid": "0.00",
+      "filter_status": "blocked",
+      "max_drawdown": 0.0,
+      "net_pnl": "0.00",
+      "net_pnl_pct": 0.0,
+      "slippage_paid": "0.00",
+      "trade_count": 0,
+      "turnover": 0.0
+    },
+    "Momentum_unfiltered": {
+      "commission_paid": "16478.30",
+      "fees_paid": "38468.25",
+      "max_drawdown": -0.184498,
+      "net_pnl": "-133826.91",
+      "net_pnl_pct": -0.133827,
+      "slippage_paid": "21989.95",
+      "trade_count": 1236,
+      "turnover": 109.94965
+    },
+    "PPO": {
+      "commission_paid": "18313.87",
+      "fees_paid": "42751.23",
+      "max_drawdown": -0.176044,
+      "net_pnl": "-137360.99",
+      "net_pnl_pct": -0.137361,
+      "slippage_paid": "24437.36",
+      "trade_count": 1722,
+      "turnover": 122.18652,
+      "updates": 80
+    },
+    "Ridge": {
+      "bins": 0,
+      "commission_paid": "0.00",
+      "fees_paid": "0.00",
+      "filter_status": "blocked",
+      "max_drawdown": 0.0,
+      "net_pnl": "0.00",
+      "net_pnl_pct": 0.0,
+      "slippage_paid": "0.00",
+      "trade_count": 0,
+      "turnover": 0.0
+    },
+    "Ridge_unfiltered": {
+      "commission_paid": "18884.01",
+      "fees_paid": "44084.21",
+      "max_drawdown": -0.171455,
+      "net_pnl": "-151258.61",
+      "net_pnl_pct": -0.151259,
+      "slippage_paid": "25200.20",
+      "trade_count": 1480,
+      "turnover": 125.999768
+    },
+    "SAC": {
+      "commission_paid": "24207.63",
+      "fees_paid": "56508.50",
+      "max_drawdown": -0.213003,
+      "net_pnl": "-177157.09",
+      "net_pnl_pct": -0.177157,
+      "slippage_paid": "32300.87",
+      "trade_count": 2096,
+      "turnover": 161.504251,
+      "updates": 3896
+    },
+    "TD3": {
+      "commission_paid": "6492.36",
+      "fees_paid": "15160.21",
+      "max_drawdown": -0.07584,
+      "net_pnl": "-71914.31",
+      "net_pnl_pct": -0.071914,
+      "slippage_paid": "8667.85",
+      "trade_count": 562,
+      "turnover": 43.339017,
+      "updates": 3896
+    },
+    "cash": {
+      "commission_paid": "0.00",
+      "fees_paid": "0.00",
+      "max_drawdown": 0.0,
+      "net_pnl": "0.00",
+      "net_pnl_pct": 0.0,
+      "slippage_paid": "0.00",
+      "trade_count": 0,
+      "turnover": 0.0
+    },
+    "equal_buy_hold": {
+      "commission_paid": "0.00",
+      "fees_paid": "197.50",
+      "max_drawdown": -0.391339,
+      "net_pnl": "-311178.07",
+      "net_pnl_pct": -0.311178,
+      "slippage_paid": "197.50",
+      "trade_count": 16,
+      "turnover": 0.987551
+    },
+    "equal_intraday": {
+      "commission_paid": "23740.06",
+      "fees_paid": "55421.20",
+      "max_drawdown": -0.228418,
+      "net_pnl": "-192806.38",
+      "net_pnl_pct": -0.192806,
+      "slippage_paid": "31681.14",
+      "trade_count": 4192,
+      "turnover": 158.404913
+    }
+  },
+  "test_days": 131,
+  "train_days": 147
+}

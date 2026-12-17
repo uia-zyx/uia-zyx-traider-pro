@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Iterable, Mapping, Sequence
 
-EXECUTION_IMPL_VERSION = "1"
+EXECUTION_IMPL_VERSION = "2"
 
 CENT = Decimal("0.01")
 MICRO = Decimal("0.000001")
@@ -428,7 +428,8 @@ class ExecutionState:
                 intents.append(
                     OrderIntent(name, delta, reason="rebalance", target_weight=weight)
                 )
-        return intents
+        # Release cash before consuming it. Preserve order within each side.
+        return sorted(intents, key=lambda order: order.quantity > 0)
 
     def execute(
         self,
