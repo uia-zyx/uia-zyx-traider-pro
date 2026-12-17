@@ -58,6 +58,11 @@ class ScreenerRunRequest(StrictRequest):
     as_of: str | None = None
     auto_prepare: bool = True
     universe: str = "history"
+    #: ``daily`` (по умолчанию) или ``intraday`` — сетка удержаний 15…360 минут.
+    mode: str = "daily"
+    horizons_min: list[int] | None = None
+    force_session_close: bool = True
+    strategies: list[str] | None = None
 
 
 class ScreenerRunDto(ApiModel):
@@ -123,6 +128,9 @@ async def start_run(
         "as_of": parsed.as_of_iso,
         "auto_prepare": parsed.auto_prepare,
         "universe": parsed.universe,
+        "mode": parsed.mode,
+        "force_session_close": parsed.force_session_close,
+        "strategies": list(parsed.strategies),
         "trigger": "manual",
     }
     request_id = getattr(request.state, "request_id", "")

@@ -197,6 +197,10 @@ class Trade:
     exit_reason: str
     participation: float
     notional: float
+    #: Отклонение сигнального индикатора на баре решения: по нему отчёт строит
+    #: срез «сила сигнала × результат». Ноль означает «сила не рассчитана»,
+    #: а не «сигнал слабый».
+    signal_strength: float = 0.0
 
 
 def strategy_params_for_preset(
@@ -456,8 +460,47 @@ def compute_signal(
         pl.when(ready)
         .then(pl.col("signal"))
         .otherwise(pl.lit(NO_SIGNAL, dtype=pl.Int8))
-        .alias("signal")
+        .alias("signal"),
+        # Сила сигнала в единицах своего индикатора: у пробоя — насколько цена
+        # ушла за границу в ATR, у возврата — насколько глубоко ушла z-score.
+        # Отчёт делит сделки по этому столбцу, чтобы ответить на вопрос «работает
+        # ли сильный сигнал лучше слабого», а не только «работает ли правило».
+        _signal_strength_expression(strategy, cfg).alias("signal_strength"),
     )
+
+
+def _signal_strength_expression(strategy: str, cfg: StrategyParams) -> pl.Expr:
+    """Безразмерная сила сигнала на баре решения (0 при отсутствии сигнала)."""
+    if strategy == "breakout":
+        atr = pl.col("atr_n")
+        return (
+            pl.when(pl.col("close") > pl.col("range_high_prev"))
+            .then((pl.col("close") - pl.col("range_high_prev")) / atr)
+            .when(pl.col("close") < pl.col("range_low_prev"))
+            .then((pl.col("range_low_prev") - pl.col("close")) / atr)
+            .otherwise(0.0)
+        )
+    if strategy == "momentum":
+        return pl.col("roc_n").abs() / max(cfg.momentum_min_roc, 1e-9)
+    if strategy == "mean_reversion":
+        return pl.col("zscore_sma").abs() / max(cfg.zscore_threshold, 1e-9)
+    if strategy == "vwap_reversion":
+        return pl.col("vwap_dev").abs() / max(cfg.vwap_dev_threshold, 1e-9)
+    if strategy == "orb":
+        return (pl.col("efficiency_ratio_20") * pl.col("rel_volume_20")).fill_null(0.0)
+    if strategy == "vwap_reclaim":
+        return (pl.col("vwap_dev").abs() / max(cfg.vwap_dev_threshold, 1e-9)) * pl.col(
+            "rel_volume_20"
+        ).fill_null(1.0)
+    if strategy == "momentum_ignition":
+        return pl.col("rel_volume_tod").fill_null(1.0) * pl.col("atr_pct_14").is_not_null().cast(
+            pl.Float64
+        )
+    if strategy == "pullback_trend":
+        return (pl.col("rsi_14") - 50.0).abs() / 50.0
+    if strategy == "squeeze_expansion":
+        return pl.col("range_expansion_10").fill_null(0.0)
+    return pl.lit(0.0)
 
 
 def prepare_signal_series(enriched: pl.DataFrame) -> dict[str, list[object]]:
@@ -475,6 +518,14 @@ def prepare_signal_series(enriched: pl.DataFrame) -> dict[str, list[object]]:
         "close": enriched.get_column("close").to_list(),
         "volume": enriched.get_column("volume").to_list(),
         "atr": enriched.get_column("atr_n").to_list(),
+        "strength": (
+            [
+                float(value) if value is not None else 0.0
+                for value in enriched.get_column("signal_strength").to_list()
+            ]
+            if "signal_strength" in enriched.columns
+            else [0.0] * enriched.height
+        ),
         # Номер сессии (московская дата) — по нему обрезается удержание, чтобы
         # внутридневная сделка не переносилась через ночь.
         "session": _session_ordinals(enriched.get_column("ts").to_list()),
@@ -690,6 +741,11 @@ def _round_trip(
         exit_reason=exit_reason,
         participation=(quantity / volume) if volume > 0 else 1.0,
         notional=entry_price * quantity,
+        signal_strength=(
+            float(series["strength"][signal_index])
+            if series.get("strength") and signal_index < len(series["strength"])
+            else 0.0
+        ),
     )
     return trade, exit_index
 

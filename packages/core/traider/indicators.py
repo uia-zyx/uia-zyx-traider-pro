@@ -109,7 +109,6 @@ INDICATOR_CATALOG: tuple[IndicatorSpec, ...] = (
         "trend",
         warmup=20,
         params={"window": 20},
-        panel="overlay",
         description="close / SMA(20) − 1: расстояние до средней в долях цены",
     ),
     _spec(
@@ -118,7 +117,6 @@ INDICATOR_CATALOG: tuple[IndicatorSpec, ...] = (
         "trend",
         warmup=8,
         params={"span": 8},
-        panel="overlay",
     ),
     _spec(
         "ema_12",
@@ -126,7 +124,6 @@ INDICATOR_CATALOG: tuple[IndicatorSpec, ...] = (
         "trend",
         warmup=12,
         params={"span": 12},
-        panel="overlay",
     ),
     _spec(
         "ema_21",
@@ -134,7 +131,6 @@ INDICATOR_CATALOG: tuple[IndicatorSpec, ...] = (
         "trend",
         warmup=21,
         params={"span": 21},
-        panel="overlay",
     ),
     _spec(
         "ema_26",
@@ -142,7 +138,6 @@ INDICATOR_CATALOG: tuple[IndicatorSpec, ...] = (
         "trend",
         warmup=26,
         params={"span": 26},
-        panel="overlay",
     ),
     _spec(
         "ema_50",
@@ -150,7 +145,6 @@ INDICATOR_CATALOG: tuple[IndicatorSpec, ...] = (
         "trend",
         warmup=50,
         params={"span": 50},
-        panel="overlay",
     ),
     _spec(
         "ema_stack",
@@ -414,10 +408,86 @@ INDICATOR_CATALOG: tuple[IndicatorSpec, ...] = (
         warmup=14,
         params={"window": 13},
     ),
+    # ---- оверлеи на свечи (в единицах цены) --------------------------------
+    _spec(
+        "ema_price_21",
+        "EMA(21) — линия цены",
+        "overlay",
+        warmup=21,
+        params={"span": 21},
+        panel="overlay",
+        units="price",
+        description="Скользящая средняя в рублях: рисуется поверх свечей",
+    ),
+    _spec(
+        "ema_price_50",
+        "EMA(50) — линия цены",
+        "overlay",
+        warmup=50,
+        params={"span": 50},
+        panel="overlay",
+        units="price",
+    ),
+    _spec(
+        "vwap_price",
+        "VWAP сессии — линия цены",
+        "overlay",
+        warmup=1,
+        panel="overlay",
+        units="price",
+        description="Средневзвешенная по объёму цена текущей сессии",
+    ),
+    _spec(
+        "bb_upper_price_20",
+        "Bollinger, верхняя полоса",
+        "overlay",
+        warmup=20,
+        params={"window": 20, "width": 2.0},
+        panel="overlay",
+        units="price",
+    ),
+    _spec(
+        "bb_lower_price_20",
+        "Bollinger, нижняя полоса",
+        "overlay",
+        warmup=20,
+        params={"window": 20, "width": 2.0},
+        panel="overlay",
+        units="price",
+    ),
+    _spec(
+        "donchian_high_price_20",
+        "Дончиан, верхняя граница (20 прошлых)",
+        "overlay",
+        warmup=21,
+        params={"window": 20},
+        panel="overlay",
+        units="price",
+    ),
+    _spec(
+        "donchian_low_price_20",
+        "Дончиан, нижняя граница (20 прошлых)",
+        "overlay",
+        warmup=21,
+        params={"window": 20},
+        panel="overlay",
+        units="price",
+    ),
 )
 
 INDICATOR_IDS: tuple[str, ...] = tuple(spec.indicator_id for spec in INDICATOR_CATALOG)
-INDICATOR_GROUPS: tuple[str, ...] = ("trend", "momentum", "volatility", "volume")
+INDICATOR_GROUPS: tuple[str, ...] = ("trend", "momentum", "volatility", "volume", "overlay")
+
+#: Оверлеи считаются в рублях, а не в долях цены: их единственный потребитель —
+#: график, который рисует их на той же шкале, что и свечи.
+OVERLAY_INDICATORS: tuple[str, ...] = tuple(
+    spec.indicator_id for spec in INDICATOR_CATALOG if spec.panel == "overlay"
+)
+
+#: Нормированные индикаторы: пригодны как признаки модели.
+FEATURE_INDICATORS: tuple[str, ...] = tuple(
+    spec.indicator_id for spec in INDICATOR_CATALOG if spec.panel != "overlay"
+)
 
 _BY_ID: dict[str, IndicatorSpec] = {spec.indicator_id: spec for spec in INDICATOR_CATALOG}
 
@@ -552,6 +622,30 @@ def _money_flow_multiplier() -> pl.Expr:
 
 def _expression_for(indicator_id: str) -> pl.Expr:  # noqa: C901 - плоский диспетчер
     """Одна формула на индикатор; всё причинно."""
+
+    # ---- оверлеи: значения в рублях, для графика --------------------------
+    if indicator_id == "ema_price_21":
+        return _ema(int(_BY_ID[indicator_id].params.get("span", 21)))
+    if indicator_id == "ema_price_50":
+        return _ema(int(_BY_ID[indicator_id].params.get("span", 50)))
+    if indicator_id == "vwap_price":
+        return _vwap()
+    if indicator_id in {"bb_upper_price_20", "bb_lower_price_20"}:
+        params = _BY_ID[indicator_id].params
+        window = int(params["window"])
+        mean = _over(pl.col("close").rolling_mean(window_size=window, min_samples=window))
+        std = _over(pl.col("close").rolling_std(window_size=window, min_samples=window))
+        mult = float(params.get("width", 2.0))
+        return mean + mult * std if indicator_id.startswith("bb_upper") else mean - mult * std
+    if indicator_id in {"donchian_high_price_20", "donchian_low_price_20"}:
+        window = int(_BY_ID[indicator_id].params["window"])
+        if indicator_id.startswith("donchian_high"):
+            return _over(
+                pl.col("high").rolling_max(window_size=window, min_samples=window).shift(1)
+            )
+        return _over(
+            pl.col("low").rolling_min(window_size=window, min_samples=window).shift(1)
+        )
 
     if indicator_id.startswith("ema_"):
         # Оверлей на свечи: расстояние до средней в долях цены, а не рубли.
@@ -832,11 +926,13 @@ def warmup_of(indicator_ids: Iterable[str]) -> int:
 
 
 __all__ = [
+    "FEATURE_INDICATORS",
     "INDICATOR_CATALOG",
     "INDICATOR_GROUPS",
     "INDICATOR_IDS",
     "INDICATORS_IMPL_VERSION",
     "IndicatorSpec",
+    "OVERLAY_INDICATORS",
     "REQUIRED_BAR_COLUMNS",
     "catalog_payload",
     "compute_indicators",

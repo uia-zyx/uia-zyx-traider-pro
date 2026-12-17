@@ -417,6 +417,21 @@ def universe_catalog(
 
 
 @router.get(
+    "/api/v1/catalog/indicators",
+    summary="Каталог технических индикаторов",
+)
+def indicator_catalog() -> dict[str, Any]:
+    """Единый реестр индикаторов для терминала и скринера.
+
+    Возвращает группы, параметры по умолчанию, прогрев и уровни панелей — UI
+    строит панель настроек из этого ответа и не хардкодит список.
+    """
+    from ..indicators import catalog_payload
+
+    return catalog_payload()
+
+
+@router.get(
     "/api/v1/catalog/screener-runs",
     response_model=ScreenerRunListDto,
     summary="Запуски скринера",

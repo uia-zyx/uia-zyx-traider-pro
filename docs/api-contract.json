@@ -666,6 +666,94 @@
     }
    }
   },
+  "/api/datasets/{manifest_id}/indicators": {
+   "get": {
+    "summary": "Индикаторы по барам датасета",
+    "params": [
+     {
+      "name": "manifest_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Manifest Id"
+      }
+     },
+     {
+      "name": "instrument_id",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "description": "Идентификатор инструмента",
+       "title": "Instrument Id"
+      }
+     },
+     {
+      "name": "indicators",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "description": "Список индикаторов через запятую",
+       "default": "ema_21,rsi_14,vwap_dev,atr_pct_14",
+       "title": "Indicators"
+      }
+     },
+     {
+      "name": "interval_min",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "maximum": 360,
+         "minimum": 1
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Interval Min"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 5000,
+       "minimum": 1,
+       "default": 1000,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cutoff",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Момент решения: available_at <= cutoff",
+       "title": "Cutoff"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/DatasetIndicatorsDto"
+    }
+   }
+  },
   "/api/datasets/{manifest_id}/instruments": {
    "get": {
     "summary": "Инструменты датасета",
@@ -2048,6 +2136,18 @@
     "requestBody": null,
     "response": {
      "$ref": "#/components/schemas/FeatureCatalogDto"
+    }
+   }
+  },
+  "/api/v1/catalog/indicators": {
+   "get": {
+    "summary": "Каталог технических индикаторов",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Response Indicator Catalog Api V1 Catalog Indicators Get"
     }
    }
   },
@@ -5786,6 +5886,78 @@
    ],
    "title": "DatasetCoverageDto"
   },
+  "DatasetIndicatorsDto": {
+   "properties": {
+    "manifest_id": {
+     "type": "string",
+     "title": "Manifest Id"
+    },
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min"
+    },
+    "impl_version": {
+     "type": "string",
+     "title": "Impl Version"
+    },
+    "warmup": {
+     "type": "integer",
+     "title": "Warmup"
+    },
+    "ts": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Ts"
+    },
+    "series": {
+     "items": {
+      "$ref": "#/components/schemas/IndicatorSeriesDto"
+     },
+     "type": "array",
+     "title": "Series"
+    },
+    "requested": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Requested"
+    },
+    "skipped": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Skipped",
+     "default": []
+    },
+    "message": {
+     "type": "string",
+     "title": "Message",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "manifest_id",
+    "instrument_id",
+    "interval_min",
+    "impl_version",
+    "warmup",
+    "ts",
+    "series",
+    "requested"
+   ],
+   "title": "DatasetIndicatorsDto",
+   "description": "Индикаторы для терминала: те же формулы, что в скринере и ресёрче."
+  },
   "DatasetInstrumentDto": {
    "properties": {
     "instrument_id": {
@@ -7805,6 +7977,59 @@
     "supported"
    ],
    "title": "HorizonValidateResponse"
+  },
+  "IndicatorSeriesDto": {
+   "properties": {
+    "indicator_id": {
+     "type": "string",
+     "title": "Indicator Id"
+    },
+    "label": {
+     "type": "string",
+     "title": "Label"
+    },
+    "panel": {
+     "type": "string",
+     "title": "Panel"
+    },
+    "units": {
+     "type": "string",
+     "title": "Units"
+    },
+    "bands": {
+     "items": {
+      "type": "number"
+     },
+     "type": "array",
+     "title": "Bands",
+     "default": []
+    },
+    "values": {
+     "items": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "type": "array",
+     "title": "Values"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "indicator_id",
+    "label",
+    "panel",
+    "units",
+    "values"
+   ],
+   "title": "IndicatorSeriesDto",
+   "description": "Один индикатор в окне графика."
   },
   "InstrumentListDto": {
    "properties": {

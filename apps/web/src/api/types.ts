@@ -132,6 +132,55 @@ export interface AlgorithmCatalog {
 }
 
 /* ------------------------------------------------------------------------- */
+/* Technical indicators (single registry, shared by screener and terminal)    */
+/* ------------------------------------------------------------------------- */
+
+export interface IndicatorSpec {
+  indicator_id: string
+  label: string
+  group: string
+  panel: 'overlay' | 'oscillator' | string
+  units: string
+  warmup: number
+  params: Record<string, unknown>
+  description: string
+  bands?: number[]
+}
+
+export interface IndicatorGroup {
+  group: string
+  items: IndicatorSpec[]
+}
+
+export interface IndicatorCatalog {
+  impl_version: string
+  groups: IndicatorGroup[]
+  total: number
+}
+
+export interface IndicatorSeries {
+  indicator_id: string
+  label: string
+  panel: 'overlay' | 'oscillator' | string
+  units: string
+  bands: number[]
+  values: (number | null)[]
+}
+
+export interface IndicatorSeriesResponse {
+  manifest_id: string
+  instrument_id: string
+  interval_min: number
+  impl_version: string
+  warmup: number
+  ts: string[]
+  series: IndicatorSeries[]
+  requested: string[]
+  skipped: string[]
+  message: string
+}
+
+/* ------------------------------------------------------------------------- */
 /* Jobs                                                                      */
 /* ------------------------------------------------------------------------- */
 
@@ -1679,11 +1728,13 @@ export interface ApiPaths {
   '/api/v1/catalog/instruments': { get: JsonOk<{ items: Instrument[]; total: number }> }
   '/api/v1/catalog/risk-profiles': { get: JsonOk<RiskProfile[]> }
   '/api/v1/catalog/features': { get: JsonOk<FeatureCatalog> }
+  '/api/v1/catalog/indicators': { get: JsonOk<IndicatorCatalog> }
 
   '/api/datasets/{manifest_id}/coverage': { get: JsonOk<DatasetCoverage> }
   '/api/datasets/{manifest_id}/quality': { get: JsonOk<DatasetQuality> }
   '/api/datasets/{manifest_id}/instruments': { get: JsonOk<{ items: Instrument[]; total: number }> }
   '/api/datasets/{manifest_id}/bars': { get: JsonOk<{ items: Bar[]; returned: number }> }
+  '/api/datasets/{manifest_id}/indicators': { get: JsonOk<IndicatorSeriesResponse> }
 
   '/api/v1/cache/stats': { get: JsonOk<CacheStats> }
   '/api/v1/cache/verify': { get: JsonOk<CacheVerifyResult> }

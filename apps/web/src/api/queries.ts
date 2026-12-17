@@ -45,6 +45,8 @@ import type {
   HealthResponse,
   HorizonValidateRequest,
   HorizonValidateResponse,
+  IndicatorCatalog,
+  IndicatorSeriesResponse,
   Instrument,
   MarketInstrument,
   Job,
@@ -91,6 +93,8 @@ export const queryKeys = {
   marketInstruments: ['market', 'instruments'] as const,
   bars: (manifestId: string, instrumentId: string, interval: number) =>
     ['datasets', manifestId, 'bars', instrumentId, interval] as const,
+  indicatorCatalog: ['catalog', 'indicators'] as const,
+  indicators: ['datasets', 'indicators'] as const,
   cacheStats: ['cache', 'stats'] as const,
   cacheArtifacts: ['cache', 'artifacts'] as const,
   jobs: ['jobs', 'list'] as const,
@@ -413,6 +417,64 @@ export function useBars(
       }
     },
     enabled: computed(() => Boolean(manifestId.value && instrumentId.value)),
+    staleTime: 30_000,
+    retry: 1,
+  })
+}
+
+/* ------------------------------------------------------------------------- */
+/* Indicators                                                                */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * Каталог индикаторов: группы, прогресс прогрева, уровни панелей.
+ * Строится из одного реестра на бэкенде, поэтому UI не хардкодит список.
+ */
+export function useIndicatorCatalog() {
+  return useQuery<IndicatorCatalog, ApiError>({
+    queryKey: queryKeys.indicatorCatalog,
+    queryFn: ({ signal }) => apiGet<IndicatorCatalog>('/api/v1/catalog/indicators', { signal }),
+    staleTime: 10 * 60_000,
+    retry: 1,
+  })
+}
+
+/**
+ * Значения выбранных индикаторов по барам инструмента.
+ *
+ * Запрос идёт только когда явно выбран хотя бы один индикатор: иначе терминал
+ * делал бы лишний запрос на каждый открытый график.
+ */
+export function useIndicators(
+  manifestId: Ref<string | null>,
+  instrumentId: Ref<string | null>,
+  intervalMin: Ref<number>,
+  indicatorIds: Ref<string[]>,
+) {
+  return useQuery<IndicatorSeriesResponse, ApiError>({
+    queryKey: computed(() => [
+      ...queryKeys.indicators,
+      manifestId.value ?? 'none',
+      instrumentId.value ?? 'none',
+      intervalMin.value,
+      indicatorIds.value.join(','),
+    ]),
+    queryFn: ({ signal }) =>
+      apiGet<IndicatorSeriesResponse>(
+        `/api/datasets/${encodeURIComponent(manifestId.value ?? '')}/indicators`,
+        {
+          signal,
+          params: {
+            instrument_id: instrumentId.value ?? '',
+            interval_min: intervalMin.value,
+            indicators: indicatorIds.value.join(','),
+            limit: 2000,
+          },
+        },
+      ),
+    enabled: computed(
+      () => Boolean(manifestId.value && instrumentId.value && indicatorIds.value.length),
+    ),
     staleTime: 30_000,
     retry: 1,
   })
