@@ -50,6 +50,7 @@ import FreshnessIndicator from '@/components/ui/FreshnessIndicator.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import RetryPanel from '@/components/ui/RetryPanel.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
+import IntradayReport from '@/components/domain/IntradayReport.vue'
 import MoneyText from '@/components/ui/MoneyText.vue'
 import DonutChart from '@/components/charts/DonutChart.vue'
 
@@ -110,7 +111,9 @@ watch(
 
 const intervalOptions = [
   { label: '5м', value: 5 },
+  { label: '10м', value: 10 },
   { label: '15м', value: 15 },
+  { label: '30м', value: 30 },
   { label: '1ч', value: 60 },
   { label: '2ч', value: 120 },
   { label: '3ч', value: 180 },
@@ -429,7 +432,7 @@ function onReconcile(): void {
     <!-- --------------------------------------------------------- toolbar -->
     <div class="terminal__toolbar" role="toolbar" aria-label="Панель терминала">
       <div class="terminal__toolbar-left">
-        <AccountSelect compact label="Счёт" />
+        <AccountSelect include-broker compact label="Счёт" />
         <InstrumentSelect compact label="Инструмент" />
         <div class="terminal__interval">
           <span class="terminal__interval-label">Интервал</span>
@@ -476,6 +479,7 @@ function onReconcile(): void {
     </div>
 
     <!-- ------------------------------------------------------------ panes -->
+    <IntradayReport :manifest="manifestId" :selected="instrumentId" :items="watchlistRows" />
     <div :class="['terminal__panes', { 'terminal__panes--expanded': chartExpanded }]">
       <!-- watchlist -->
       <aside class="terminal__watchlist" aria-label="Список наблюдения">
@@ -551,6 +555,22 @@ function onReconcile(): void {
           </Button>
         </div>
 
+        <details class="terminal__oscillators">
+          <summary class="terminal__oscillators-summary">Настроить индикаторы · {{ indicatorIds.length }}</summary>
+        <IndicatorPicker
+          class="terminal__indicators"
+          :catalog="indicatorCatalog.data.value ?? null"
+          :loading="indicatorCatalog.isPending.value"
+          :error="
+            indicatorCatalog.isError.value
+              ? (indicatorCatalog.error.value?.message ?? 'Каталог индикаторов недоступен.')
+              : null
+          "
+          :selected="indicatorIds"
+          @update:selected="indicatorIds = $event"
+          @retry="indicatorCatalog.refetch()"
+        />
+        </details>
         <div class="terminal__chart-body">
           <RetryPanel
             v-if="bars.isError.value"
@@ -593,20 +613,6 @@ function onReconcile(): void {
 
       <!-- ticket (desktop) -->
       <div class="terminal__ticket">
-        <IndicatorPicker
-          v-if="chartExpanded"
-          class="terminal__indicators"
-          :catalog="indicatorCatalog.data.value ?? null"
-          :loading="indicatorCatalog.isPending.value"
-          :error="
-            indicatorCatalog.isError.value
-              ? (indicatorCatalog.error.value?.message ?? 'Каталог индикаторов недоступен.')
-              : null
-          "
-          :selected="indicatorIds"
-          @update:selected="indicatorIds = $event"
-          @retry="indicatorCatalog.refetch()"
-        />
         <OrderTicket @submitted="onSubmitted" @reconcile="onReconcile" />
       </div>
     </div>
@@ -979,7 +985,9 @@ function onReconcile(): void {
   flex-wrap: wrap;
 }
 
-.terminal__interval {
+.terminal > * {flex-shrink:0}
+.terminal__interval :deep(.p-selectbutton) {flex-wrap:wrap}
+.terminal__interval {max-width:100%;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -999,8 +1007,8 @@ function onReconcile(): void {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr) 320px;
   gap: var(--space-2);
-  min-height: 360px;
-  flex: 1 1 auto;
+  min-height: 505px;
+  flex: 1 0 auto;
   align-items: stretch;
 }
 
@@ -1009,6 +1017,7 @@ function onReconcile(): void {
 }
 
 .terminal__watchlist {
+  max-height: 620px;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -1133,7 +1142,7 @@ function onReconcile(): void {
  * это выглядело как «нет данных», хотя данные были.
  */
 .terminal__chart-body {
-  flex: 1 1 auto;
+  flex: none;
   min-height: 0;
   overflow: hidden;
   display: flex;
@@ -1170,7 +1179,7 @@ function onReconcile(): void {
 }
 
 .terminal__chart-body {
-  flex: 1 1 auto;
+  flex: none;
   min-height: 0;
   overflow: hidden;
   display: flex;

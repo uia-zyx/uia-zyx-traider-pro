@@ -279,6 +279,21 @@ def risk_limits_of(preset: ResearchPreset) -> dict[str, float]:
 def resolve_run_limits(
     preset_id: str | None, payload: Mapping[str, Any] | None = None
 ) -> dict[str, Any]:
+    """One research switch shared by validation, rankers and policies."""
+    limits = _preset_limits(preset_id, payload)
+    if (payload or {}).get("active_research") is True:
+        limits.update(active_research=True, rebalance_bars=1, min_weight_band=0.0,
+                      turnover_daily_cap=0.0)
+        limits["notes"].append(
+            "Активное исследование. Решение на каждом баре без порога изменения веса "
+            "и дневного ограничения оборота. Лимиты риска и расходы сохранены."
+        )
+    return limits
+
+
+def _preset_limits(
+    preset_id: str | None, payload: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
     """Resolve a job request against its research preset, server-side.
 
     A preset is not a hint in the form: it is the hypothesis the run claims to

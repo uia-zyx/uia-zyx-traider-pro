@@ -95,6 +95,7 @@ const tasks = useTasksStore()
 /* ------------------------------------------------------------------ state */
 
 const config = ref<TrainingConfig>(configDefaults())
+const activeResearch = ref(true)
 
 /** Incremented on every config change; the validated revision is tied to it. */
 const revision = ref(0)
@@ -149,6 +150,7 @@ const preflightPayload = computed<PreflightRequest>(() => ({
   // The research preset is a *constraint*, resolved by the server: it clamps
   // positions, horizon, cadence and turnover and reports what it clamped. The
   // browser states which hypothesis it wants, not which limits it gets.
+  active_research: activeResearch.value,
   research_preset: config.value.researchPreset || undefined,
   top_k: config.value.topK,
   params: { ...config.value.params },
@@ -311,49 +313,27 @@ const launchError = computed(() => {
  * config (minus the preflight-only `capital` name, which the trainer reads as
  * `initial_cash`).
  */
-const jobRequestBody = computed<Record<string, unknown>>(() => ({
-  dataset: context.manifestId ?? '',
-  algorithms: [config.value.algorithm],
-  preset: config.value.preset,
-  n_folds: config.value.nFolds,
-  horizon_bars: config.value.horizonBars,
-  embargo_bars: config.value.embargoBars,
-  test_fraction: config.value.testFraction,
-  risk_profile: config.value.riskProfile,
-  initial_cash: String(config.value.capital),
-  buy_bps: bpsOf(config.value.buyPercent),
-  sell_bps: bpsOf(config.value.sellPercent),
-  slippage_bps: config.value.slippageBps,
-  top_k: config.value.topK,
-  max_trials: config.value.maxTrials,
-  interval_min: intervalMin.value,
-  research_preset: config.value.researchPreset || undefined,
-  params: { ...config.value.params },
-}))
+const isPortfolioTask = computed(() => ['PPO', 'SAC', 'TD3'].includes(config.value.algorithm))
 
-/** Portfolio RL trains a policy, not a scorer, so it is a different job kind. */
-const isPortfolioTask = computed(() =>
-  ['PPO', 'SAC', 'TD3'].includes(config.value.algorithm),
-)
-
-const rlJobRequestBody = computed<Record<string, unknown>>(() => ({
-  dataset: context.manifestId ?? '',
-  algorithm: config.value.algorithm,
-  preset: config.value.preset,
-  n_folds: config.value.nFolds,
-  horizon_bars: config.value.horizonBars,
-  test_fraction: config.value.testFraction,
-  initial_cash: String(config.value.capital),
-  buy_bps: bpsOf(config.value.buyPercent),
-  sell_bps: bpsOf(config.value.sellPercent),
-  slippage_bps: config.value.slippageBps,
-  interval_min: intervalMin.value,
-  seeds: Number(config.value.params.seeds ?? 1),
-  total_timesteps: Number(config.value.params.total_timesteps ?? 32768),
-  research_preset: config.value.researchPreset || undefined,
-  top_k: config.value.topK,
-  params: { ...config.value.params },
-}))
+const jobRequestBody = computed<Record<string, unknown>>(() => {
+  const request = preflightPayload.value
+  const shared = {
+    dataset: request.dataset, preset: request.preset, n_folds: request.n_folds,
+    horizon_bars: request.horizon_bars, test_fraction: request.test_fraction,
+    initial_cash: request.capital, buy_bps: request.buy_bps, sell_bps: request.sell_bps,
+    slippage_bps: request.slippage_bps, interval_min: request.interval_min,
+    active_research: request.active_research, research_preset: request.research_preset,
+    top_k: request.top_k, params: request.params,
+  }
+  return isPortfolioTask.value ? {
+    ...shared, algorithm: config.value.algorithm,
+    seeds: Number(config.value.params.seeds ?? 1),
+    total_timesteps: Number(config.value.params.total_timesteps ?? 32768),
+  } : {
+    ...shared, algorithms: request.algorithms, embargo_bars: request.embargo_bars,
+    risk_profile: request.risk_profile, max_trials: config.value.maxTrials,
+  }
+})
 
 function launchTraining(): void {
   if (!canLaunch.value) return
@@ -361,7 +341,7 @@ function launchTraining(): void {
   submitJob.mutate(
     {
       kind: portfolio ? 'rl_train' : 'train_experiment',
-      request: portfolio ? rlJobRequestBody.value : jobRequestBody.value,
+      request: jobRequestBody.value,
       priority: 0,
     },
     {
@@ -895,6 +875,7 @@ const edgeSummary = computed(() => {
   const d = testMetrics.value?.diagnostics as Record<string, unknown> | undefined
   const e = d?.edge_filter as Record<string, unknown> | undefined
   if (!e) return ''
+  if (e.status === 'relative_rank') return 'Активный режим · отбор по относительному рангу без порога доходности'
   return e.status === 'active'
     ? `Фильтр входа · допущено групп: ${e.accepted} из 5 · затраты ${e.cost_bps} б.п.`
     : e.status === 'insufficient'
@@ -1103,6 +1084,11 @@ watch(
           <div class="panes-2">
             <div class="u-stack">
               <GlassPanel label="Параметры обучения">
+                <label class="u-row">
+                  <input v-model="activeResearch" type="checkbox" @change="onConfigChanged">
+                  Активное исследование
+                </label>
+                <p v-if="activeResearch" class="u-muted">Пересмотр на каждом баре без лимита оборота. Ранжирование без фильтра прошлой доходности. Расходы могут вырасти.</p>
                 <TrainingConfigurator v-model="config" @changed="onConfigChanged" />
               </GlassPanel>
             </div>

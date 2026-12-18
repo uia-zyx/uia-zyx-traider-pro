@@ -44,7 +44,7 @@ interface AccountOption {
 }
 
 function optionLabel(account: Account): string {
-  if (account.kind === 'paper') return account.name
+  if (account.kind === 'paper') return 'Счёт 1 · Виртуальный'
   if (account.kind === 'registry') {
     return account.registry_kind === 'bcs'
       ? `${account.name} (счёт БКС)`

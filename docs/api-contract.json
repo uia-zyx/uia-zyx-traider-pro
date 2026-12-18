@@ -815,6 +815,113 @@
     }
    }
   },
+  "/api/datasets/{manifest_id}/intraday": {
+   "get": {
+    "summary": "Сравнить два режима распределения на локальных свечах",
+    "params": [
+     {
+      "name": "manifest_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Manifest Id"
+      }
+     },
+     {
+      "name": "instrument_id",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "minItems": 1,
+       "maxItems": 24,
+       "title": "Instrument Id"
+      }
+     },
+     {
+      "name": "minutes",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "multipleOf": 5,
+       "maximum": 360,
+       "minimum": 5,
+       "default": 30,
+       "title": "Minutes"
+      }
+     },
+     {
+      "name": "target",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "maximum": 5,
+       "minimum": 0.5,
+       "default": 0.5,
+       "title": "Target"
+      }
+     },
+     {
+      "name": "stop",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "maximum": 5,
+       "minimum": 0.05,
+       "default": 0.4,
+       "title": "Stop"
+      }
+     },
+     {
+      "name": "commission",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "maximum": 1,
+       "minimum": 0,
+       "default": 0.03,
+       "title": "Commission"
+      }
+     },
+     {
+      "name": "slip",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "maximum": 1,
+       "minimum": 0,
+       "default": 0.02,
+       "title": "Slip"
+      }
+     },
+     {
+      "name": "learned",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Learned"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Intraday Report Api Datasets  Manifest Id  Intraday Get"
+    }
+   }
+  },
   "/api/datasets/{manifest_id}/manifest": {
    "get": {
     "summary": "Манифест набора данных",
@@ -10243,6 +10350,11 @@
       }
      ],
      "title": "Research Preset"
+    },
+    "active_research": {
+     "type": "boolean",
+     "title": "Active Research",
+     "default": false
     },
     "top_k": {
      "anyOf": [

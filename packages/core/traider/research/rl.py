@@ -44,7 +44,7 @@ from .gbdt import dependency_report
 from .registry import get_algorithm
 from .trading_rules import TradingGate, TradingRules, session_of
 
-RL_IMPL_VERSION = "6"
+RL_IMPL_VERSION = "7"
 
 #: Weight of the drawdown increase in the reward (spec §3: log NAV change minus
 #: ``0.25`` of the *increase* in drawdown). Without it a policy is free to earn
@@ -184,6 +184,7 @@ class EnvConfig:
     latency_steps: int = 1
     feature_warmup: int = 0
     lots: tuple[int, ...] = ()
+    active_research: bool = False
     instrument_ids: tuple[str, ...] = ()
     volatile: bool = False
     n_features: int = 1
@@ -516,7 +517,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
             1e-6,
             (float(self.config.commission_bps) + float(self.config.slippage_bps) * 2) / 10_000.0,
         )
-        turnover_penalty = TURNOVER_COST_MULTIPLIER * step_turnover * round_trip
+        turnover_penalty = 0.0 if self.config.active_research else TURNOVER_COST_MULTIPLIER * step_turnover * round_trip
         self._turnover_penalty += turnover_penalty
         reward = log_return - penalty - turnover_penalty
         self._step_turnover = Decimal("0")

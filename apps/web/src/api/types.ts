@@ -797,6 +797,7 @@ export interface PreflightRequest {
    * its limits itself and rejects an explicit `risk_limits` that widens them,
    * so the form cannot invent a larger position or gross cap.
    */
+  active_research?: boolean
   research_preset?: string
   /** Instruments per step; the preset narrows it, never widens it. */
   top_k?: number

@@ -85,6 +85,7 @@ class PreflightRequest(StrictRequest):
     #: cannot widen them: an explicit ``risk_limits`` is checked against the
     #: preset and must not exceed it.
     research_preset: str | None = None
+    active_research: bool = False
     top_k: int | None = None
     risk_limits: dict[str, Any] | None = None
 

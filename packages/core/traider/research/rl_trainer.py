@@ -90,6 +90,7 @@ class RLConfig:
     turnover_daily_cap: float = DEFAULT_TURNOVER_CAP
     research_preset: str | None = None
     preset_notes: list[str] = field(default_factory=list)
+    active_research: bool = False
 
     def effective(self) -> dict[str, Any]:
         profile = self.fee_profile or FEES.symmetric_profile(
@@ -135,6 +136,7 @@ class RLConfig:
             "normalization": "standard",
             "research_preset": self.research_preset,
             "preset_notes": list(self.preset_notes),
+            "active_research": self.active_research,
         }
 
 
@@ -255,7 +257,8 @@ def config_from_request(payload: dict[str, Any]) -> RLConfig:
         graph=graph_payload,
         params=merged_params,
         fee_profile=fee_profile,
-        min_hold_bars=max(0, int(payload.get("min_hold_bars", DEFAULT_MIN_HOLD_BARS))),
+        active_research=bool(resolved.get("active_research")),
+        min_hold_bars=0 if resolved.get("active_research") else max(0, int(payload.get("min_hold_bars", DEFAULT_MIN_HOLD_BARS))),
         rebalance_bars=int(
             resolved.get("rebalance_bars")
             or max(1, int(payload.get("rebalance_bars", DEFAULT_REBALANCE_BARS)))
@@ -479,6 +482,7 @@ def env_config(config: RLConfig, panel: T.Panel) -> rl.EnvConfig:
         commission_bps=config.commission_bps, slippage_bps=config.slippage_bps
     )
     return rl.EnvConfig(
+        active_research=config.active_research,
         n_instruments=len(panel.instrument_ids),
         n_features=max(1, panel.matrix.shape[1]),
         commission_bps=float(profile.buy_bps),

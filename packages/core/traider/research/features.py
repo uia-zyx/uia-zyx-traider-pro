@@ -28,7 +28,7 @@ import polars as pl
 from ..errors import ValidationError
 
 #: Bump when any formula below changes: it is part of the cache key.
-FEATURES_IMPL_VERSION = "3"
+FEATURES_IMPL_VERSION = "4"
 
 Preset = Literal[
     "basic",
@@ -159,6 +159,9 @@ _SPEC_LIST: tuple[FeatureSpec, ...] = (
         warmup=0,
         units="flag",
     ),
+    _spec("range_location", "Положение закрытия в диапазоне", "technical", ("close", "high", "low"), warmup=1, units="ratio"),
+    _spec("volume_surge", "Объём к предыдущим 12 барам", "technical", ("volume",), warmup=13, units="multiple"),
+    _spec("breakout_12", "Отрыв от предыдущего максимума", "technical", ("close", "high"), warmup=13, units="ratio"),
     # -- technical --------------------------------------------------------
     _spec(
         "ema_ratio_12_26",
@@ -474,6 +477,15 @@ def feature_expressions(feature_ids: list[str] | tuple[str, ...]) -> list[pl.Exp
 
 def _expression_for(fid: str, spec: FeatureSpec) -> pl.Expr:  # noqa: C901 - flat dispatch table
     params = spec.params
+    if fid == "range_location":
+        width = pl.col("high") - pl.col("low")
+        return pl.when(width > 0).then((pl.col("close") - pl.col("low")) / width).otherwise(0.5).alias(fid)
+    if fid == "volume_surge":
+        prior = _over_instrument(pl.col("volume").shift(1).rolling_mean(12))
+        return pl.when(prior > 0).then(pl.col("volume") / prior).otherwise(0.0).alias(fid)
+    if fid == "breakout_12":
+        peak = _over_instrument(pl.col("high").shift(1).rolling_max(12))
+        return pl.when(peak > 0).then(pl.col("close") / peak - 1).otherwise(None).alias(fid)
     if fid == "ret_1":
         return _log_return(1)
     if fid == "vol_20":

@@ -394,6 +394,7 @@ function entryTypeLabel(entryType: string): string {
 /* -------------------------------------------------------- broker section */
 
 /** One read-only BCS record in this build — never tradable. */
+const section = ref<'paper'|'bcs'>('paper')
 const otherAccounts = computed(() =>
   allAccounts.value.filter(
     (account) => account.kind === 'registry' && account.registry_kind === 'bcs',
@@ -419,7 +420,7 @@ function registryKindLabel(account: Account): string {
         <p class="page-head__eyebrow">Торговля</p>
         <h1>Счета</h1>
         <p class="page-head__lead">
-          Один виртуальный счёт для учебной торговли. Реальные деньги не используются.
+          Виртуальная торговля и реестр брокера.
         </p>
       </div>
       <div class="page-head__actions">
@@ -445,6 +446,11 @@ function registryKindLabel(account: Account): string {
     <SkeletonBlock v-else-if="accounts.isPending.value" :lines="5" />
 
     <template v-else>
+      <nav class="switcher" aria-label="Режим счёта">
+        <button :aria-pressed="section==='paper'" @click="section='paper'"><Wallet :size="18"/>Счёт 1 <small>Виртуальный</small></button>
+        <button :aria-pressed="section==='bcs'" @click="section='bcs'"><Landmark :size="18"/>Счёт БКС <small>Только чтение</small></button>
+      </nav>
+      <template v-if="section==='paper'">
       <!-- ------------------------------------------------------ aggregate -->
       <section class="accounts__aggregate" aria-label="Сводка по виртуальному счёту">
         <div class="accounts__agg-item accounts__agg-item--wide">
@@ -497,7 +503,7 @@ function registryKindLabel(account: Account): string {
           <div class="u-row u-row--nowrap detail__head">
             <div class="u-grow detail__title">
               <Wallet :size="16" aria-hidden="true" />
-              <h3>{{ selectedAccount.name }}</h3>
+              <h3>Счёт 1 · {{ selectedAccount.name }}</h3>
               <StatusIndicator :status="selectedAccount.status ?? 'unknown'" size="sm" />
             </div>
             <Button
@@ -948,7 +954,8 @@ function registryKindLabel(account: Account): string {
       </GlassPanel>
 
       <!-- --------------------------------------------------- broker section -->
-      <GlassPanel label="Счёт БКС">
+      </template>
+      <GlassPanel v-else label="Счёт БКС">
         <div class="u-row u-row--nowrap">
           <h3 class="u-grow">БКС</h3>
           <ShieldCheck :size="14" aria-hidden="true" class="u-muted" />
@@ -1012,6 +1019,10 @@ function registryKindLabel(account: Account): string {
 </template>
 
 <style scoped>
+.switcher {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:5px;border-radius:var(--radius-lg);background:var(--glass);border:1px solid var(--border)}
+.switcher button {display:flex;align-items:center;gap:10px;flex-wrap:wrap;cursor:pointer;padding:12px;color:var(--muted);font-weight:600;border-radius:var(--radius-md);background:transparent;border:1px solid transparent}
+.switcher button[aria-pressed=true] {background:var(--selected);color:var(--text);border-color:var(--border-strong)}
+.switcher small {font-weight:400;font-size:var(--font-12)}
 .detail__visuals {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

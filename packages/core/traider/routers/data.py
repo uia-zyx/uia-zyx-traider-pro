@@ -656,3 +656,87 @@ __all__ = [
     "DatasetInstrumentDto",
     "router",
 ]
+
+
+@router.get("/{manifest_id}/intraday", summary="Сравнить два режима распределения на локальных свечах")
+def intraday_report(
+    manifest_id: str,
+    instrument_id: list[str] = Query(min_length=1, max_length=24),
+    minutes: int = Query(default=30, ge=5, le=360, multiple_of=5),
+    target: float = Query(default=0.5, ge=0.5, le=5),
+    stop: float = Query(default=0.4, ge=0.05, le=5),
+    commission: float = Query(default=0.03, ge=0, le=1),
+    slip: float = Query(default=0.02, ge=0, le=1),
+    learned: bool = False,
+) -> dict[str, Any]:
+    import numpy as np
+
+    from ..research.scalp import signals, simulate
+    from ..timeutil import MSK
+
+    manifest = _load_manifest(manifest_id)
+    declared = _manifest_instrument_ids(manifest)
+    if len(set(instrument_id)) != len(instrument_id) or (declared and not set(instrument_id).issubset(declared)):
+        raise ValidationError("Проверьте состав портфеля", code="invalid_universe")
+    catalogue = _instrument_catalog(get_databases().market, instrument_id)
+    lots = [int(catalogue.get(key, {}).get("lot_size") or 0) for key in instrument_id]
+    if min(lots) < 1:
+        raise ValidationError("Неизвестен размер лота", code="missing_lot")
+    store = BarStore(get_settings().parquet_root)
+    now = utc_now()
+    maps = []
+    for key in instrument_id:
+        rows: dict[Any, dict[int, Any]] = {}
+        frame = store.read_bars(key, 5, cutoff=to_iso(now))
+        for bar in frame.sort("ts").tail(6000).iter_rows(named=True):
+            at = bar["ts"].astimezone(MSK)
+            minute = at.hour * 60 + at.minute
+            if 600 <= minute < 1080 and not minute % 5:
+                rows.setdefault(at.date(), {})[minute] = bar
+        maps.append(rows)
+    sessions = []
+    prefixes = []
+    dates = []
+    times = range(600, 1080, 5)
+    for day in sorted(set.intersection(*(set(m) for m in maps))):
+        if not all(all(t in m[day] for t in times) for m in maps):
+            continue
+        tape = [[m[day][t] for m in maps] for t in times]
+        a = np.array([[[r[k] for k in ("open","high","low","close","volume")] for r in row] for row in tape], dtype=float)
+        try:
+            score = signals(a)
+        except ValueError as exc:
+            raise ValidationError("Некорректные свечи", code="invalid_ohlcv") from exc
+        # A delayed bar may only generate an order after all its inputs are published.
+        ready = [max(r["available_at"] for r in row) for row in tape]
+        delayed = np.zeros_like(score)
+        prefix = [0]*len(tape)
+        j = -1
+        for i in range(1,len(tape)):
+            while j+1<i and ready[j+1] <= tape[i][0]["ts"]:
+                j+=1
+            if j>=0 and (i==1 or ready[j]>tape[i-1][0]["ts"]):
+                delayed[i-1]=score[j]
+                prefix[i]=j+1
+        prefixes.append(prefix)
+        sessions.append((a, delayed))
+        dates.append(day.isoformat())
+    if not sessions:
+        raise ValidationError("Нет полных общих сессий с 10 до 18 МСК. Нужны пятиминутные свечи.", code="no_sessions")
+    split = 0
+    if learned:
+        from ..research.net_exit import net_sessions
+        if len(sessions)<20:
+            raise ValidationError("Для обучения нужны хотя бы 20 полных совместных сессий.", code="short_history")
+        split = len(sessions)*2//3
+        try:
+            sessions = net_sessions([day for day,_ in sessions],split,minutes//5,target/100,
+                                    stop/100,commission/100,slip/100,available=prefixes)
+        except ImportError as exc:
+            raise ValidationError("Установите зависимости обучения CatBoost.",code="missing_model") from exc
+        except ValueError as exc:
+            raise ValidationError("Недостаточно разных наблюдений для оценки выхода.",code="short_history") from exc
+    return {"start":dates[split],"end":dates[-1],"train_days":split,"count":len(lots),"rows":[
+        simulate(sessions,lots,minutes//5,target/100,stop/100,focus,commission/100,slip/100)
+        for focus in (False,True)
+    ]}

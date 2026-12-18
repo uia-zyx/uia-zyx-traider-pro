@@ -104,6 +104,7 @@ class TrainerConfig:
     #: to clamp to keep that claim true.
     research_preset: str | None = None
     preset_notes: list[str] = field(default_factory=list)
+    active_research: bool = False
 
     def effective(self) -> dict[str, Any]:
         profile = self.fee_profile or FEES.symmetric_profile(
@@ -135,6 +136,7 @@ class TrainerConfig:
             "risk": {"profile": self.risk_profile, "limits": dict(self.risk_limits)},
             "research_preset": self.research_preset,
             "preset_notes": list(self.preset_notes),
+            "active_research": self.active_research,
             "trading_rules": TradingRules(
                 rebalance_bars=self.rebalance_bars,
                 min_hold_bars=self.min_hold_bars,
@@ -251,7 +253,8 @@ def config_from_request(payload: dict[str, Any]) -> TrainerConfig:
         label_kind=str(payload.get("label_kind") or "forward_return"),
         fee_profile=fee_profile,
         model_params=dict(payload.get("params") or {}),
-        min_hold_bars=max(0, int(payload.get("min_hold_bars", DEFAULT_MIN_HOLD_BARS))),
+        active_research=bool(resolved.get("active_research")),
+        min_hold_bars=0 if resolved.get("active_research") else max(0, int(payload.get("min_hold_bars", DEFAULT_MIN_HOLD_BARS))),
         rebalance_bars=int(
             resolved.get("rebalance_bars")
             or max(1, int(payload.get("rebalance_bars", DEFAULT_REBALANCE_BARS)))
@@ -1066,8 +1069,10 @@ def predict_panel(algorithm_id, model, panel, scaled):
     return model.predict(scaled if _uses_scaled_matrix(algorithm_id) else panel.matrix)
 
 
-def calibration_split(panel, rows):
+def calibration_split(panel, rows, *, active=False):
     """Last fifth of training sessions, purged by real label maturity."""
+    if active:
+        return rows, np.empty(0, dtype=np.int64)
     sessions = step_sessions(panel)[panel.step_index[rows]]
     days = np.unique(sessions)
     if days.size < 60:
@@ -1082,7 +1087,16 @@ def calibration_split(panel, rows):
 
 def edge_filter(panel, scores, calibration, config):
     """Rank bins estimated on held-back TRAIN days only, with delayed entry."""
-    from .edge import estimate
+    from .edge import estimate, percentiles
+    if config.active_research:
+        # Relative predictions can be negative even for a group's leader.
+        # Exclude untradable names and avoid arbitrary selection on flat forecasts.
+        usable = panel.tradable[panel.step_index, panel.step_instrument] & np.isfinite(scores)
+        ranks = percentiles(scores, panel.step_index, usable)
+        counts = np.bincount(panel.step_index[usable], minlength=len(panel.prices))
+        single = usable & (counts[panel.step_index] == 1) & (scores > 0)
+        weights = np.where(single, 1.0, np.where(ranks > .5, ranks, 0.0))
+        return weights, {"status": "relative_rank", "eligible_rows": int(np.count_nonzero(weights))}
     costs = cost_model(config)
     return estimate(
         scores, panel.step_index, panel.step_instrument, panel.prices, panel.tradable,
@@ -1110,7 +1124,7 @@ def run_fold(
             details={"fold": fold.fold_index},
         )
     validation = np.asarray(list(fold.validation_indices), dtype=np.int64)
-    train, calibration = calibration_split(panel, train)
+    train, calibration = calibration_split(panel, train, active=config.active_research)
     state = SC.fit_for_fold(
         matrix=panel.matrix,
         train_indices=train,
@@ -1537,7 +1551,7 @@ def evaluate_test(
     if train_indices.size == 0:
         return {"available": False, "reason": "нет обучающих индексов"}
     algorithm_id = config.algorithms[0]
-    train_indices, calibration = calibration_split(panel, train_indices)
+    train_indices, calibration = calibration_split(panel, train_indices, active=config.active_research)
     state = SC.fit_for_fold(
         matrix=panel.matrix,
         train_indices=train_indices,
@@ -1888,7 +1902,7 @@ def build_checkpoint(
 ) -> tuple[dict[str, Any], str]:
     """Build a checkpoint and decide honestly whether it restores exactly."""
     train_indices = trainable_train_indices(fold_set.folds)
-    train_indices, calibration = calibration_split(panel, train_indices)
+    train_indices, calibration = calibration_split(panel, train_indices, active=config.active_research)
     base: dict[str, Any] = {
         "dataset_hash": dataset_hash,
         "graph_hash": graph_hash,

@@ -25,6 +25,7 @@ const account = computed(() => {
 
 const accountLabel = computed(() => {
   if (accounts.isPending.value) return 'загрузка…'
+  if (account.value?.kind === 'paper') return 'Счёт 1'
   if (account.value) return account.value.name
   return 'не выбран'
 })
