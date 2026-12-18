@@ -105,7 +105,7 @@ class TemporalMarketEncoder(nn.Module):
         self.trade = nn.Linear(width, 1)
         self.value = nn.Sequential(nn.Linear(width * 2, width), nn.SiLU(), nn.LayerNorm(width))
 
-    def forward(self, obs):
+    def market_context(self, obs):
         n = self.n
         size = self.memory_tokens * (self.feature_width + 1)
         market, weights, age, tradable, account = torch.split(obs, [n * size, n, n, n, 2], dim=1)
@@ -132,6 +132,12 @@ class TemporalMarketEncoder(nn.Module):
         mixture = self.router(pooled).softmax(-1)
         branches = torch.stack([expert(context[:, :n]) for expert in self.experts], dim=2)
         assets = context[:, :n] + (branches * mixture[:, None, :, None]).sum(2)
+        average = (assets * valid_now.unsqueeze(-1)).sum(1) / valid_now.sum(1, keepdim=True).clamp_min(1)
+        value = self.value(torch.cat((pooled, average), dim=1))
+        return assets, pooled, valid_now, weights, account, value
+
+    def forward(self, obs):
+        assets, pooled, valid_now, weights, _, value = self.market_context(obs)
         score = self.entry(assets).squeeze(-1).masked_fill(~valid_now, -1e4)
         shares = (score * 3).softmax(1).masked_fill(~valid_now, 0)
         retain = self.exit(assets).squeeze(-1).sigmoid()
@@ -144,8 +150,7 @@ class TemporalMarketEncoder(nn.Module):
         mean = torch.cat(
             (target / exposure.clamp_min(1e-8), 1 - exposure, self.trade(pooled).sigmoid()), dim=1
         )
-        average = (assets * valid_now.unsqueeze(-1)).sum(1) / valid_now.sum(1, keepdim=True).clamp_min(1)
-        return mean, self.value(torch.cat((pooled, average), dim=1))
+        return mean, value
 
     def forward_actor(self, obs):
         return self(obs)[0]
@@ -194,3 +199,99 @@ class CategoricalPortfolioPolicy(TemporalPortfolioPolicy):
         if rem or invalid or features < 2:
             raise ValueError("invalid categorical portfolio observation")
         self.mlp_extractor = CategoricalEncoder(n, features - 1, self.memory_tokens)
+
+# Action contract: per asset BUY 25/50/100%, REDUCE 25/50/100%;
+# final two actions are flatten and hold. One exact categorical likelihood,
+# with masks applied identically to rollout and PPO update.
+ACTION_SIZES = (0.25, 0.50, 1.0)
+ACTIONS_PER_ASSET = 2 * len(ACTION_SIZES)
+
+
+class WindowGRU(nn.Module):
+    """Compress causal snapshots oldest→newest; skip absent observations."""
+
+    def __init__(self, width):
+        super().__init__()
+        self.cell = nn.GRUCell(width, width)
+
+    def forward(self, memory, src_key_padding_mask):
+        hidden = torch.zeros_like(memory[:, 0])
+        for i in range(memory.shape[1] - 1, -1, -1):
+            updated = self.cell(memory[:, i], hidden)
+            hidden = torch.where(src_key_padding_mask[:, i, None], hidden, updated)
+        return hidden.unsqueeze(1)
+
+
+class HierarchicalEncoder(TemporalMarketEncoder):
+    """Shared asset ranking, regime experts, window memory and a conditional action head."""
+
+    def __init__(self, n, feature_width, memory_tokens, width=64, risk=(1.0, 1.0, 999)):
+        super().__init__(n, feature_width, memory_tokens, width)
+        self.temporal = WindowGRU(width)
+        self.latent_dim_pi = n * ACTIONS_PER_ASSET + 2
+        self.risk = risk
+        self.asset_choice = nn.Linear(width, 1)
+        self.operation = nn.Linear(width, 2)
+        self.size = nn.Linear(width, ACTIONS_PER_ASSET)
+        self.global_action = nn.Linear(width, 4)
+        # Group probabilities are independent of universe size.
+        with torch.no_grad():
+            self.global_action.bias.copy_(torch.tensor([0.0, 0.0, -1.0, 0.0]))
+
+    def forward(self, obs):
+        assets, pooled, valid, weights, account, value = self.market_context(obs)
+        position_cap, gross_cap, max_positions = self.risk
+        held = weights > 1e-6
+        buy = valid & (account[:, :1] > 1e-6) & (weights < position_cap - 1e-6)
+        buy = buy & (weights.sum(1, keepdim=True) < gross_cap - 1e-6)
+        buy = buy & (held | (held.sum(1, keepdim=True) < max_positions))
+        sell = valid & held
+        allowed = torch.stack((buy, sell), -1).unsqueeze(-1).expand(-1, -1, -1, len(ACTION_SIZES))
+        # P(operation) * P(asset,size | operation): the log probability is
+        # exact for PPO. Masked logsumexp handles an empty buy/sell group.
+        logits = self.asset_choice(assets).unsqueeze(-1) + self.operation(assets).unsqueeze(-1)
+        logits = logits + self.size(assets).reshape(-1, self.n, 2, len(ACTION_SIZES))
+        by_group = logits.masked_fill(~allowed, -1e9).transpose(1, 2).flatten(2)
+        by_group = by_group - torch.logsumexp(by_group, dim=-1, keepdim=True)
+        group_valid = torch.stack((buy.any(1), sell.any(1), sell.any(1), torch.ones_like(sell[:, 0])), dim=1)
+        group = self.global_action(pooled).masked_fill(~group_valid, -1e9).log_softmax(1)
+        joint = (by_group + group[:, :2, None]).reshape(-1, 2, self.n, len(ACTION_SIZES)).transpose(1, 2)
+        joint = joint.masked_fill(~allowed, -1e9).flatten(1)
+        return torch.cat((joint, group[:, 2:]), dim=1), value
+
+
+class HierarchicalPortfolioPolicy(TemporalPortfolioPolicy):
+    """Pure PPO: learns selection, entries, exits and sizing jointly."""
+
+    def __init__(self, *args, risk=(1.0, 1.0, 999), **kwargs):
+        self.risk = tuple(risk)
+        super().__init__(*args, **kwargs)
+
+    def _get_constructor_parameters(self):
+        return {**super()._get_constructor_parameters(), "risk": self.risk}
+
+    def _predict(self, observation, deterministic=False):
+        if not deterministic:
+            return super()._predict(observation, deterministic=False)
+        # Greedy hierarchical decision, not argmax over a flat action list:
+        # otherwise hold/cash would beat each individual buy by universe size.
+        dist = self.get_distribution(observation).distribution
+        probabilities = dist.probs
+        n = (self.action_space.n - 2) // ACTIONS_PER_ASSET
+        pairs = probabilities[:, :-2].reshape(-1, n, 2, len(ACTION_SIZES))
+        groups = torch.cat((pairs.sum((1, 3)), probabilities[:, -2:]), 1)
+        chosen = groups.argmax(1)
+        indices = pairs.transpose(1, 2).flatten(2).argmax(2)
+        buy = (indices[:, 0] // len(ACTION_SIZES)) * ACTIONS_PER_ASSET + indices[:, 0] % len(ACTION_SIZES)
+        sell = (indices[:, 1] // len(ACTION_SIZES)) * ACTIONS_PER_ASSET + indices[:, 1] % len(ACTION_SIZES) + len(ACTION_SIZES)
+        return torch.where(chosen == 0, buy, torch.where(chosen == 1, sell, n * ACTIONS_PER_ASSET + chosen - 2))
+
+    def _build_mlp_extractor(self):
+        n, invalid = divmod(self.action_space.n - 2, ACTIONS_PER_ASSET)
+        if invalid or n < 1:
+            raise ValueError("invalid hierarchical action space")
+        width, rem = divmod(self.features_dim - 2, n)
+        features, invalid = divmod(width - 3, self.memory_tokens)
+        if rem or invalid or features < 2:
+            raise ValueError("invalid hierarchical observation")
+        self.mlp_extractor = HierarchicalEncoder(n, features - 1, self.memory_tokens, risk=self.risk)

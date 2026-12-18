@@ -514,12 +514,8 @@ const TYPE_OPTIONS: Array<{ label: string; value: OrderType }> = [
         :min-fraction-digits="2"
         :max-fraction-digits="4"
         :invalid="limitPrice !== null && !priceFieldValid"
-        aria-describedby="ticket-price-hint"
         class="ticket__control"
       />
-      <p id="ticket-price-hint" class="ticket__hint u-muted">
-        Цена за одну акцию.
-      </p>
     </div>
 
     <!-- Market: no price; the server needs a reference price for risk maths. -->
@@ -539,7 +535,7 @@ const TYPE_OPTIONS: Array<{ label: string; value: OrderType }> = [
         class="ticket__control"
       />
       <p id="ticket-reference-price-hint" class="ticket__hint u-muted">
-        Используется только для расчёта риска; рынок исполнится по доступной цене.
+        Для оценки риска, не гарантированная цена.
       </p>
     </div>
 

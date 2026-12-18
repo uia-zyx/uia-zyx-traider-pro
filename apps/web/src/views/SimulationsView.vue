@@ -861,12 +861,7 @@ onBeforeUnmount(() => {
   <div class="workspace sims">
     <div class="page-head">
       <div class="page-head__title">
-        <p class="page-head__eyebrow">Исследования</p>
         <h1>Симуляции</h1>
-        <p class="page-head__lead">
-          Повтор истории с виртуальными часами, которые не видят будущих баров, и
-          быстрый прогон одного инструмента с реальными издержками.
-        </p>
       </div>
     </div>
 

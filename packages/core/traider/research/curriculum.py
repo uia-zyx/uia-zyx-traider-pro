@@ -187,7 +187,13 @@ def train_temporal(model, env, budget, seed, callback):
         with torch.no_grad():
             if hasattr(model.policy, "log_std"):
                 model.policy.log_std.clamp_(max=exploration)
-        model.ent_coef = 0.001 if name == "exploration" else 0.0
+        # Do not suppress exploration between phases when validation has
+        # detected a collapsed inactive policy.
+        recovering = callback is not None and getattr(callback, "_inactive_checks", 0) > 0
+        model.ent_coef = 0.02 if recovering else 0.005 if name == "exploration" else 0.002
+        if recovering and hasattr(model.policy, "log_std"):
+            with torch.no_grad():
+                model.policy.log_std.clamp_(min=-1.8, max=-0.7)
         start = model.num_timesteps
         audit.record("curriculum_stage", stage=name, budget=count)
         audit.message(f"Этап обучения · {dict(exploration='Исследование', correction='Повтор ошибок', portfolio='Портфель')[name]} · {count} шагов")

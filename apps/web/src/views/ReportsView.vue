@@ -228,10 +228,6 @@ function selectRun(value: string | null): void {
     <header class="reports__head">
       <p class="reports__eyebrow u-muted">Отчётность</p>
       <h1 class="reports__title">Отчёты</h1>
-      <p class="reports__lead u-muted">
-        Прогоны скринера как таблица: что проверялось, что получилось и что исключено. Выгрузка
-        содержит те же числа, что на экране.
-      </p>
     </header>
 
     <div class="reports__metrics">

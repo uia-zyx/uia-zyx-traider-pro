@@ -438,7 +438,7 @@ defineExpose({ fitContent })
 </script>
 
 <template>
-  <div class="candle">
+  <div class="candle" :style="{ minHeight: height + 'px' }">
     <div v-if="showLegend" class="candle__legend" aria-hidden="true">
       <template v-if="crosshairBar">
         <span class="candle__time u-tabular">{{ formatDateTime(new Date(crosshairBar.time * 1000).toISOString()) }}</span>
@@ -447,9 +447,7 @@ defineExpose({ fitContent })
         <span class="candle__pair"><span class="u-muted">L</span> {{ crosshairBar.low }}</span>
         <span class="candle__pair"><span class="u-muted">C</span> {{ crosshairBar.close }}</span>
       </template>
-      <span v-else class="candle__hint u-muted">
-        Наведите курсор на свечу, чтобы увидеть цены открытия, максимум, минимум и закрытие.
-      </span>
+
     </div>
 
     <ul v-if="overlays.length" class="candle__overlays" aria-label="Индикаторы на графике">

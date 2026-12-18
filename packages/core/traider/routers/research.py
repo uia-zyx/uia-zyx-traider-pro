@@ -13,14 +13,15 @@ surface; ``routers/jobs.py`` owns the generic job endpoints.
 from __future__ import annotations
 
 import json
-from typing import Any
+from dataclasses import replace
+from typing import Any, Literal
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from ..db import get_databases
 from ..dto import ApiModel, StrictRequest
-from ..errors import NotFoundError
+from ..errors import NotFoundError, ValidationError
 from ..research import fees as FEES
 from ..research import presets as RESEARCH_PRESETS
 from ..research import protocol as P
@@ -44,6 +45,10 @@ RISK_PROFILES: dict[str, dict[str, float]] = {
         "max_positions": 10,
         "stop_loss_pct": 0.0,
     },
+    "concentrated": {
+        "max_position_weight": 1.0, "max_gross_exposure": 1.0,
+        "max_positions": 5, "stop_loss_pct": 0.0,
+    },
     "aggressive": {
         "max_position_weight": 0.35,
         "max_gross_exposure": 1.00,
@@ -63,6 +68,9 @@ class PreflightRequest(StrictRequest):
 
     dataset: str
     algorithms: list[str]
+    auto_training: bool = False
+    budget: Literal["quick", "standard", "deep"] = "standard"
+    device: Literal["auto", "cpu", "cuda"] = "auto"
     preset: str = "technical"
     feature_ids: list[str] | None = None
     feature_selection: str = "auto"
@@ -88,6 +96,67 @@ class PreflightRequest(StrictRequest):
     active_research: bool = False
     top_k: int | None = None
     risk_limits: dict[str, Any] | None = None
+    rebalance_bars: int | None = None
+    min_weight_band: float | None = None
+
+
+AUTO_BUDGETS = {"quick": (4096, 2, 1, 1), "standard": (32768, 3, 3, 3),
+                "deep": (131072, 4, 3, 6)}
+PORTFOLIO_ALGORITHMS = {"PPO", "SAC", "TD3"}
+
+
+def resolve_automatic(payload: PreflightRequest) -> tuple[PreflightRequest, dict[str, Any]]:
+    """One deterministic recipe for preflight and job. No held-out data inspected."""
+    from ..research import features as F, graph as G
+    if len(payload.algorithms) != 1:
+        raise ValidationError("Выберите одну модель", code="no_algorithm")
+    algorithm = payload.algorithms[0]
+    interval = int(trainer_module.manifest_summary(payload.dataset)["interval_min"])
+    if interval < 1:
+        raise ValidationError("Некорректный интервал данных", code="invalid_interval")
+    if payload.risk_profile not in RISK_PROFILES:
+        raise ValidationError("Неизвестный профиль риска", code="unknown_risk_profile")
+    steps, folds, seeds, trials = AUTO_BUDGETS[payload.budget]
+    portfolio = algorithm in PORTFOLIO_ALGORITHMS
+    # Longest return lag is at most six hours of the actual base interval.
+    # These are rolling returns, not invented higher-timeframe candles.
+    ids = list(F.preset_features("adaptive"))
+    ids += ["rsi_14", "ema_ratio_12_26", "bb_z_20", "rel_volume_20"]
+    ids += [f"ret_{n}" for n in (12, 24, 36, 72) if interval * n <= 360]
+    params = {"total_timesteps": steps, "device": payload.device} if portfolio else {}
+    if algorithm == "PPO":
+        params["architecture"] = "hierarchical"
+    profile = dict(RISK_PROFILES[payload.risk_profile])
+    horizon = max(1, 360 // interval)
+    base_graph = G.preset_graph("adaptive")
+    nodes = []
+    for node in base_graph.nodes:
+        values = dict(node.params)
+        if node.kind in ("Source", "Resample"):
+            values["interval_min"] = interval
+        elif node.kind == "Indicators":
+            values["features"] = ids
+        elif node.kind == "Label":
+            values["horizon_bars"] = horizon
+        nodes.append(replace(node, params=values,
+                             warmup=F.warmup_of(ids) if node.warmup else node.warmup))
+    graph = replace(base_graph, nodes=tuple(nodes))
+    resolved = payload.model_copy(update={
+        "auto_training": False, "preset": "adaptive", "feature_ids": ids,
+        "feature_selection": "auto", "graph": graph.to_dict(), "research_preset": None,
+        "active_research": portfolio or payload.risk_profile in ("aggressive", "concentrated"), "interval_min": interval,
+        "n_folds": folds, "horizon_bars": horizon,
+        "embargo_bars": 1, "test_fraction": 0.2, "params": params,
+        "top_k": int(profile["max_positions"]), "risk_limits": profile,
+        "rebalance_bars": 1 if portfolio else max(1, horizon // 2),
+        "min_weight_band": 0.0 if portfolio else 0.03,
+    })
+    request = resolved.model_dump(exclude_none=True)
+    for key in ("auto_training", "budget", "device"):
+        request.pop(key, None)
+    request.update(initial_cash=request.pop("capital"), algorithm=algorithm,
+                   seeds=seeds, total_timesteps=steps, max_trials=trials, **profile)
+    return resolved, request
 
 
 class PreflightResponse(ApiModel):
@@ -152,6 +221,9 @@ def research_index() -> ResearchIndexDto:
 )
 def preflight(payload: PreflightRequest) -> JSONResponse:
     """Resolve and validate a training request without touching heavy work."""
+    auto = payload.auto_training
+    if auto:
+        payload, _ = resolve_automatic(payload)
     facts = _dataset_facts(payload.dataset, payload.interval_min)
     profile = RISK_PROFILES.get(payload.risk_profile, RISK_PROFILES["default"])
     fee = FEES.profile_from_payload(payload.model_dump(exclude_none=True))
@@ -197,6 +269,14 @@ def preflight(payload: PreflightRequest) -> JSONResponse:
     )
     body = result.to_dict()
     body["dataset"] = facts.to_dict()
+    if (payload.params or {}).get("device") == "cuda" and any(a in PORTFOLIO_ALGORITHMS for a in payload.algorithms):
+        from ..research.rl import gpu_available
+        if not gpu_available():
+            body["ready"] = False
+            body["errors"].append({"code": "gpu_unavailable", "field": "device",
+                                   "message": "CUDA недоступна на сервере", "hint": "Выберите CPU или автоматически"})
+    if auto:
+        body["automatic"] = {"features": payload.feature_ids, "params": payload.params, "horizon_bars": payload.horizon_bars, "folds": payload.n_folds, "interval_min": payload.interval_min, "rebalance_bars": payload.rebalance_bars, "min_weight_band": payload.min_weight_band}
     if payload.research_preset:
         preset = RESEARCH_PRESETS.get_preset(payload.research_preset)
         body["research_preset"] = {

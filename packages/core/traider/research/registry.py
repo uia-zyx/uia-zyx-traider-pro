@@ -326,8 +326,9 @@ ALGORITHM_CATALOG: tuple[AlgorithmSpec, ...] = (
         needs_torch=True,
         param_schema=(
             ParamSpec("architecture", "Архитектура активного PPO", "enum", "temporal",
-                      options=("temporal", "attention", "categorical"), help="Память и эксперты / внимание между акциями"),
+                      options=("temporal", "attention", "categorical", "hierarchical"), help="Память и эксперты / внимание между акциями"),
             ParamSpec("seeds", "Независимые запуски", "int", 1, 1, 3, 1),
+            ParamSpec("device", "Устройство обучения", "enum", "auto", options=("auto", "cpu", "cuda")),
             ParamSpec("total_timesteps", "Решений на фолд и seed", "int", 32768, 256, 1_000_000, 256),
             ParamSpec("learning_rate", "Скорость обучения", "float", 0.0003, 1e-5, 0.01, 1e-5),
             ParamSpec("n_steps", "Rollout, шагов", "int", 256, 16, 8192, 16),
@@ -354,6 +355,7 @@ ALGORITHM_CATALOG: tuple[AlgorithmSpec, ...] = (
         task="portfolio",
         needs_torch=True,
         param_schema=(
+            ParamSpec("device", "Устройство обучения", "enum", "auto", options=("auto", "cpu", "cuda")),
             ParamSpec("total_timesteps", "Решений на фолд и seed", "int", 32768, 256, 1_000_000, 256),
             ParamSpec("learning_rate", "Скорость обучения", "float", 0.0003, 1e-5, 0.01, 1e-5),
             ParamSpec("buffer_size", "Размер replay-буфера", "int", 100_000, 1000, 1_000_000, 1000),
@@ -380,6 +382,7 @@ ALGORITHM_CATALOG: tuple[AlgorithmSpec, ...] = (
         task="portfolio",
         needs_torch=True,
         param_schema=(
+            ParamSpec("device", "Устройство обучения", "enum", "auto", options=("auto", "cpu", "cuda")),
             ParamSpec("total_timesteps", "Решений на фолд и seed", "int", 32768, 256, 1_000_000, 256),
             ParamSpec("learning_rate", "Скорость обучения", "float", 0.0003, 1e-5, 0.01, 1e-5),
             ParamSpec("buffer_size", "Размер replay-буфера", "int", 100_000, 1000, 1_000_000, 1000),

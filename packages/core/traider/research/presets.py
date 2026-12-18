@@ -321,11 +321,18 @@ def resolve_run_limits(
     """One research switch shared by validation, rankers and policies."""
     limits = _preset_limits(preset_id, payload)
     if (payload or {}).get("active_research") is True:
-        limits.update(active_research=True, rebalance_bars=1, min_weight_band=0.0,
+        request = payload or {}
+        # An automatic ranking model forecasts several bars, unlike a policy
+        # that chooses whether to hold on every bar. Respect a server-resolved
+        # cadence when there is no named preset; old active presets retain
+        # their previous per-bar behavior.
+        cadence = max(1, int(request.get("rebalance_bars") or 1)) if not preset_id else 1
+        band = max(0.0, float(request.get("min_weight_band") or 0)) if not preset_id else 0.0
+        limits.update(active_research=True, rebalance_bars=cadence, min_weight_band=band,
                       turnover_daily_cap=0.0)
         limits["notes"].append(
-            "Активное исследование. Решение на каждом баре без порога изменения веса "
-            "и дневного ограничения оборота. Лимиты риска и расходы сохранены."
+            f"Активное исследование. Пересмотр через {cadence} бар(ов), полоса {band:.1%}. "
+            "Лимиты риска и расходы сохранены."
         )
     return limits
 

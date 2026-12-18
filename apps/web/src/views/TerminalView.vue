@@ -420,9 +420,7 @@ function onReconcile(): void {
     <div class="terminal__head">
       <div class="page-head">
         <div class="page-head__title">
-          <p class="page-head__eyebrow">Торговля</p>
           <h1>Терминал</h1>
-          <p class="page-head__lead">График, наблюдение и виртуальные заявки.</p>
         </div>
       </div>
     </div>
@@ -1144,7 +1142,7 @@ function onReconcile(): void {
  */
 .terminal__chart-body {
   flex: 1 1 auto;
-  min-height: clamp(320px,44vh,540px);
+  min-height: clamp(420px,50vh,650px);
   overflow: hidden;
   display: flex;
   flex-direction: column;

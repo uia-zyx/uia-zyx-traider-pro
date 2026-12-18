@@ -682,12 +682,7 @@ const launchBlockReason = computed(() => {
   <div class="workspace">
     <div class="page-head">
       <div class="page-head__title">
-        <p class="page-head__eyebrow">Исследования</p>
         <h1>Скринер MOEX</h1>
-        <p class="page-head__lead">
-          Найдите акции вручную или запустите автоотбор — затем отметьте кандидатов
-          и отправьте их в загрузку данных.
-        </p>
       </div>
     </div>
 

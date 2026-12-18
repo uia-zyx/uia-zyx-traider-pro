@@ -772,6 +772,9 @@ export type Bps = string | number | undefined
 
 
 export interface PreflightRequest {
+  auto_training?: boolean
+  budget?: 'quick' | 'standard' | 'deep'
+  device?: 'auto' | 'cpu' | 'cuda'
   dataset: string
   algorithms: string[]
   preset?: string
@@ -822,6 +825,7 @@ export interface PreflightCheck {
 
 /** `POST /api/v1/research/preflight`. */
 export interface PreflightResponse {
+  automatic?: { features: string[]; params: Record<string, unknown>; horizon_bars: number; folds: number; interval_min: number }
   ready: boolean
   errors: PreflightIssue[]
   warnings: PreflightIssue[]

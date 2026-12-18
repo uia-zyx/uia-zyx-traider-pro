@@ -44,7 +44,7 @@ from .gbdt import dependency_report
 from .registry import get_algorithm
 from .trading_rules import TradingGate, TradingRules, session_of
 
-RL_IMPL_VERSION = "10"
+RL_IMPL_VERSION = "12"
 
 #: Weight of the drawdown increase in the reward (spec §3: log NAV change minus
 #: ``0.25`` of the *increase* in drawdown). Without it a policy is free to earn
@@ -190,6 +190,7 @@ class EnvConfig:
     n_features: int = 1
     memory_lags: tuple[int, ...] = ()
     categorical: bool = False
+    hierarchical: bool = False
     max_hold_bars: int = 0
     commission_sell_bps: float | None = None
     slippage_sell_bps: float | None = None
@@ -248,17 +249,19 @@ class EnvConfig:
             "n_features": int(self.n_features),
             "memory_lags": list(self.memory_lags),
             "categorical": self.categorical,
+            "hierarchical": self.hierarchical,
             "max_hold_bars": self.max_hold_bars,
             "active_research": self.active_research,
             "observation_size": int(self.observation_size),
-            "action_space": {
+            "action_space": ({"type": "Discrete", "n": (6 if self.hierarchical else 1) * self.n_instruments + 2,
+                              "target_shape": [self.n_actions]} if self.categorical else {
                 "type": "Box",
                 "low": 0.0,
                 "high": 1.0,
                 "shape": [self.n_actions],
                 "cash_slot": True,
                 "hold_gate": bool(self.memory_lags),
-            },
+            }),
         }
 
 
@@ -353,6 +356,8 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         self._drawdown_penalty = 0.0
         self._turnover_penalty = 0.0
         self._decisions_made = 0
+        self._hold_decisions = 0
+        self._entry_requests = 0
         self.action_space = _box(0.0, 1.0, (self.config.n_actions,))
         self.observation_space = _box(
             -np.inf, np.inf, (self.config.observation_size,)
@@ -449,13 +454,22 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         raw = np.clip(np.nan_to_num(raw, nan=0.0), 0.0, 1.0)
         # Temporal policies learn an explicit no-op, preserving units rather
         # than recomputing a slightly different target on every candle.
-        if self.config.memory_lags and raw[-1] < 0.5:
+        if self.config.memory_lags and raw[-1] <= 0.05:
             return self._current_weights()
         instrumental = raw[: self.n_instruments]
         cash_gate = float(raw[self.n_instruments])
         sleeve = instrumental * max(0.0, 1.0 - cash_gate)
         step = min(self._step, self.n_steps - 1)
-        sleeve = np.where(self.tradable[step] & self.available[step], sleeve, 0.0)
+        eligible = self.tradable[step] & self.available[step]
+        if self.config.memory_lags and not self.config.categorical:
+            # Continuous revision instead of a binary gate at 0.5: PPO can
+            # learn small adjustments without having to cross a discontinuity.
+            current = self._current_weights()
+            revision = float((raw[-1] - 0.05) / 0.95)
+            sleeve = current + revision * (sleeve - current)
+            # Ignore dust-sized target changes; no reward for activity itself.
+            sleeve = np.where(abs(sleeve - current) < 0.005, current, sleeve)
+        sleeve = np.where(eligible, sleeve, 0.0)
         projected = BT.project_risk(
             sleeve.reshape(1, -1),
             max_position_weight=self.config.max_position_weight,
@@ -480,6 +494,8 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         self._drawdown_penalty = 0.0
         self._turnover_penalty = 0.0
         self._decisions_made = 0
+        self._hold_decisions = 0
+        self._entry_requests = 0
         self.gate.reset()
         self._mark(self._step)
         self._peak_nav = float(self._state.equity())
@@ -500,6 +516,10 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         if self.decision_mask[decision_step] and self.gate.due(decision_step, session):
             desired = self.action_to_targets(action)
             held = self._current_weights()
+            if np.allclose(desired, held, atol=1e-12, rtol=0):
+                self._hold_decisions += 1
+            if np.any(desired > held + 1e-12):
+                self._entry_requests += 1
             admitted = self.gate.filter(
                 step=decision_step,
                 targets={
@@ -684,6 +704,12 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
             ),
             "skipped_count": len(self._state.skipped),
             "decisions": int(self._decisions_made),
+            "hold_decisions": int(self._hold_decisions),
+            "entry_requests": int(self._entry_requests),
+            "activity_status": (
+                "active" if self._state.fill_log else
+                "no_entry" if not self._entry_requests else "no_execution"
+            ),
             "drawdown_penalty": round(float(self._drawdown_penalty), 8),
             "turnover_penalty": round(float(self._turnover_penalty), 8),
             "trading_rules": self.gate.to_dict(),
@@ -751,9 +777,43 @@ def categorical_action(action, n: int) -> np.ndarray:
     return output
 
 
+def hierarchical_action(action, observation, n: int, risk=(1.0, 1.0, 999)) -> np.ndarray:
+    """Preserve unrelated positions; operate on only the selected security."""
+    selected = int(np.asarray(action).item())
+    if not 0 <= selected < 6 * n + 2:
+        raise ValueError("invalid hierarchical action")
+    output = np.zeros(n + 2)
+    if selected == 6 * n + 1:
+        return output
+    obs = np.asarray(observation).reshape(-1)
+    weights = obs[-3*n-2:-2*n-2].copy()
+    tradable = obs[-n-2:-2] > 0
+    cash = max(0.0, float(obs[-2]))
+    position_cap, gross_cap, max_positions = risk
+    if selected == 6 * n:
+        output[:n] = np.where(tradable, 0.0, weights)
+    else:
+        asset, operation = divmod(selected, 6)
+        if not tradable[asset]:
+            return output
+        fraction = (0.25, 0.50, 1.0)[operation % 3]
+        output[:n] = weights
+        if operation < 3:
+            remaining = max(0.0, min(cash, gross_cap - weights.sum(), position_cap - weights[asset]))
+            if weights[asset] <= 1e-6 and np.count_nonzero(weights > 1e-6) >= max_positions:
+                remaining = 0.0
+            output[asset] += remaining * fraction
+        else:
+            output[asset] *= 1.0 - fraction
+    output[-1] = 1.0
+    return output
+
+
 def policy_action(model, observation, n: int, deterministic=True):
     action, _ = model.predict(observation, deterministic=deterministic)
     if getattr(model.action_space, "n", None) is not None:
+        if model.action_space.n == 6 * n + 2:
+            return hierarchical_action(action, observation, n, getattr(model.policy, "risk", (1.0, 1.0, 999)))
         return categorical_action(action, n)
     return np.asarray(action, dtype=np.float64)
 
@@ -766,7 +826,7 @@ class DecisionEnv(_BaseEnv):
         self.action_space = base.action_space
         if base.config.categorical:
             from gymnasium import spaces
-            self.action_space = spaces.Discrete(base.n_instruments + 2)
+            self.action_space = spaces.Discrete((6 if base.config.hierarchical else 1) * base.n_instruments + 2)
 
     def _due(self) -> bool:
         b = self.base
@@ -785,7 +845,9 @@ class DecisionEnv(_BaseEnv):
 
     def step(self, action):
         if self.base.config.categorical:
-            action = categorical_action(action, self.base.n_instruments)
+            action = (hierarchical_action(action, self.base._observation(), self.base.n_instruments,
+                                          (self.base.config.max_position_weight, self.base.config.max_gross_exposure, self.base.config.max_positions))
+                      if self.base.config.hierarchical else categorical_action(action, self.base.n_instruments))
         total = 0.0
         count = 0
         while True:
@@ -851,7 +913,11 @@ class PolicyAdapter:
         merged.update(_hyperparameters(self.params))
         merged.update(_hyperparameters(kwargs))
         merged.setdefault("verbose", 0)
-        merged.setdefault("device", "cpu")
+        requested_device = str(merged.get("device", "auto"))
+        merged["device"] = resolve_training_device(requested_device)
+        from . import audit
+        audit.message(f"Устройство обучения · {'GPU (CUDA)' if merged['device'] == 'cuda' else 'CPU'}"
+                      + (" · GPU недоступен, выбран CPU" if requested_device == "auto" and merged["device"] == "cpu" else ""))
         merged["seed"] = int(seed)
         if self.algorithm_id == "TD3" and "action_noise" not in merged:
             from stable_baselines3.common.noise import NormalActionNoise
@@ -859,15 +925,18 @@ class PolicyAdapter:
                                                        np.full(env.config.n_actions, 0.1))
         policy = "MlpPolicy"
         if self.algorithm_id == "PPO" and env.config.active_research:
-            from .attention import CategoricalPortfolioPolicy, PortfolioAttentionPolicy, TemporalPortfolioPolicy
+            from .attention import CategoricalPortfolioPolicy, HierarchicalPortfolioPolicy, PortfolioAttentionPolicy, TemporalPortfolioPolicy
             if env.config.memory_lags:
-                policy = CategoricalPortfolioPolicy if env.config.categorical else TemporalPortfolioPolicy
+                policy = (HierarchicalPortfolioPolicy if env.config.hierarchical else
+                          CategoricalPortfolioPolicy if env.config.categorical else TemporalPortfolioPolicy)
                 merged["policy_kwargs"] = {
                     "ortho_init": False, "log_std_init": -2.1,
                     "memory_tokens": 1 + len(env.config.memory_lags),
                 }
                 if env.config.categorical:
                     merged["policy_kwargs"].pop("log_std_init",None)
+                if env.config.hierarchical:
+                    merged["policy_kwargs"]["risk"] = (env.config.max_position_weight, env.config.max_gross_exposure, env.config.max_positions)
             else:
                 policy = PortfolioAttentionPolicy
                 merged["policy_kwargs"] = {"ortho_init": False, "log_std_init": -2.1}
@@ -890,6 +959,8 @@ class PolicyAdapter:
         self.diagnostics.update(
             {
                 "algorithm": self.algorithm_id,
+                "device": str(self.model.device),
+                "requested_device": requested_device,
                 "total_timesteps": int(total_timesteps),
                 "actual_decision_steps": trained_steps,
                 "reward_multiplier": 100.0,
@@ -902,6 +973,7 @@ class PolicyAdapter:
                 # Reported only when it really happened: a claim the code does
                 # not implement is worse than no claim at all.
                 "early_stopping": bool(eval_env is not None),
+                "active_checkpoint_found": getattr(callback, "_best_active", None),
                 "eval_freq": int(eval_freq) if eval_env is not None else None,
                 "patience": int(patience) if eval_env is not None else None,
                 "best_checkpoint_restored": best_restored,
@@ -1045,6 +1117,41 @@ def adjusted_rate(initial: float, current: float, stale: int, improved: bool) ->
     return current
 
 
+def gpu_available() -> bool:
+    try:
+        import torch
+        return bool(torch.cuda.is_available())
+    except (ImportError, RuntimeError, OSError):
+        return False
+
+
+def resolve_training_device(requested: str) -> str:
+    if requested not in {"auto", "cpu", "cuda"}:
+        raise ValidationError("Устройство обучения: auto, cpu или cuda", code="invalid_training_device")
+    if requested == "cpu":
+        return "cpu"
+    if gpu_available():
+        return "cuda"
+    if requested == "cuda":
+        raise ValidationError(
+            "GPU недоступен: проверьте драйвер NVIDIA, CUDA-версию PyTorch и доступ к GPU в контейнере",
+            code="gpu_unavailable",
+        )
+    return "cpu"
+
+
+def checkpoint_improves(score, active, best_score, best_active, *, prefer_active=False):
+    """Research selection distinguishes inactive policies from actual traders.
+
+    Cash remains a benchmark; activity alone never qualifies for paper approval.
+    """
+    if best_score is None:
+        return True
+    if prefer_active and active != best_active:
+        return bool(active)
+    return score > best_score
+
+
 def _make_eval_callback(
     algorithm_id: str,
     eval_env: PortfolioEnv,
@@ -1067,6 +1174,8 @@ def _make_eval_callback(
     """
     from stable_baselines3.common.callbacks import BaseCallback  # noqa: PLC0415
 
+    active_search = algorithm_id == "PPO" and eval_env.config.active_research
+
     class _ValidationStopping(BaseCallback):  # type: ignore[misc]
         def __init__(self) -> None:
             super().__init__(verbose=0)
@@ -1075,6 +1184,8 @@ def _make_eval_callback(
             self._traider_evaluations = 0
             self._since_improvement = 0
             self._last_rate_step = -1
+            self._inactive_checks = 0
+            self._best_active = False
             self._archive_dir = tempfile.mkdtemp(prefix="traider-rl-best-")
             # Full training log: one record per validation pass. A run that ends
             # in the red used to leave no trace of *how* it got there, so
@@ -1102,6 +1213,9 @@ def _make_eval_callback(
                 "trade_count": int(metrics.get("trade_count", 0) or 0),
                 "decisions": int(metrics.get("decisions", 0) or 0),
                 "fees_paid": metrics.get("fees_paid"),
+                "activity_status": metrics["activity_status"],
+                "hold_decisions": metrics["hold_decisions"],
+                "entry_requests": metrics["entry_requests"],
             }
 
         def _on_step(self) -> bool:
@@ -1116,7 +1230,11 @@ def _make_eval_callback(
             self._traider_evaluations += 1
             result = self._evaluate()
             score = float(result["score"])
-            improved = self._traider_best_score is None or score > self._traider_best_score
+            active = result["trade_count"] > 0
+            inactive = active_search and not active
+            self._inactive_checks = self._inactive_checks + 1 if inactive else 0
+            improved = checkpoint_improves(score, active, self._traider_best_score, self._best_active,
+                                           prefer_active=active_search)
             from . import audit
             correction = {}
             # SB3 re-applies lr_schedule on each optimizer update. Adjust the
@@ -1127,12 +1245,21 @@ def _make_eval_callback(
                 self._last_rate_step = self.num_timesteps
                 initial = float(self.model.learning_rate)
                 rate = float(self.model.lr_schedule(1.0))
-                updated = adjusted_rate(initial, rate, 0 if improved else self._since_improvement+1, improved)
+                updated = (initial if inactive else
+                           adjusted_rate(initial, rate, 0 if improved else self._since_improvement+1, improved))
+                if active_search:
+                    # Entropy controls training exploration only, never forces
+                    # an order during deterministic validation or execution.
+                    self.model.ent_coef = 0.02 if inactive else 0.002
+                    if inactive and hasattr(self.model.policy, "log_std"):
+                        import torch
+                        with torch.no_grad():
+                            self.model.policy.log_std.clamp_(min=-1.8, max=-0.7)
                 if rate != updated:
                     from stable_baselines3.common.utils import ConstantSchedule
                     self.model.lr_schedule = ConstantSchedule(updated)
                 correction = {"learning_rate": rate, "next_learning_rate":updated,
-                              "adjustment":"plateau" if updated<rate else "recovery" if updated>rate else "unchanged"}
+                              "adjustment":"inactive_recovery" if inactive else "plateau" if updated<rate else "recovery" if updated>rate else "unchanged"}
             self.traider_log.append(
                 {
                     **correction,
@@ -1152,18 +1279,22 @@ def _make_eval_callback(
                 f"Валидация · {algorithm_id} · шаг {self.num_timesteps} · "
                 f"чистый результат {result['net_pnl_pct']:+.2%} · "
                 f"сделок {result['trade_count']} · "
-                f"скорость обучения {correction.get('next_learning_rate','—')}"
+                f"скорость обучения {correction.get('next_learning_rate','—')} · "
+                f"решений {result['decisions']} · запросов увеличения {result['entry_requests']} · "
+                f"расходы {result['fees_paid']} ₽"
+                + (" · Нет исполнений: восстановление исследования" if inactive else "")
             )
             if improved:
                 self._traider_best_score = score
+                self._best_active = active
                 self._since_improvement = 0
                 path = Path(self._archive_dir) / "best.zip"
                 self.model.save(str(path))
                 algorithm, _defaults = _sb3_algorithm(algorithm_id)
-                self._traider_best = algorithm.load(str(path), device="cpu")
+                self._traider_best = algorithm.load(str(path), device=self.model.device)
             else:
                 self._since_improvement += 1
-                if self._since_improvement >= max(1, int(patience)):
+                if not inactive and self._since_improvement >= max(1, int(patience)):
                     return False
             return True
 
@@ -1425,7 +1556,7 @@ def load_policy_artifact(
     with tempfile.TemporaryDirectory(prefix="traider-rl-load-") as tmp:
         target = Path(tmp) / "policy.zip"
         target.write_bytes(payload)
-        model = algorithm.load(str(target), env=DecisionEnv(env) if env is not None and env.config.categorical else env)
+        model = algorithm.load(str(target), device="cpu", env=DecisionEnv(env) if env is not None and env.config.categorical else env)
     observation = (
         env.reset(seed=0)[0]
         if env is not None

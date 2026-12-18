@@ -1,0 +1,253 @@
+{
+  "metadata": {
+    "archive_files_sha256": {
+      "AFKS": "842ce8f8a0f6c7d04f0955b8e4ce6d1dc8806e64f04fb4bce8159ac17e387273",
+      "AFLT": "ea21f25e69e1e8060537692224f7d702fcf5768c739ee0151dd47c6ae84b48d9",
+      "ALRS": "92c392a2c088b655e504dde7c5d8e3d16995501f343b7c3aa8b27783472698ca",
+      "CHMF": "554dce6e9c1c935a7c6159785e1a60b6d8e71aaaa8a0043b8b505d162cbea68f",
+      "GAZP": "f24b3348f4797f6b6c8b1484b9e06e69c8082f71b9176b0a8ef3571579dccae6",
+      "GMKN": "3b3adf5ad68723fa5350e4ad4d6dcb63dfaaa145892b5ebfd21fc1dbe9344581",
+      "LKOH": "7adf91671f17655952c5199bdf66800cbdd3e6e1912fb283ec6d6815c154b770",
+      "MGNT": "71c798a0213f78689d788b1a6dc5e5f6037900a8f089a1f2a07589bd9fd79013",
+      "MOEX": "58e52afd86fb814e4da7cbbf2885b6aeee99d0b04c14aad02626514215fd10c2",
+      "MTLR": "f0029ff05289f80c8fde715ca70c16d8e38cb2bd0af0a4e029f03c2205db705d",
+      "MTLRP": "820d01aa6fba9e60401284812b700ff1de9b122b028c56dc9eb87e54f3430978",
+      "NLMK": "b8250bcda2e4f1eefbd02f701ed125e5a2294f7d0ffb9b1ac3030d209475ad78",
+      "NVTK": "9e8cb14eadf1db3f07ab318f45d1483a9492d5ba8c53dd076fc39d070764bd94",
+      "OZON": "3024cadc649d9d551378c6955ea8213362aa0d9dda8786d604619b1612c032fa",
+      "PIKK": "8fce653da8373f7c3542d9b6694efb896cac5ef89e135e079d279b22b6d49f12",
+      "PLZL": "1ca010f9adf50d982b6c0327dd5de9e5684c6dac1f3cd6815a5c4d517ea8d47a",
+      "RENI": "06e2ef9693c23ff201420fff759ecee653c406f443f66208ace4764b7a06a68b",
+      "ROSN": "1a2a76cd7ff4d924468df34fca52cb7d38b5329569d16d4253f41bc77cd4ca03",
+      "RUAL": "44300c898246b4a47a7884f532b6c4c80349d595b172026ad3310e73225cd340",
+      "SBER": "e7c985154e2dd2ae9c77026caf7e0092d6dbf38ca25f71da3cb9425ca19f4bba",
+      "SBERP": "7f54dd4e5bf3c7a97bbcb987fec24d3766eeccc9e688c81d35d936c4addabacb",
+      "SMLT": "cae7f7c96626a08e3ae909bbf3444af828fb53a6dff2c46d0c5b8e7269f845f8",
+      "SVCB": "93b17356dfb8a0fd2a679997642f76aa7bfed067d92f6e31825d2262cbc8cf83",
+      "T": "2aa115be9ed7d2b64eec5b3d5664907ec7496e21f4b0e0f5d726bf3f51eb169b",
+      "TATN": "a1bd41ceaef4ba20c69c02688edc9c2c2fb055e9644973ed0c4e83291e70b682",
+      "TRNFP": "f0f4714bc94884e7b6ddb05ed095037eed7f97c351ff2a56d72e3e1130377bac",
+      "VKCO": "0fadeb75720ba762caf84112dc6fc60a609550bdf48b6c5c3345787126c0daa4",
+      "VTBR": "4caeaa300e981765a17062f5b51a5af89f0c738e152b7a64d4b4e0bc1a6f4690",
+      "X5": "a37e0c03546aafff47ccee942eb4fee6676f7766e4538caa9671da2fb80dd697",
+      "YDEX": "199e4bade56ee6753581f477114b31b1c48196cbde9ca4cc4d5b4144c3257ef7"
+    },
+    "rows": 67128,
+    "instruments": 30,
+    "train_end": "2026-02-01 00:00:00+00:00",
+    "validation_end": "2026-03-01 00:00:00+00:00",
+    "test_end": "2026-08-31",
+    "risk": "default",
+    "note": "Retrospective diagnostic; previously used date window, no trading profitability claim. Rankers tested before cadence revision."
+  },
+  "models": [
+    {
+      "algorithm": "Ridge",
+      "seed": 17,
+      "metrics": {
+        "net_pnl_pct": 0.0,
+        "max_drawdown": 0.0,
+        "turnover": 0.0,
+        "trade_count": 0,
+        "hold_decisions": null,
+        "activity_status": null,
+        "spearman": 0.003364
+      }
+    },
+    {
+      "algorithm": "Momentum",
+      "seed": 17,
+      "metrics": {
+        "net_pnl_pct": 0.0,
+        "max_drawdown": 0.0,
+        "turnover": 0.0,
+        "trade_count": 0,
+        "hold_decisions": null,
+        "activity_status": null,
+        "spearman": 0.017662
+      }
+    },
+    {
+      "algorithm": "MeanReversion",
+      "seed": 17,
+      "metrics": {
+        "net_pnl_pct": 0.0,
+        "max_drawdown": 0.0,
+        "turnover": 0.0,
+        "trade_count": 0,
+        "hold_decisions": null,
+        "activity_status": null,
+        "spearman": -0.036027
+      }
+    },
+    {
+      "algorithm": "LightGBM",
+      "seed": 17,
+      "metrics": {
+        "net_pnl_pct": 0.0,
+        "max_drawdown": 0.0,
+        "turnover": 0.0,
+        "trade_count": 0,
+        "hold_decisions": null,
+        "activity_status": null,
+        "spearman": -0.015776
+      }
+    },
+    {
+      "algorithm": "CatBoost",
+      "seed": 17,
+      "metrics": {
+        "net_pnl_pct": 0.0,
+        "max_drawdown": 0.0,
+        "turnover": 0.0,
+        "trade_count": 0,
+        "hold_decisions": null,
+        "activity_status": null,
+        "spearman": 0.000508
+      }
+    },
+    {
+      "algorithm": "ElasticNet",
+      "seed": 17,
+      "metrics": {
+        "net_pnl_pct": 0.0,
+        "max_drawdown": 0.0,
+        "turnover": 0.0,
+        "trade_count": 0,
+        "hold_decisions": null,
+        "activity_status": null,
+        "spearman": 0.010808
+      }
+    },
+    {
+      "algorithm": "Huber",
+      "seed": 17,
+      "metrics": {
+        "net_pnl_pct": 0.0,
+        "max_drawdown": 0.0,
+        "turnover": 0.0,
+        "trade_count": 0,
+        "hold_decisions": null,
+        "activity_status": null,
+        "spearman": -0.009253
+      }
+    },
+    {
+      "algorithm": "Quantile",
+      "seed": 17,
+      "metrics": {
+        "net_pnl_pct": 0.0,
+        "max_drawdown": 0.0,
+        "turnover": 0.0,
+        "trade_count": 0,
+        "hold_decisions": null,
+        "activity_status": null,
+        "spearman": -0.005968
+      }
+    },
+    {
+      "algorithm": "RandomForest",
+      "seed": 17,
+      "metrics": {
+        "net_pnl_pct": 0.0,
+        "max_drawdown": 0.0,
+        "turnover": 0.0,
+        "trade_count": 0,
+        "hold_decisions": null,
+        "activity_status": null,
+        "spearman": 0.027696
+      }
+    },
+    {
+      "algorithm": "ExtraTrees",
+      "seed": 17,
+      "metrics": {
+        "net_pnl_pct": 0.0,
+        "max_drawdown": 0.0,
+        "turnover": 0.0,
+        "trade_count": 0,
+        "hold_decisions": null,
+        "activity_status": null,
+        "spearman": 0.029619
+      }
+    },
+    {
+      "algorithm": "HistGradientBoosting",
+      "seed": 17,
+      "metrics": {
+        "net_pnl_pct": 0.0,
+        "max_drawdown": 0.0,
+        "turnover": 0.0,
+        "trade_count": 0,
+        "hold_decisions": null,
+        "activity_status": null,
+        "spearman": 0.001127
+      }
+    },
+    {
+      "algorithm": "PPO",
+      "seed": 17,
+      "metrics": {
+        "net_pnl_pct": -0.013258,
+        "max_drawdown": -0.013586,
+        "turnover": 16.047512,
+        "trade_count": 926,
+        "hold_decisions": 121,
+        "activity_status": "active",
+        "spearman": null
+      }
+    },
+    {
+      "algorithm": "SAC",
+      "seed": 17,
+      "metrics": {
+        "net_pnl_pct": -0.408957,
+        "max_drawdown": -0.453743,
+        "turnover": 355.259261,
+        "trade_count": 8448,
+        "hold_decisions": 0,
+        "activity_status": "active",
+        "spearman": null
+      }
+    },
+    {
+      "algorithm": "TD3",
+      "seed": 17,
+      "metrics": {
+        "net_pnl_pct": -0.006313,
+        "max_drawdown": -0.006606,
+        "turnover": 8.377091,
+        "trade_count": 1040,
+        "hold_decisions": 426,
+        "activity_status": "active",
+        "spearman": null
+      }
+    }
+  ],
+  "aggressive_ridge_before": {
+    "algorithm": "Ridge",
+    "seed": 17,
+    "metrics": {
+      "net_pnl_pct": -0.378371,
+      "max_drawdown": -0.427806,
+      "turnover": 435.070653,
+      "trade_count": 11393,
+      "hold_decisions": null,
+      "activity_status": null,
+      "spearman": 0.001442
+    }
+  },
+  "aggressive_ridge_after": {
+    "algorithm": "Ridge",
+    "seed": 17,
+    "metrics": {
+      "net_pnl_pct": -0.327686,
+      "max_drawdown": -0.383845,
+      "turnover": 222.053898,
+      "trade_count": 4249,
+      "hold_decisions": null,
+      "activity_status": null,
+      "spearman": 0.001442
+    }
+  }
+}

@@ -297,6 +297,13 @@ def validate_model(model_id: str) -> ValidationResultDto:
     if fold_count < PAPER_GATE["min_folds"]:
         blockers.append("Слишком мало фолдов: метрики недостаточно надёжны для продвижения")
 
+    activity = _as_float(cv.get("active_run_fraction"))
+    if activity is not None:
+        active_ok = activity >= 1.0
+        checks.append(GateCheckDto(name="activity_consistency", passed=active_ok,
+                                   detail=f"Исполнения на {activity:.0%} проверок"))
+        if not active_ok:
+            blockers.append("Не все проверочные запуски совершили сделки")
     # RL aggregates report the worst fold as ``max_drawdown_worst``; supervised
     # runs report ``max_drawdown``. Both describe the same risk gate.
     drawdown = float(
@@ -319,6 +326,10 @@ def validate_model(model_id: str) -> ValidationResultDto:
         warnings.append("Отложенная выборка не оценивалась: метрики test отсутствуют")
     test_metrics = _test_metrics_of(test)
     if test_metrics:
+        fills = _as_float(test_metrics.get("trade_count"))
+        if fills is not None and fills <= 0:
+            checks.append(GateCheckDto(name="test_activity", passed=False, detail="На тесте нет исполнений"))
+            blockers.append("Торговая способность на отложенной выборке не подтверждена")
         net_pnl_pct = _as_float(test_metrics.get("net_pnl_pct"))
         positive = net_pnl_pct is not None and net_pnl_pct > PAPER_GATE["min_test_net_pnl_pct"]
         checks.append(

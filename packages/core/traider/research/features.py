@@ -28,7 +28,7 @@ import polars as pl
 from ..errors import ValidationError
 
 #: Bump when any formula below changes: it is part of the cache key.
-FEATURES_IMPL_VERSION = "5"
+FEATURES_IMPL_VERSION = "6"
 
 Preset = Literal[
     "basic",
@@ -172,6 +172,10 @@ _SPEC_LIST: tuple[FeatureSpec, ...] = (
     _spec("breakout_12", "Отрыв от предыдущего максимума", "technical", ("close", "high"), warmup=13, units="ratio"),
     _spec("ret_3", "Доходность за 3 бара", "adaptive", ("close",), warmup=3, units="log-return"),
     _spec("ret_6", "Доходность за 6 баров", "adaptive", ("close",), warmup=6, units="log-return"),
+    _spec("ret_12", "Доходность за 12 баров", "adaptive", ("close",), warmup=12, units="log-return"),
+    _spec("ret_24", "Доходность за 24 баров", "adaptive", ("close",), warmup=24, units="log-return"),
+    _spec("ret_36", "Доходность за 36 баров", "adaptive", ("close",), warmup=36, units="log-return"),
+    _spec("ret_72", "Доходность за 72 баров", "adaptive", ("close",), warmup=72, units="log-return"),
     _spec("range_pct", "Размах свечи к открытию", "adaptive", ("high", "low", "open"), warmup=1, units="ratio"),
     _spec("body_pct", "Тело свечи к открытию", "adaptive", ("close", "open"), warmup=1, units="ratio"),
     _spec("gap_pct", "Разрыв к предыдущему закрытию", "adaptive", ("open", "close"), warmup=1, units="ratio"),
@@ -517,7 +521,7 @@ def _expression_for(fid: str, spec: FeatureSpec) -> pl.Expr:  # noqa: C901 - fla
     if fid == "breakout_12":
         peak = _over_instrument(pl.col("high").shift(1).rolling_max(12))
         return pl.when(peak > 0).then(pl.col("close") / peak - 1).otherwise(None).alias(fid)
-    if fid in {"ret_1", "ret_3", "ret_6"}:
+    if fid in {"ret_1", "ret_3", "ret_6", "ret_12", "ret_24", "ret_36", "ret_72"}:
         return _log_return(int(fid.split("_")[1]))
     if fid in {"range_pct", "body_pct"}:
         numerator = pl.col("high") - pl.col("low") if fid == "range_pct" else pl.col("close") - pl.col("open")

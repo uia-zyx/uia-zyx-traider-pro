@@ -116,9 +116,25 @@ async def submit_job(
     manager = get_job_manager()
 
     def _submit() -> tuple[int, dict[str, Any]]:
+        job_request = payload.request
+        if job_request.get("auto_training") is True and payload.kind in {"rl_train", "train_experiment"}:
+            from .research import PreflightRequest, PORTFOLIO_ALGORITHMS, resolve_automatic, preflight
+            from pydantic import ValidationError as SchemaError
+            try:
+                automatic = PreflightRequest.model_validate(job_request)
+            except SchemaError as exc:
+                raise ValidationError("Некорректная конфигурация обучения", code="invalid_training") from exc
+            resolved, job_request = resolve_automatic(automatic)
+            expected_kind = "rl_train" if job_request["algorithm"] in PORTFOLIO_ALGORITHMS else "train_experiment"
+            if expected_kind != payload.kind:
+                raise ValidationError("Тип задачи не соответствует модели", code="algorithm_kind_mismatch")
+            verdict = json.loads(preflight(resolved).body)
+            if not verdict["ready"]:
+                raise ValidationError("Проверка обучения не пройдена", code="training_not_ready",
+                                      details={"errors": verdict["errors"]})
         created = manager.submit(
             payload.kind,
-            payload.request,
+            job_request,
             priority=payload.priority,
             idempotency_key=idempotency_key,
             request_id=request_id_of(request),

@@ -93,3 +93,11 @@ def test_memory_inputs_do_not_use_current_or_future_high_low(monkeypatch):
     a[4, 2:, :, 1:3] = [180.0, 20.0]
     np.testing.assert_array_equal(first, inputs(a)[0][0])
     assert not np.array_equal(first, inputs(a, 3)[0][0])
+
+
+def test_activity_prefers_liquidity_at_equal_motion():
+    tape = {t: [100., 102., 99., 100.+t/100, 100.] for t in range(21)}
+    liquid = {t: [*bar[:4], bar[4]*10] for t,bar in tape.items()}
+    ranked = activity({"thin": tape, "liquid": liquid})["rows"]
+    assert ranked[0]["instrument_id"] == "liquid"
+    assert ranked[0]["turnover_proxy"] > ranked[1]["turnover_proxy"]

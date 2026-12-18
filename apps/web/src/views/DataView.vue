@@ -746,12 +746,7 @@ function refresh(): void {
   <div class="workspace">
     <div class="page-head">
       <div class="page-head__title">
-        <p class="page-head__eyebrow">Система</p>
         <h1>Данные</h1>
-        <p class="page-head__lead">
-          Загрузка истории MOEX, покрытие по инструментам и состояние локального кэша.
-          Данные хранятся на этой машине.
-        </p>
       </div>
       <div class="page-head__actions">
       <Button

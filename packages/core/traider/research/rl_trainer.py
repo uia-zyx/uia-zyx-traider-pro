@@ -56,7 +56,7 @@ from .trading_rules import (
     TradingRules,
 )
 
-RL_TRAINER_IMPL_VERSION = "1"
+RL_TRAINER_IMPL_VERSION = "3"
 MAX_RL_SEEDS = 3
 
 
@@ -185,6 +185,8 @@ def config_from_request(payload: dict[str, Any]) -> RLConfig:
     merged_params = dict(spec.default_params)
     if isinstance(params, dict):
         merged_params.update(params)
+    if merged_params.get("device") not in (None, "auto", "cpu"):
+        rl.resolve_training_device(str(merged_params["device"]))
     total = int(payload.get("total_timesteps") or merged_params.get("total_timesteps") or 32768)
     # An explicit 0 bps is a value: "or 5.0" turned a free diagnostic run into a
     # charged one. Only an absent field falls back to the default.
@@ -497,10 +499,12 @@ def env_config(config: RLConfig, panel: T.Panel) -> rl.EnvConfig:
     )
     return rl.EnvConfig(
         active_research=config.active_research,
-        memory_lags=(1, 3, 6) if config.algorithm == "PPO" and config.active_research
-            and config.params.get("architecture", "temporal") in ("temporal", "categorical") else (),
-        categorical=config.algorithm == "PPO" and config.active_research and config.params.get("architecture") == "categorical",
-        max_hold_bars=max(1,min(config.horizon_bars,360//config.interval_min)) if config.research_preset in {"autonomous","scalp_policy","intraday_policy","focus_policy"} else 0,
+        memory_lags=((1, 2, 3, 6, 12, 24) if config.params.get("architecture") == "hierarchical" else (1, 3, 6))
+            if config.algorithm == "PPO" and config.active_research
+            and config.params.get("architecture", "temporal") in ("temporal", "categorical", "hierarchical") else (),
+        categorical=config.algorithm == "PPO" and config.active_research and config.params.get("architecture") in ("categorical", "hierarchical"),
+        hierarchical=config.algorithm == "PPO" and config.active_research and config.params.get("architecture") == "hierarchical",
+        max_hold_bars=max(1,min(config.horizon_bars,360//config.interval_min)) if config.params.get("architecture") == "hierarchical" or config.research_preset in {"autonomous","scalp_policy","intraday_policy","focus_policy"} else 0,
         n_instruments=len(panel.instrument_ids),
         n_features=max(1, panel.matrix.shape[1]),
         commission_bps=float(profile.buy_bps),
@@ -749,6 +753,7 @@ def run_rl_fold(
                 "active_features": [name for name,keep in zip(panel.feature_ids,scaler_stats["keep"],strict=True) if keep],
             },
             "curriculum": adapter.diagnostics.get("curriculum"),
+            "training_device": adapter.diagnostics.get("device"),
             "training_log": list(adapter.diagnostics.get("training_log", []) or []),
         },
         "scaler": {
@@ -792,6 +797,9 @@ def aggregate(outcomes: list[dict[str, Any]]) -> dict[str, Any]:
     nets = [float(item["metrics"].get("net_pnl_pct", 0.0)) for item in outcomes]
     aggregated["positive_fold_fraction"] = round(
         sum(1 for value in nets if value > 0) / len(nets), 6
+    )
+    aggregated["active_run_fraction"] = round(
+        sum(int(item["metrics"].get("trade_count", 0) or 0) > 0 for item in outcomes) / len(outcomes), 6
     )
     aggregated["worst_run_net_pnl_pct"] = round(min(nets), 6)
     aggregated["best_run_net_pnl_pct"] = round(max(nets), 6)
@@ -992,6 +1000,7 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
                     ),
                 )
                 audit.record("fold_start",algorithm=config.algorithm,fold=fold.fold_index,seed=seed)
+                audit.message(f"Запуск {done + 1} из {total_runs} · отрезок {fold.fold_index + 1} · seed {seed}")
                 outcomes.append(
                     run_rl_fold(
                         config,
@@ -1019,21 +1028,33 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
             aggregate_for_seed = aggregate(items)
             seed_aggregates[seed_value] = aggregate_for_seed
             seed_scores[seed_value] = selection_score(aggregate_for_seed)
-        winning_seed = max(seed_scores, key=lambda value: seed_scores[value])
+        # Prefer a seed that actually produced fills consistently in active
+        # research. Preserve economic ranking within the activity tier.
+        winning_seed = max(seed_scores, key=lambda value: (
+            seed_aggregates[value]["active_run_fraction"] if config.active_research and config.algorithm == "PPO" else 0,
+            seed_scores[value],
+        ))
         seed_runs = by_seed[winning_seed]
         # Within the winning seed the representative run is its *median* fold, so
         # the artifact is not the best-looking fold of an already chosen seed.
+        active_runs = [item for item in seed_runs if item["metrics"].get("trade_count", 0) > 0]
+        if config.active_research and config.algorithm == "PPO":
+            if active_runs:
+                seed_runs = active_runs
+            else:
+                warnings.append("На валидации выбранного запуска нет исполнений: торговая политика не найдена.")
         ordered = sorted(
             seed_runs, key=lambda item: float(item["metrics"].get("net_pnl_pct", 0.0))
         )
         best = ordered[len(ordered) // 2]
         cv["selection"] = {
-            "rule": "mean_across_folds_then_seed",
+            "rule": "activity_then_mean_across_folds" if config.active_research and config.algorithm == "PPO" else "mean_across_folds_then_seed",
             "seeds": {str(key): round(value, 6) for key, value in seed_scores.items()},
             "winning_seed": int(winning_seed),
             "representative_fold": int(best["fold"]),
             "seed_aggregates": {
                 str(key): {
+                    "active_run_fraction": value.get("active_run_fraction"),
                     "net_pnl_pct_mean": value.get("net_pnl_pct_mean"),
                     "worst_run_net_pnl_pct": value.get("worst_run_net_pnl_pct"),
                     "positive_fold_fraction": value.get("positive_fold_fraction"),
@@ -1061,6 +1082,12 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
         audit.record("test_start",algorithm=config.algorithm,seed=winning_seed,representative_fold=best["fold"],bar_times=panel.steps[test_window.start:test_window.end+1])
         test_metrics = rl.evaluate_policy(best["adapter"], test_env, seed=winning_seed)
         audit.summary("test",test_metrics,algorithm=config.algorithm,seed=winning_seed)
+        if not test_metrics.get("trade_count"):
+            warnings.append("На контрольном периоде нет исполнений. Нулевой результат не подтверждает торговую способность.")
+        elif float(test_metrics.get("net_pnl_pct", 0)) <= 0:
+            warnings.append("Контрольный результат после расходов не положителен; прибыльность не подтверждена.")
+        if cv.get("active_run_fraction", 1) < 1:
+            warnings.append("Часть проверок не совершила сделок; политика нестабильна.")
         test_metrics["curriculum"] = best["adapter"].diagnostics.get("curriculum")
         test_payload = {
             "available": True,

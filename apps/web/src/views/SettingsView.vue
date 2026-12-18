@@ -163,9 +163,7 @@ function readyLabel(name: string): string {
   <div class="workspace">
     <div class="page-head">
       <div class="page-head__title">
-        <p class="page-head__eyebrow">Система</p>
         <h1>Настройки</h1>
-        <p class="page-head__lead">Оформление, плотность и хранение данных.</p>
       </div>
     </div>
 
@@ -175,7 +173,6 @@ function readyLabel(name: string): string {
           <div class="setting">
             <div class="setting__text">
               <label id="theme-label" class="setting__label">Тема</label>
-              <p class="setting__hint u-muted">Системная — как в операционной системе.</p>
             </div>
             <SelectButton
               v-model="themeValue"
@@ -190,7 +187,6 @@ function readyLabel(name: string): string {
           <div class="setting">
             <div class="setting__text">
               <label id="density-label" class="setting__label">Плотность интерфейса</label>
-              <p class="setting__hint u-muted">Компактная — больше строк без прокрутки.</p>
             </div>
             <SelectButton
               v-model="densityValue"
@@ -205,7 +201,6 @@ function readyLabel(name: string): string {
           <div class="setting">
             <div class="setting__text">
               <label for="glass-toggle" class="setting__label">Стеклянные панели</label>
-              <p class="setting__hint u-muted">Размытие шапки, меню и диалогов.</p>
             </div>
             <ToggleSwitch
               id="glass-toggle"

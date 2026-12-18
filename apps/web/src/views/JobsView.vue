@@ -311,12 +311,7 @@ const logLevelClass = (level: string | undefined): string => {
   <div class="workspace">
     <div class="page-head">
       <div class="page-head__title">
-        <p class="page-head__eyebrow">Система</p>
         <h1>Задачи</h1>
-        <p class="page-head__lead">
-          Очередь фоновых задач: обучение, скрининг, загрузка данных и подготовка признаков.
-          Журналы и статусы обновляются автоматически.
-        </p>
       </div>
       <div class="page-head__actions">
         <Select

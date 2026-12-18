@@ -46,10 +46,8 @@ import {
   ShieldCheck,
 } from 'lucide-vue-next'
 import { defineAsyncComponent } from 'vue'
-import TrainingConfigurator, {
-  type TrainingConfig,
-  defaults as configDefaults,
-} from '@/components/domain/TrainingConfigurator.vue'
+import TrainingConfigurator from '@/components/domain/TrainingConfigurator.vue'
+import { type TrainingConfig, defaults as configDefaults, trainingRequest } from '@/lib/training'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import RetryPanel from '@/components/ui/RetryPanel.vue'
@@ -62,9 +60,8 @@ import FreshnessIndicator from '@/components/ui/FreshnessIndicator.vue'
 import JobProgress from '@/components/domain/JobProgress.vue'
 import BarChart from '@/components/charts/BarChart.vue'
 import DonutChart from '@/components/charts/DonutChart.vue'
-import type { FeatureGraph } from '@/api/types'
-import { useDatasets, useExperiments, useJob, useFeatureGraphPresets, useJobLogs } from '@/api/queries'
-import { usePreflightRun, useSubmitJob } from '@/api/mutations'
+import { useExperiments, useJob, useJobLogs, useActiveJobs } from '@/api/queries'
+import { usePreflightRun, useSubmitJob, useCancelJob } from '@/api/mutations'
 import { useContextStore } from '@/stores/context'
 import { useTasksStore } from '@/stores/tasks'
 import { ApiError } from '@/api/client'
@@ -85,10 +82,6 @@ import type { EquityPoint, Experiment, PreflightRequest, PreflightResponse } fro
 
 const EquityChart = defineAsyncComponent(() => import('@/components/charts/EquityChart.vue'))
 const DrawdownChart = defineAsyncComponent(() => import('@/components/charts/DrawdownChart.vue'))
-const FeatureGraphEditor = defineAsyncComponent(
-  () => import('@/components/features/FeatureGraphEditor.vue'),
-)
-
 const router = useRouter()
 const context = useContextStore()
 const tasks = useTasksStore()
@@ -96,23 +89,6 @@ const tasks = useTasksStore()
 /* ------------------------------------------------------------------ state */
 
 const config = ref<TrainingConfig>(configDefaults())
-const customGraph = ref<FeatureGraph|null>(null)
-const validatedGraph = ref<FeatureGraph|null>(null)
-const featurePresets = useFeatureGraphPresets()
-const selectedFeaturePreset = computed(()=>featurePresets.data.value?.find(p=>p.preset_id===config.value.preset))
-watch(()=>config.value.preset,()=>{customGraph.value=null;validatedGraph.value=null})
-function chooseFeatures(preset:string) {
-  customGraph.value=null
-  config.value={...config.value,preset}
-  onConfigChanged()
-}
-function applyGraph() {
-  if (!validatedGraph.value) return
-  customGraph.value=validatedGraph.value
-  onConfigChanged()
-}
-const activeResearch = ref(true)
-
 /** Incremented on every config change; the validated revision is tied to it. */
 const revision = ref(0)
 const validatedRevision = ref(-1)
@@ -123,55 +99,12 @@ const selectedExperimentId = ref<string | null>(null)
 
 const preflightMutation = usePreflightRun()
 const submitJob = useSubmitJob()
-const datasetsQuery = useDatasets()
 const experiments = useExperiments()
-
-const manifest = computed(
-  () => (datasetsQuery.data.value ?? []).find((item) => item.manifest_id === context.manifestId) ?? null,
-)
-
-/** Interval used for the request: manifest wins, context is the fallback. */
-const intervalMin = computed(() => {
-  const value = manifest.value?.interval_min ?? context.intervalMin
-  return Number.isFinite(value) && value > 0 ? value : 5
-})
 
 /* --------------------------------------------------------------- preflight */
 
-/**
- * Independent sides go to the server as basis points; the form holds percents.
- * `Math.round` on a scaled value keeps 0.03 % from becoming 2.9999… bps.
- */
-function bpsOf(percent: number): string {
-  const value = Number.isFinite(percent) ? percent : 0
-  return String(Number((value * 100).toFixed(4)))
-}
-
-const preflightPayload = computed<PreflightRequest>(() => ({
-  dataset: context.manifestId ?? '',
-  algorithms: [config.value.algorithm],
-  preset: config.value.preset,
-  graph: customGraph.value ?? undefined,
-  n_folds: config.value.nFolds,
-  horizon_bars: config.value.horizonBars,
-  embargo_bars: config.value.embargoBars,
-  test_fraction: config.value.testFraction,
-  risk_profile: config.value.riskProfile,
-  capital: String(config.value.capital),
-  // Independent rates: `commission_bps` is deliberately NOT sent, because the
-  // server rejects a payload that mixes the two styles.
-  buy_bps: bpsOf(config.value.buyPercent),
-  sell_bps: bpsOf(config.value.sellPercent),
-  slippage_bps: config.value.slippageBps,
-  interval_min: intervalMin.value,
-  // The research preset is a *constraint*, resolved by the server: it clamps
-  // positions, horizon, cadence and turnover and reports what it clamped. The
-  // browser states which hypothesis it wants, not which limits it gets.
-  active_research: activeResearch.value,
-  research_preset: config.value.researchPreset || undefined,
-  top_k: config.value.topK,
-  params: { ...config.value.params },
-}))
+const preflightPayload = computed<PreflightRequest>(() =>
+  trainingRequest(config.value, context.manifestId ?? ''))
 
 /** Preflight still describes what is currently on screen. */
 const preflightFresh = computed(
@@ -183,25 +116,6 @@ const ready = computed(() => preflightFresh.value && preflightResult.value?.read
 const preflightErrors = computed(() => preflightResult.value?.errors ?? [])
 const preflightWarnings = computed(() => preflightResult.value?.warnings ?? [])
 const preflightChecks = computed(() => preflightResult.value?.checks ?? [])
-
-/**
- * What the server narrowed to keep the research preset's promise. Shown inside
- * the preflight panel, because "позиций 99 уменьшено до 8" is part of the
- * verdict — the run is not the configuration the form displays.
- */
-const presetClamps = computed<string[]>(
-  () => preflightResult.value?.research_preset?.notes ?? [],
-)
-
-const presetApplied = computed(() => {
-  const applied = preflightResult.value?.research_preset
-  if (!applied) return null
-  return {
-    label: String((applied.preset as { label?: string } | null)?.label ?? applied.preset_id),
-    topK: applied.top_k,
-    limits: applied.resolved_limits,
-  }
-})
 
 /** Readable Russian names for the server's preflight check keys. */
 const PREFLIGHT_CHECK_LABELS: Record<string, string> = {
@@ -234,22 +148,6 @@ const preflightCheckRows = computed(() =>
         .replace(/(\d+) предупреждений?/g, '$1 предупреждений'),
     }
   }),
-)
-
-const preflightCheckSegments = computed(() => {
-  const passed = preflightChecks.value.filter((check) => check.ok).length
-  const failed = preflightChecks.value.length - passed
-  return [
-    { label: 'Пройдено', value: passed },
-    { label: 'Замечания', value: failed },
-  ].filter((segment) => segment.value > 0)
-})
-
-/** Dependencies the server reports as missing (e.g. optional ML packages). */
-const missingDependencies = computed(() =>
-  Object.entries(preflightResult.value?.dependencies ?? {})
-    .filter(([, available]) => available === false)
-    .map(([name]) => name),
 )
 
 const cacheEstimate = computed(() => preflightResult.value?.cache_estimate ?? null)
@@ -290,9 +188,33 @@ function runPreflight(autoLaunch=false): void {
 /* ------------------------------------------------------------------- job */
 
 const jobId = ref<string | null>(null)
+const activeTrainingJobs = useActiveJobs()
+watch(()=>activeTrainingJobs.data.value?.items,items=>{
+  if (jobId.value) return
+  const running=items?.find(j=>['rl_train','train_experiment'].includes(j.kind) && !j.terminal)
+  if (running) { jobId.value=running.job_id; activeTab.value='monitor' }
+},{immediate:true})
 const jobIdRef = computed(() => jobId.value)
 const job = useJob(jobIdRef, { refetchInterval: 5000 })
 const liveLogs = useJobLogs(jobIdRef)
+const cancelJob = useCancelJob()
+const monitor = computed(() => {
+  const messages = (liveLogs.data.value?.items ?? []).map(e=>e.message)
+  const start = messages.map(m=>m.startsWith('Запуск ')).lastIndexOf(true)
+  const current = messages.slice(Math.max(start,0))
+  const stage = [...current].reverse().find(m=>m.startsWith('Этап обучения'))?.split(' · ')[1]
+  const last = [...current].reverse().find(m=>m.startsWith('Валидация ·'))
+  const device = [...current].reverse().find(m=>m.startsWith('Устройство обучения'))?.split(' · ')[1]
+  const hit = last?.match(/шаг (\d+) · чистый результат ([+-]?[\d.]+)% · сделок (\d+)/)
+  return {run:start>=0?messages[start]:null, stage, device, steps:hit?Number(hit[1]):null,
+    net:hit?Number(hit[2])/100:null, fills:hit?Number(hit[3]):null,
+    entry:last?.match(/запросов увеличения (\d+)/)?.[1],
+    fees:last?.match(/расходы ([\d.]+) ₽/)?.[1]}
+})
+function stopTraining() {
+  if (!jobId.value || cancelJob.isPending.value) return
+  cancelJob.mutate({jobId:jobId.value},{onError:e=>tasks.notifyError('Не удалось остановить обучение',e.message)})
+}
 
 const jobIsTerminal = computed(
   () =>
@@ -313,8 +235,8 @@ const launchBlockReason = computed(() => {
   if (!context.manifestId) return 'Не выбран набор данных — выберите его на экране «Данные»'
   if (preflightMutation.isPending.value) return 'Идёт проверка конфигурации'
   if (!preflightResult.value) return 'При запуске сервер проверит параметры автоматически'
-  if (!preflightFresh.value) return 'Конфигурация изменилась — при запуске проверим её заново'
-  if (!ready.value) return 'Проверка не пройдена — смотрите ошибки ниже'
+  if (!preflightFresh.value) return ''
+  if (!ready.value) return 'Проверка не пройдена'
   if (jobRunning.value) return 'Обучение уже выполняется'
   if (submitJob.isPending.value) return 'Запуск…'
   return ''
@@ -335,25 +257,7 @@ const launchError = computed(() => {
  */
 const isPortfolioTask = computed(() => ['PPO', 'SAC', 'TD3'].includes(config.value.algorithm))
 
-const jobRequestBody = computed<Record<string, unknown>>(() => {
-  const request = preflightPayload.value
-  const shared = {
-    dataset: request.dataset, preset: request.preset, graph: request.graph, n_folds: request.n_folds,
-    horizon_bars: request.horizon_bars, test_fraction: request.test_fraction,
-    initial_cash: request.capital, buy_bps: request.buy_bps, sell_bps: request.sell_bps,
-    slippage_bps: request.slippage_bps, interval_min: request.interval_min,
-    active_research: request.active_research, research_preset: request.research_preset,
-    top_k: request.top_k, risk_profile: request.risk_profile, params: request.params,
-  }
-  return isPortfolioTask.value ? {
-    ...shared, algorithm: config.value.algorithm,
-    seeds: Number(config.value.params.seeds ?? 1),
-    total_timesteps: Number(config.value.params.total_timesteps ?? 32768),
-  } : {
-    ...shared, algorithms: request.algorithms, embargo_bars: request.embargo_bars,
-    risk_profile: request.risk_profile, max_trials: config.value.maxTrials,
-  }
-})
+const jobRequestBody = computed<Record<string, unknown>>(() => ({ ...preflightPayload.value }))
 
 function launchTraining(verified=false): void {
   if ((!verified && !canLaunch.value) || jobRunning.value || submitJob.isPending.value) return
@@ -373,7 +277,7 @@ function launchTraining(verified=false): void {
           portfolio ? 'Обучение политики запущено' : 'Обучение запущено',
           'Прогресс появится в панели задач.',
         )
-        activeTab.value = 'results'
+        activeTab.value = 'monitor'
       },
       onError: (error) => {
         if (error instanceof ApiError && error.isUnavailable) {
@@ -1044,7 +948,6 @@ function repeatRun(): void {
   runPreflight()
 }
 
-const showGraph = ref(false)
 
 /* watch the job: when it finishes, refresh the experiment list once. */
 watch(jobIsTerminal, (terminal) => {
@@ -1074,7 +977,6 @@ watch(
   <div class="workspace">
     <div class="page-head">
       <div class="page-head__title">
-        <p class="page-head__eyebrow">Исследования</p>
         <h1>Лаборатория</h1>
 
       </div>
@@ -1097,7 +999,6 @@ watch(
         <Tab value="monitor">Обучение</Tab>
         <Tab value="results">Результаты</Tab>
         <Tab value="report">Отчёт о торговле</Tab>
-        <Tab value="features">Признаки</Tab>
         <Tab value="history">История</Tab>
       </TabList>
 
@@ -1107,14 +1008,6 @@ watch(
           <div class="panes-2">
             <div class="u-stack">
               <GlassPanel label="Параметры обучения">
-                <label class="u-row">
-                  <input v-model="activeResearch" type="checkbox" @change="onConfigChanged">
-                  Активное исследование
-                </label>
-                <p v-if="activeResearch && config.algorithm==='PPO'" class="u-muted">
-                  PPO самостоятельно выбирает бумаги, долю денег и удержание позиции. Временная архитектура использует четыре снимка рынка и обучается по этапам.
-                </p>
-                <p v-else-if="activeResearch" class="u-muted">Пересмотр на каждом баре без лимита оборота. Расходы могут вырасти.</p>
                 <TrainingConfigurator v-model="config" @changed="onConfigChanged" />
               </GlassPanel>
             </div>
@@ -1147,7 +1040,7 @@ watch(
                 </div>
 
                 <Button
-                  label="Проверить параметры"
+                  label="Проверить без запуска"
                   severity="secondary"
                   :loading="preflightMutation.isPending.value"
                   :disabled="!context.manifestId"
@@ -1171,25 +1064,11 @@ watch(
                 <SkeletonBlock v-else-if="preflightMutation.isPending.value" :lines="3" />
 
                 <template v-else-if="preflightResult">
-                  <div
-                    :class="['check__verdict', ready ? 'check__verdict--ok' : 'check__verdict--bad']"
-                  >
-                    <component :is="ready ? CircleCheck : CircleAlert" :size="16" aria-hidden="true" />
-                    <div>
-                      <strong>{{ ready ? 'Параметры в порядке' : 'Есть что исправить' }}</strong>
-                      <p v-if="!preflightFresh" class="check__stale">
-                        Настройки изменились после проверки — прогоните проверку заново.
-                      </p>
-                    </div>
-                  </div>
-
+                  <p v-if="!preflightFresh" class="check__stale">Параметры изменены, проверка будет повторена.</p>
                   <dl class="check__kv">
-                    <div v-if="presetApplied" class="check__kv-row">
-                      <dt>Исследовательский пресет</dt>
-                      <dd class="u-tabular">
-                        {{ presetApplied.label }} · {{ presetApplied.topK }} позиц. ·
-                        {{ formatPercent(Number(presetApplied.limits.max_gross_exposure ?? 0), { decimals: 0 }) }} всего
-                      </dd>
+                    <div v-if="preflightResult.automatic" class="check__kv-row">
+                      <dt>Автонастройка</dt>
+                      <dd>{{ preflightResult.automatic.folds }} окна · {{ preflightResult.automatic.features.length }} признаков · {{ preflightResult.automatic.horizon_bars * preflightResult.automatic.interval_min }} мин</dd>
                     </div>
                     <div v-if="preflightDataset?.manifest_id" class="check__kv-row">
                       <dt>Набор данных</dt>
@@ -1228,15 +1107,6 @@ watch(
                     </li>
                   </ul>
 
-                  <DonutChart
-                    v-if="preflightCheckSegments.length > 0"
-                    :segments="preflightCheckSegments"
-                    :center-value="`${preflightChecks.length - (preflightCheckSegments[1]?.value ?? 0)} из ${preflightChecks.length}`"
-                    center-label="пройдено"
-                    :description="'Проверки конфигурации: пройдено и с замечаниями'"
-                    :height="120"
-                    legend-position="bottom"
-                  />
                   <ul v-if="preflightErrors.length > 0" class="check__list check__list--error">
                     <li v-for="(item, index) in preflightErrors" :key="`err-${index}`">
                       <CircleAlert :size="12" aria-hidden="true" />
@@ -1257,23 +1127,7 @@ watch(
                     </li>
                   </ul>
 
-                  <ul v-if="presetClamps.length > 0" class="check__list check__list--warn">
-                    <li v-for="(note, index) in presetClamps" :key="`clamp-${index}`">
-                      <CircleAlert :size="12" aria-hidden="true" />
-                      <span>{{ note }}</span>
-                    </li>
-                  </ul>
-
-                  <p v-if="missingDependencies.length > 0" class="check__missing">
-                    Часть алгоритмов недоступна: на сервере не хватает библиотек для их
-                    обучения. Остальные алгоритмы работают.
-                  </p>
-                </template>
-
-                <p v-else class="check__hint u-muted">
-                  Проверка убедится, что данных хватает, модель не заглядывает в будущее,
-                  а выбранный алгоритм доступен.
-                </p>
+</template>
 
                 <p v-if="launchBlockReason" id="lab-launch-reason" class="check__block-reason">
                   {{ launchBlockReason }}
@@ -1329,7 +1183,8 @@ watch(
               <div class="results__meta">
                 <Tag v-if="latestExperiment.status === 'succeeded'" value="Расчёт завершён" severity="secondary" />
                 <StatusIndicator v-else :status="latestExperiment.status" />
-                <Tag v-if="testMetrics?.net_pnl_pct != null && Number.isFinite(Number(testMetrics.net_pnl_pct))"
+                <Tag v-if="testMetrics?.trade_count != null && Number(testMetrics.trade_count)===0" severity="warn" value="Нет сделок"/>
+                <Tag v-else-if="testMetrics?.net_pnl_pct != null && Number.isFinite(Number(testMetrics.net_pnl_pct))"
                   :severity="Number(testMetrics.net_pnl_pct) < 0 ? 'danger' : Number(testMetrics.net_pnl_pct) > 0 ? 'success' : 'secondary'"
                   :value="Number(testMetrics.net_pnl_pct) < 0 ? 'Убыток' : Number(testMetrics.net_pnl_pct) > 0 ? 'Прибыль' : 'Без прибыли'" />
                 <Tag :value="runMeta.algorithm" severity="secondary" />
@@ -1352,6 +1207,8 @@ watch(
               </div>
             </div>
 
+            <p v-if="testMetrics?.trade_count != null && Number(testMetrics.trade_count)===0" class="monitor-warning">Модель не совершила сделок на контрольном периоде. Нулевая доходность — не успешное обучение.</p>
+            <p v-if="cvMetrics?.active_run_fraction != null && Number(cvMetrics.active_run_fraction)<1" class="monitor-warning">Сделки были только в {{ formatPercent(Number(cvMetrics.active_run_fraction), {decimals:0}) }} проверочных запусков. Политика нестабильна.</p>
             <p v-if="trainingReview" class="u-muted">{{ trainingReview }}</p>
             <p v-if="edgeSummary" class="u-muted">{{ edgeSummary }}</p>
             <div class="results__kpis">
@@ -1819,41 +1676,29 @@ watch(
         <TabPanel value="monitor">
           <GlassPanel label="Ход обучения">
             <div v-if="job.data.value" class="monitor">
-              <strong>{{ job.data.value.message || job.data.value.status }}</strong>
-              <progress :value="Number(job.data.value.progress ?? 0)" max="1"/>
+              <div class="monitor-heading">
+                <div><strong>{{ monitor.run || job.data.value.message || job.data.value.status }}</strong><p class="u-muted">{{ monitor.stage || 'Подготовка или проверка' }}{{ monitor.device ? ' · '+monitor.device : '' }}</p></div>
+                <Button v-if="jobRunning" label="Остановить обучение" severity="danger" outlined size="small" :loading="cancelJob.isPending.value" @click="stopTraining"/>
+              </div>
+              <progress :value="Number(job.data.value.progress ?? 0)" max="1" :aria-label="'Общий прогресс обучения'"/>
+              <div class="monitor-kpis">
+                <div><small>Общий прогресс</small><strong>{{ formatPercent(Number(job.data.value.progress ?? 0), {decimals:0}) }}</strong></div>
+                <div><small>Шагов проверено</small><strong>{{ formatInteger(monitor.steps) }}</strong></div>
+                <div><small>Доходность проверки</small><strong>{{ monitor.net===null?'—':formatPercent(monitor.net,{decimals:2}) }}</strong></div>
+                <div><small>Исполнений</small><strong>{{ formatInteger(monitor.fills) }}</strong></div>
+                <div><small>Расходы</small><strong>{{ monitor.fees===undefined?'—':formatMoney(monitor.fees,'RUB',2) }}</strong></div>
+              </div>
+              <p v-if="monitor.fills===0" class="monitor-warning">На последней проверке нет сделок. {{ monitor.entry==='0'?'Модель не запрашивала увеличение позиций.':monitor.entry?'Запросы были, но исполнения не состоялись.':'' }} Нулевой результат не считается успешной торговлей.</p>
+              <p v-else-if="monitor.net!==null && monitor.net<0" class="monitor-warning">Стратегия пока убыточна после расходов. Не используйте этот результат как подтверждение прибыльности.</p>
               <a v-if="jobIsTerminal && liveLogs.data.value?.has_training_trace" :href="'/api/v1/jobs/'+encodeURIComponent(jobId ?? '')+'/training-trace'" download>Скачать журнал решений и сделок</a>
               <p v-if="liveLogs.isError.value" class="u-muted">Журнал недоступен. <Button label="Обновить" text @click="liveLogs.refetch()"/></p>
-              <div v-else class="monitor__logs">
-                <p v-for="(entry,i) in liveLogs.data.value?.items ?? []" :key="i"><span class="u-muted">{{ formatDateTime(entry.created_at) }}</span> {{ entry.message }}</p>
-              </div>
+              <details v-else class="monitor-detail"><summary>Подробный журнал ({{ liveLogs.data.value?.items.length ?? 0 }})</summary>
+                <div class="monitor__logs"><p v-for="(entry,i) in [...(liveLogs.data.value?.items ?? [])].reverse()" :key="i"><span class="u-muted">{{ formatDateTime(entry.created_at) }}</span> {{ entry.message }}</p></div>
+              </details>
             </div>
             <p v-else class="u-muted">Запустите эксперимент на вкладке «Настройка».</p>
           </GlassPanel>
         </TabPanel>
-        <TabPanel value="features">
-          <GlassPanel label="Наборы признаков">
-            <p class="u-muted">Выберите набор для следующего обучения. PPO с временной памятью дополнительно обучает веса признаков внутри нейросети.</p>
-            <div class="feature-cards">
-              <button v-for="preset in featurePresets.data.value ?? []" :key="preset.preset_id" class="feature-card" :aria-pressed="!customGraph && config.preset===preset.preset_id" @click="chooseFeatures(preset.preset_id)">
-                <strong>{{ preset.label }}</strong>
-                <span>{{ preset.description }}</span>
-                <small class="u-muted">{{ preset.feature_ids?.length ?? 0 }} признаков</small>
-              </button>
-            </div>
-            <p v-if="featurePresets.isError.value" class="u-muted">Каталог недоступен. <Button label="Повторить" text @click="featurePresets.refetch()"/></p>
-            <p v-if="customGraph">Применён пользовательский граф. <Button label="Вернуть набор" text @click="chooseFeatures(config.preset)"/></p>
-            <div v-else-if="selectedFeaturePreset" class="feature-summary">
-              <strong>{{ selectedFeaturePreset.label }}</strong>
-              <span>{{ selectedFeaturePreset.feature_ids?.join(' · ') }}</span>
-            </div>
-            <details class="feature-editor" @toggle="showGraph=true">
-              <summary>Расширенный редактор</summary>
-              <FeatureGraphEditor v-if="showGraph" :manifest-id="context.manifestId" @validated="validatedGraph=$event"/>
-              <Button v-if="validatedGraph" label="Применить проверенный граф к обучению" @click="applyGraph()"/>
-            </details>
-          </GlassPanel>
-        </TabPanel>
-
         <!-- ----------------------------------------------------- history -->
         <TabPanel value="history">
           <RetryPanel
@@ -2271,5 +2116,8 @@ watch(
 .feature-summary span{font-size:12px;color:var(--muted)}
 .feature-editor{margin-top:16px}.feature-editor summary{cursor:pointer;color:var(--muted);padding:8px 0}
 .monitor{display:grid;gap:12px}.monitor progress{width:100%;accent-color:var(--focus)}
+.monitor-heading{display:flex;justify-content:space-between;align-items:start;gap:12px;flex-wrap:wrap}.monitor-heading p{margin:4px 0}
+.monitor-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}.monitor-kpis>div{background:var(--surface);border:1px solid var(--border);padding:12px;border-radius:8px;display:grid;gap:7px}.monitor-kpis small{color:var(--muted)}.monitor-kpis strong{font-size:20px;font-variant-numeric:tabular-nums}
+.monitor-warning{border:1px solid var(--warning);color:var(--text);padding:12px;border-radius:8px;margin:0}.monitor-detail summary{cursor:pointer;padding:8px;color:var(--muted)}
 .monitor__logs{max-height:58vh;overflow:auto}.monitor__logs p{margin:0;padding:7px;border-bottom:1px solid var(--border);overflow-wrap:anywhere;font-size:12px}
 </style>

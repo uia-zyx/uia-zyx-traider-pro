@@ -1,0 +1,8 @@
+# Optional CUDA image; build only after the standard dependency image.
+FROM traider-python-deps:local
+ARG TORCH_GPU_VERSION=2.7.1
+ARG TORCH_GPU_INDEX=https://download.pytorch.org/whl/cu128
+RUN uv pip install --python /opt/venv/bin/python --reinstall-package torch --index-url "${TORCH_GPU_INDEX}" "torch==${TORCH_GPU_VERSION}" \
+    && uv pip install --python /opt/venv/bin/python "stable-baselines3==2.7.1" "sb3-contrib==2.7.1" \
+    && /opt/venv/bin/python -c "import torch; assert torch.version.cuda is not None; print(torch.__version__, torch.version.cuda)" \
+    && uv pip check --python /opt/venv/bin/python

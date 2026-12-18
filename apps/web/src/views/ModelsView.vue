@@ -591,12 +591,7 @@ watch(selectedId, () => {
   <div class="workspace">
     <div class="page-head">
       <div class="page-head__title">
-        <p class="page-head__eyebrow">Исследования</p>
         <h1>Модели</h1>
-        <p class="page-head__lead">
-          Сравнение обученных моделей и управление допуском. Допуск открывает только
-          виртуальную торговлю; причина приостановки берётся из журнала решений.
-        </p>
       </div>
       <div class="page-head__actions">
         <Select

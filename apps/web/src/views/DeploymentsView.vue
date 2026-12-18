@@ -81,12 +81,7 @@ function positionMode(row: { config?: Record<string, unknown> }): string {
   <div class="workspace">
     <div class="page-head">
       <div class="page-head__title">
-        <p class="page-head__eyebrow">Виртуальная торговля</p>
         <h1>Развёртывания</h1>
-        <p class="page-head__lead">
-          Модель, счёт и набор в одном контуре. Исполнитель решений отсутствует,
-          реальная торговля закрыта.
-        </p>
       </div>
       <div class="page-head__actions">
         <Button

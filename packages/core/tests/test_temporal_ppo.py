@@ -11,14 +11,14 @@ from traider.research import rl_trainer as RT
 from traider.research import trainer as T
 
 
-def temporal_env(categorical=False):
+def temporal_env(categorical=False, hierarchical=False):
     base = flat_env()
     return rl.PortfolioEnv(
         features=base.features,
         prices=base.prices,
         available=base.available,
         tradable=base.tradable,
-        config=replace(base.config, active_research=True, memory_lags=(1, 3, 6), categorical=categorical),
+        config=replace(base.config, active_research=True, memory_lags=(1, 3, 6), categorical=categorical or hierarchical, hierarchical=hierarchical),
     )
 
 
@@ -52,12 +52,12 @@ def test_causal_memory_and_exact_hold():
     )
 
 
-@pytest.mark.parametrize("categorical", [False, True])
-def test_temporal_ppo_train_save_reload(tmp_path, categorical):
+@pytest.mark.parametrize("categorical,hierarchical", [(False, False), (True, False), (True, True)])
+def test_temporal_ppo_train_save_reload(tmp_path, categorical, hierarchical):
     pytest.importorskip("stable_baselines3")
-    env = temporal_env(categorical)
+    env = temporal_env(categorical, hierarchical)
     adapter = rl.PolicyAdapter("PPO", params={"n_steps": 16, "batch_size": 16, "n_epochs": 1})
-    adapter.fit(env, total_timesteps=64, seed=17, eval_env=temporal_env(categorical))
+    adapter.fit(env, total_timesteps=64, seed=17, eval_env=temporal_env(categorical, hierarchical))
     obs, _ = env.reset()
     action = adapter.predict(obs)
     assert action.shape == env.action_space.shape
@@ -123,3 +123,91 @@ def test_autonomous_horizon_resolves_in_actual_bars():
 
     assert resolve_run_limits("autonomous", {"interval_min": 60})["horizon_bars"] == 6
     assert resolve_run_limits("scalp_policy", {"interval_min": 5})["horizon_bars"] == 6
+
+
+def test_active_research_checkpoint_prefers_executed_policy_not_cash():
+    assert rl.checkpoint_improves(-0.02, True, 0.0, False, prefer_active=True)
+    assert not rl.checkpoint_improves(0.0, False, -0.02, True, prefer_active=True)
+    assert rl.checkpoint_improves(0.0, False, -0.02, True, prefer_active=False)
+    assert not rl.checkpoint_improves(-0.03, True, -0.02, True, prefer_active=True)
+
+
+def test_activity_distinguishes_inaction_from_execution():
+    env = temporal_env()
+    env.reset()
+    env.step(np.zeros(env.config.n_actions))
+    stats = env.metrics()
+    assert stats["trade_count"] == 0
+    assert stats["hold_decisions"] == 1
+    assert stats["entry_requests"] == 0
+    assert stats["activity_status"] == "no_entry"
+
+
+def test_seed_aggregation_reports_inactive_runs():
+    result = RT.aggregate([
+        {"fold": 0, "seed": 17, "metrics": {"trade_count": 0, "net_pnl_pct": 0}},
+        {"fold": 1, "seed": 17, "metrics": {"trade_count": 5, "net_pnl_pct": -0.05}},
+    ])
+    assert result["active_run_fraction"] == 0.5
+    assert result["net_pnl_pct_mean"] == -0.025
+
+
+def test_training_device_selection(monkeypatch):
+    from traider.errors import ValidationError
+
+    monkeypatch.setattr(rl, "gpu_available", lambda: False)
+    assert rl.resolve_training_device("auto") == "cpu"
+    assert rl.resolve_training_device("cpu") == "cpu"
+    with pytest.raises(ValidationError, match="GPU недоступен"):
+        rl.resolve_training_device("cuda")
+    monkeypatch.setattr(rl, "gpu_available", lambda: True)
+    assert rl.resolve_training_device("auto") == "cuda"
+    assert rl.resolve_training_device("cuda") == "cuda"
+
+
+def test_temporal_small_revision_is_not_hard_blocked():
+    env = temporal_env()
+    env.reset()
+    action = np.zeros(env.config.n_actions)
+    action[0] = 1
+    action[-1] = 0.25
+    assert env.action_to_targets(action)[0] > 0
+
+def test_hierarchical_action_no_unrelated_rebalancing():
+    env = temporal_env(hierarchical=True)
+    obs, _ = env.reset()
+    n = env.n_instruments
+    obs[-3*n-2:-2*n-2] = [0.2, 0.3]
+    obs[-2] = 0.5
+    assert np.allclose(rl.hierarchical_action(0, obs, n), [0.325, 0.3, 0, 1])
+    assert np.allclose(rl.hierarchical_action(5, obs, n), [0, 0.3, 0, 1])
+    assert np.allclose(rl.hierarchical_action(6*n+1, obs, n), 0)
+    obs[-n-2] = 0
+    assert np.allclose(rl.hierarchical_action(0, obs, n), 0)
+
+
+def test_hierarchical_policy_masks_impossible_actions():
+    torch = pytest.importorskip("torch")
+    from traider.research.attention import HierarchicalEncoder
+    env = temporal_env(hierarchical=True)
+    obs, _ = env.reset()
+    n = env.n_instruments
+    policy = HierarchicalEncoder(n, env.config.n_features, 1+len(env.config.memory_lags))
+    obs[-n-2] = 0
+    with torch.no_grad():
+        logits, value = policy(torch.tensor(obs[None], dtype=torch.float32))
+    assert logits.shape == (1, 6*n+2)
+    assert torch.isfinite(value).all()
+    assert (logits[0,:6] < -1e8).all()  # unavailable asset
+    assert (logits[0,9:12] < -1e8).all()  # cannot sell absent position
+    assert logits[0,6:9].min() > -1e8  # can buy second asset
+    assert logits[0,-2] < -1e8  # cannot flatten empty portfolio
+    assert logits[0,-1] > -1e8
+
+
+def test_multiscale_candidates_prefix_invariant():
+    frame = _dataset_frame(steps=100)
+    ids = ["ret_12", "ret_24", "ret_36", "ret_72"]
+    full = F.compute_features(frame, ids)
+    cutoff = frame["ts"].unique().sort()[90]
+    assert F.compute_features(frame.filter(frame["ts"] <= cutoff), ids).equals(full.filter(full["ts"] <= cutoff))

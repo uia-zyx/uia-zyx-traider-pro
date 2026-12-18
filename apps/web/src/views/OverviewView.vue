@@ -311,9 +311,7 @@ const anyPending = computed(
     <!-- ------------------------------------------------------- page head -->
     <div class="page-head">
       <div class="page-head__title">
-        <p class="page-head__eyebrow">Рабочее пространство</p>
         <h1>Обзор</h1>
-        <p class="page-head__lead">Рынок, исследования и капитал.</p>
       </div>
       <div class="page-head__actions">
         <FreshnessIndicator
@@ -524,25 +522,21 @@ const anyPending = computed(
           <button type="button" class="quick__item" @click="goToScreener">
             <Funnel :size="16" aria-hidden="true" />
             <span class="quick__label">Найти акции</span>
-            <span class="quick__hint u-muted">Отбор по ожидаемой доходности</span>
             <ArrowRight :size="14" aria-hidden="true" class="quick__arrow" />
           </button>
           <button type="button" class="quick__item" @click="goToLab">
             <FlaskConical :size="16" aria-hidden="true" />
             <span class="quick__label">Обучить модель</span>
-            <span class="quick__hint u-muted">Скользящая проверка на независимом периоде</span>
             <ArrowRight :size="14" aria-hidden="true" class="quick__arrow" />
           </button>
           <button type="button" class="quick__item" @click="goToTerminal">
             <ChartCandlestick :size="16" aria-hidden="true" />
             <span class="quick__label">Открыть терминал</span>
-            <span class="quick__hint u-muted">График и виртуальные заявки</span>
             <ArrowRight :size="14" aria-hidden="true" class="quick__arrow" />
           </button>
           <button type="button" class="quick__item" @click="goToData">
             <Database :size="16" aria-hidden="true" />
             <span class="quick__label">Подготовить рынок</span>
-            <span class="quick__hint u-muted">MOEX ISS: свечи и справочник</span>
             <ArrowRight :size="14" aria-hidden="true" class="quick__arrow" />
           </button>
         </div>
@@ -1217,10 +1211,8 @@ const anyPending = computed(
 .quick__item {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) 16px;
-  grid-template-rows: auto auto;
-  grid-template-areas:
-    'icon label arrow'
-    'icon hint arrow';
+  grid-template-rows: auto;
+  grid-template-areas: 'icon label arrow';
   align-items: center;
   gap: 1px 10px;
   padding: 12px 2px;

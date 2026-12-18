@@ -587,12 +587,6 @@ const broker = computed(() => allAccounts.value.find(a=>a.kind==='registry' && a
               <ShieldCheck :size="15" aria-hidden="true" class="u-muted" />
             </div>
 
-            <p class="check__hint u-muted">
-              Проверка пересчитывает цепочку контрольных сумм и баланс по журналу операций
-              и сравнивает его с текущим состоянием счёта «{{ selectedAccount.name }}».
-              Проверка ничего не меняет.
-            </p>
-
             <Button
               label="Проверить журнал"
               severity="secondary"
@@ -678,11 +672,6 @@ const broker = computed(() => allAccounts.value.find(a=>a.kind==='registry' && a
               <h3 class="u-grow">Сверка</h3>
               <Scale :size="15" aria-hidden="true" class="u-muted" />
             </div>
-
-            <p class="check__hint u-muted">
-              Отчёт о сверке журнала, денег и позиций с состоянием счёта. Только чтение:
-              сверка не исправляет данные и не отправляет заявки.
-            </p>
 
             <Button
               label="Сформировать отчёт"

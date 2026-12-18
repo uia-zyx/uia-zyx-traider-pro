@@ -89,6 +89,8 @@ def capabilities() -> CapabilitiesResponse:
     settings = get_settings()
     from ..research.registry import ALGORITHM_CATALOG
 
+    from ..research.rl import gpu_available
+
     available = [entry.algorithm_id for entry in ALGORITHM_CATALOG if entry.status == "available"]
     return CapabilitiesResponse(
         environment=settings.environment,
@@ -108,6 +110,7 @@ def capabilities() -> CapabilitiesResponse:
             "screener": True,
             "feature_graph": True,
             "training": True,
+            "gpu_training": gpu_available(),
             "bcs_live": False,
             "bcs_sandbox": False,
             "outbox": True,

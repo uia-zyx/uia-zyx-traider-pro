@@ -56,15 +56,15 @@ const accent = computed(() => {
   justify-content: center;
   gap: var(--space-2);
   text-align: center;
-  padding: var(--space-8) var(--space-4);
-  min-height: 180px;
+  padding: var(--space-4) var(--space-3);
+  min-height: 138px;
   border: 1px dashed var(--border);
   border-radius: var(--radius-lg);
   background: transparent;
 }
 
 .empty--compact {
-  min-height: 120px;
+  min-height: 84px;
   padding: var(--space-4) var(--space-3);
 }
 
