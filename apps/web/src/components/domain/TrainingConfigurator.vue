@@ -50,10 +50,10 @@ export interface TrainingConfig {
 export function defaults(): TrainingConfig {
   return {
     goal: '',
-    algorithm: 'Ridge',
-    preset: 'technical',
+    algorithm: 'PPO',
+    preset: 'adaptive',
     nFolds: 4,
-    horizonBars: 3,
+    horizonBars: 72,
     embargoBars: 1,
     testFraction: 0.2,
     riskProfile: 'default',
@@ -65,8 +65,8 @@ export function defaults(): TrainingConfig {
     slippageBps: 2,
     topK: 5,
     maxTrials: 1,
-    researchPreset: 'control',
-    params: {},
+    researchPreset: 'autonomous',
+    params: { architecture: 'temporal', total_timesteps: 32768, seeds: 3 },
   }
 }
 </script>
@@ -174,8 +174,8 @@ const researchPresetFacts = computed(() => {
     { label: 'Бар / удержание', value: `${item.bar_min} мин / ${item.bar_min * item.horizon_bars} мин` },
     { label: 'Пересмотр', value: `${item.rebalance_bars} бар(ов)` },
     { label: 'Позиций / доля / всего', value: `${item.max_positions} / ${Math.round(item.position_cap * 100)} % / ${Math.round(item.gross_cap * 100)} %` },
-    { label: 'Риск до стопа на сделку', value: `${(item.risk_per_trade * 100).toFixed(2)} %` },
-    { label: 'Дневной стоп / просадка', value: `${(item.daily_loss_trigger * 100).toFixed(1)} % / ${(item.drawdown_trigger * 100).toFixed(1)} %` },
+    { label: 'Гипотеза риска до стопа', value: `${(item.risk_per_trade * 100).toFixed(2)} %` },
+    { label: 'Исследовательские пороги убытка', value: `${(item.daily_loss_trigger * 100).toFixed(1)} % / ${(item.drawdown_trigger * 100).toFixed(1)} %` },
     { label: 'Буфер сверх затрат', value: `${item.edge_buffer_bps} б.п.` },
     { label: 'Модели', value: item.models.join(', ') },
   ]
@@ -184,6 +184,7 @@ const researchPresetFacts = computed(() => {
 /* ---------------------------------------------------------------- fallbacks */
 
 const FALLBACK_PRESETS = [
+  {label:'Адаптивный',value:'adaptive'}, {label:'Спекулятивные акции',value:'speculative'}, {label:'Скальпинг',value:'scalping'}, {label:'Внутридневная торговля',value:'intraday'}, {label:'Пробои',value:'breakout'},
   { label: 'Базовый', value: 'basic' },
   { label: 'Технический', value: 'technical' },
   { label: 'Портфельный', value: 'portfolio' },
@@ -346,6 +347,21 @@ const trainingDisabled = computed(() => {
 
 /* --------------------------------------------------------- presets & risk */
 
+const featureForResearch: Record<string, string> = {
+  control: 'basic', breakout_5: 'breakout', momentum_15: 'speculative',
+  vwap_5: 'mean_reversion', vwap_15: 'mean_reversion', rotation_30: 'intraday', autonomous: 'adaptive', scalp_policy:'scalping', intraday_policy:'intraday', focus_policy:'speculative',
+}
+function chooseResearchPreset(value: string) {
+  const item = researchPresetOptions.value.find(o=>o.value===value)?.item
+  const algorithm = item?.family==='portfolio' && !item.models.includes(config.value.algorithm) ? 'PPO' : config.value.algorithm
+  config.value = { ...config.value, researchPreset:value,
+    preset: featureForResearch[value] ?? config.value.preset,
+    algorithm,
+    params: algorithm===config.value.algorithm ? config.value.params : {},
+    topK: item?.max_positions ?? config.value.topK,
+    horizonBars: item ? Math.max(1, Math.floor(item.bar_min * item.horizon_bars / intervalMin.value)) : config.value.horizonBars,
+  }
+}
 const presetOptions = computed(() => {
   const items = presetsQuery.data.value ?? []
   if (items.length > 0) {
@@ -460,7 +476,7 @@ function selectTask(task: string): void {
 watch(
   algorithmOptions,
   (options) => {
-    if (options.length === 0) return
+    if (options.length === 0 || algorithmsQuery.isPending.value) return
     if (options.some((option) => option.value === config.value.algorithm)) return
     const firstAvailable = options.find((option) => !option.disabled)
     if (firstAvailable) config.value = { ...config.value, algorithm: firstAvailable.value }
@@ -604,7 +620,7 @@ defineExpose({ isValid, errors })
 
 <template>
   <div class="configurator">
-    <Accordion :multiple="true" :value="['dataset', 'model', 'money', 'validation']">
+    <Accordion :multiple="true" :value="['model']">
       <!-- --------------------------------------------------------- dataset -->
       <AccordionPanel value="dataset">
         <AccordionHeader>
@@ -687,19 +703,18 @@ defineExpose({ isValid, errors })
               option-disabled="disabled"
               :loading="researchPresetsQuery.isPending.value"
               class="field__control"
-              @update:model-value="(value) => (config = { ...config, researchPreset: String(value ?? 'control') })"
+              @update:model-value="(value) => chooseResearchPreset(String(value ?? 'control'))"
             />
             <p v-if="researchPresetNote" class="field__hint u-muted">{{ researchPresetNote }}</p>
-            <dl v-if="researchPresetFacts.length > 0" class="costs">
-              <div v-for="row in researchPresetFacts" :key="row.label" class="costs__row">
-                <dt>{{ row.label }}</dt>
-                <dd>{{ row.value }}</dd>
-              </div>
-            </dl>
-            <p class="field__hint u-muted">
-              Пресеты — стартовые гипотезы для исторической проверки, а не подтверждённые
-              стратегии. Кредитное плечо, короткие позиции и автоматический допуск отключены.
-            </p>
+            <details v-if="researchPresetFacts.length > 0" class="advanced-params">
+              <summary>Параметры пресета</summary>
+              <dl class="costs advanced-params__grid">
+                <div v-for="row in researchPresetFacts" :key="row.label" class="costs__row">
+                  <dt>{{ row.label }}</dt><dd>{{ row.value }}</dd>
+                </div>
+              </dl>
+              <p class="u-muted">Только историческое исследование. Без плеча и коротких позиций.</p>
+            </details>
           </div>
 
           <div class="field">
@@ -756,7 +771,7 @@ defineExpose({ isValid, errors })
 
           <!-- Parameters come from the server schema: no hand-written JSON. -->
           <div v-if="algorithmParams.length > 0" class="grid-2">
-            <div v-for="param in algorithmParams" :key="param.name" class="field">
+            <div v-for="param in algorithmParams.filter(p=>['total_timesteps','seeds','architecture'].includes(p.name))" :key="param.name" class="field">
               <label class="field__label" :for="`train-param-${param.name}`">
                 {{ param.label }}
               </label>
@@ -782,7 +797,9 @@ defineExpose({ isValid, errors })
                 v-else-if="param.kind === 'enum'"
                 :id="`train-param-${param.name}`"
                 :model-value="param.value"
-                :options="param.options ?? []"
+                :options="param.name === 'architecture' ? (param.options ?? []).map(v=>({label:v==='temporal'?'Временная память и эксперты':v==='categorical'?'Выбор акции, денег или удержания':'Внимание между акциями',value:v})) : param.options ?? []"
+                :option-label="param.name === 'architecture' ? 'label' : undefined"
+                :option-value="param.name === 'architecture' ? 'value' : undefined"
                 class="field__control"
                 @update:model-value="(value) => updateParam(param.name, value)"
               />
@@ -790,6 +807,49 @@ defineExpose({ isValid, errors })
             </div>
           </div>
 
+          <p v-if="['PPO','SAC','TD3'].includes(config.algorithm)" class="field__hint u-muted">
+            Бюджет до {{ formatInteger(Number(config.params.total_timesteps ?? 32768) * config.nFolds * Number(config.params.seeds ?? 1)) }} решений на фолдах и запусках. Время зависит от объёма истории и скорости устройства.
+          </p>
+          <details v-if="algorithmParams.some(p=>!['total_timesteps','seeds','architecture'].includes(p.name))" class="advanced-params">
+            <summary>Гиперпараметры модели</summary>
+          <div class="grid-2 advanced-params__grid">
+            <div v-for="param in algorithmParams.filter(p=>!['total_timesteps','seeds','architecture'].includes(p.name))" :key="param.name" class="field">
+              <label class="field__label" :for="`train-param-${param.name}`">
+                {{ param.label }}
+              </label>
+              <InputNumber
+                v-if="param.kind === 'int' || param.kind === 'float'"
+                :id="`train-param-${param.name}`"
+                :model-value="Number(param.value)"
+                :min="param.minimum ?? undefined"
+                :max="param.maximum ?? undefined"
+                :step="param.step ?? (param.kind === 'int' ? 1 : 0.001)"
+                :max-fraction-digits="param.kind === 'int' ? 0 : 6"
+                show-buttons
+                class="field__control"
+                @update:model-value="(value) => updateParam(param.name, Number(value ?? param.default))"
+              />
+              <ToggleSwitch
+                v-else-if="param.kind === 'bool'"
+                :id="`train-param-${param.name}`"
+                :model-value="Boolean(param.value)"
+                @update:model-value="(value) => updateParam(param.name, Boolean(value))"
+              />
+              <Select
+                v-else-if="param.kind === 'enum'"
+                :id="`train-param-${param.name}`"
+                :model-value="param.value"
+                :options="param.name === 'architecture' ? (param.options ?? []).map(v=>({label:v==='temporal'?'Временная память и эксперты':v==='categorical'?'Выбор акции, денег или удержания':'Внимание между акциями',value:v})) : param.options ?? []"
+                :option-label="param.name === 'architecture' ? 'label' : undefined"
+                :option-value="param.name === 'architecture' ? 'value' : undefined"
+                class="field__control"
+                @update:model-value="(value) => updateParam(param.name, value)"
+              />
+              <p v-if="param.help" class="field__hint u-muted">{{ param.help }}</p>
+            </div>
+          </div>
+
+          </details>
           <div v-if="selectedSchema?.limitations?.length" class="field__note">
             <CircleAlert :size="14" aria-hidden="true" />
             <div>
@@ -825,7 +885,7 @@ defineExpose({ isValid, errors })
               <p v-if="errors.topK" class="field__error">{{ errors.topK }}</p>
             </div>
 
-            <div class="field">
+            <div v-if="!['PPO','SAC','TD3'].includes(config.algorithm)" class="field">
               <label class="field__label" for="train-trials">Число испытаний</label>
               <InputNumber
                 id="train-trials"
@@ -877,7 +937,7 @@ defineExpose({ isValid, errors })
             />
             <p class="field__hint u-muted">
               Готовый набор признаков. Свои признаки можно собрать на вкладке «Признаки» —
-              они важнее выбранного набора.
+              выбранный на вкладке набор применяется при запуске.
             </p>
             <p v-if="presetsFallbackNote" class="field__hint u-muted">{{ presetsFallbackNote }}</p>
             <p v-if="errors.preset" class="field__error">{{ errors.preset }}</p>
@@ -1337,4 +1397,5 @@ defineExpose({ isValid, errors })
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.advanced-params{border:1px solid var(--border);border-radius:8px;padding:10px}.advanced-params summary{cursor:pointer;color:var(--muted)}.advanced-params__grid{margin-top:12px}
 </style>

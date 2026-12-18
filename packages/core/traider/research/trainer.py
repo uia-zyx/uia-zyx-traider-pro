@@ -625,6 +625,7 @@ def build_panel(
     use_cache: bool = True,
     lots_by_instrument: dict[str, int] | None = None,
     interval_min: int | None = None,
+    policy_observations_only: bool = False,
 ) -> Panel:
     """Compute causal features + isolated labels and align them into a panel."""
     bar_features = [fid for fid in feature_ids if F.FEATURE_SPECS[fid].source == "bars"]
@@ -632,12 +633,12 @@ def build_panel(
         observations = G.compute_graph(
             frame, graph, dataset_hash=dataset_hash, horizon=horizon_bars, use_cache=use_cache
         )
-        labels = G.compute_graph_labels(
+        labels = None if policy_observations_only else G.compute_graph_labels(
             frame, graph, dataset_hash=dataset_hash, use_cache=use_cache
         )
     else:
         observations = F.compute_features(frame, bar_features, trim=True)
-        labels = F.compute_labels(frame, horizon_bars=horizon_bars)
+        labels = None if policy_observations_only else F.compute_labels(frame, horizon_bars=horizon_bars)
     if observations.height == 0:
         raise ValidationError(
             "после warmup не осталось наблюдений",
@@ -646,23 +647,26 @@ def build_panel(
         )
     if interval_min is not None:
         observations = align_published_features(observations, frame, feature_ids, interval_min)
-    label_frame = labels.select(
-        ["instrument_id", "ts", "label", "label_available_at"]
-    )
-    # Sort by *time first*: cross-sectional ranking groups rows by timestamp, so
-    # the rows of one moment must be contiguous. Sorting by instrument first
-    # (the previous behaviour) interleaved the moments and made
-    # ``_group_sizes`` split a single timestamp into several groups.
-    merged = observations.join(
-        label_frame, on=["instrument_id", "ts"], how="inner"
-    ).sort(["ts", "instrument_id"])
+    if policy_observations_only:
+        # RL receives reward from execution. Future target availability must
+        # never determine which instruments are visible to the policy.
+        # The split operates on observation timestamps with an explicit purge.
+        merged = observations.with_columns(
+            pl.lit(0.0).alias("label"),
+            pl.col("ts").alias("label_available_at"),
+        ).sort(["ts", "instrument_id"])
+    else:
+        label_frame = labels.select(["instrument_id", "ts", "label", "label_available_at"])
+        merged = observations.join(label_frame, on=["instrument_id", "ts"], how="inner").sort(
+            ["ts", "instrument_id"]
+        )
     if merged.height == 0:
         raise ValidationError(
             "после соединения признаков и меток не осталось строк",
             code="empty_labeled_panel",
-            details={"observations": observations.height, "labels": labels.height},
+            details={"observations": observations.height, "labels": labels.height if labels is not None else 0},
         )
-    present = [fid for fid in feature_ids if fid in merged.columns]
+    present = [fid for fid in feature_ids if fid in merged.columns and F.FEATURE_SPECS[fid].source == "bars"]
     if not present:
         raise ValidationError(
             "ни один признак не попал в панель",

@@ -62,7 +62,8 @@ import FreshnessIndicator from '@/components/ui/FreshnessIndicator.vue'
 import JobProgress from '@/components/domain/JobProgress.vue'
 import BarChart from '@/components/charts/BarChart.vue'
 import DonutChart from '@/components/charts/DonutChart.vue'
-import { useDatasets, useExperiments, useJob } from '@/api/queries'
+import type { FeatureGraph } from '@/api/types'
+import { useDatasets, useExperiments, useJob, useFeatureGraphPresets, useJobLogs } from '@/api/queries'
 import { usePreflightRun, useSubmitJob } from '@/api/mutations'
 import { useContextStore } from '@/stores/context'
 import { useTasksStore } from '@/stores/tasks'
@@ -95,6 +96,21 @@ const tasks = useTasksStore()
 /* ------------------------------------------------------------------ state */
 
 const config = ref<TrainingConfig>(configDefaults())
+const customGraph = ref<FeatureGraph|null>(null)
+const validatedGraph = ref<FeatureGraph|null>(null)
+const featurePresets = useFeatureGraphPresets()
+const selectedFeaturePreset = computed(()=>featurePresets.data.value?.find(p=>p.preset_id===config.value.preset))
+watch(()=>config.value.preset,()=>{customGraph.value=null;validatedGraph.value=null})
+function chooseFeatures(preset:string) {
+  customGraph.value=null
+  config.value={...config.value,preset}
+  onConfigChanged()
+}
+function applyGraph() {
+  if (!validatedGraph.value) return
+  customGraph.value=validatedGraph.value
+  onConfigChanged()
+}
 const activeResearch = ref(true)
 
 /** Incremented on every config change; the validated revision is tied to it. */
@@ -135,6 +151,7 @@ const preflightPayload = computed<PreflightRequest>(() => ({
   dataset: context.manifestId ?? '',
   algorithms: [config.value.algorithm],
   preset: config.value.preset,
+  graph: customGraph.value ?? undefined,
   n_folds: config.value.nFolds,
   horizon_bars: config.value.horizonBars,
   embargo_bars: config.value.embargoBars,
@@ -254,12 +271,14 @@ function onConfigChanged(): void {
   selectedExperimentId.value = null
 }
 
-function runPreflight(): void {
+function runPreflight(autoLaunch=false): void {
   if (!context.manifestId) return
+  const checkedRevision = revision.value
   preflightMutation.mutate(preflightPayload.value, {
     onSuccess: (result) => {
       preflightResult.value = result
-      validatedRevision.value = revision.value
+      validatedRevision.value = checkedRevision
+      if (autoLaunch && result.ready && checkedRevision===revision.value) launchTraining(true)
     },
     onError: () => {
       preflightResult.value = null
@@ -273,6 +292,7 @@ function runPreflight(): void {
 const jobId = ref<string | null>(null)
 const jobIdRef = computed(() => jobId.value)
 const job = useJob(jobIdRef, { refetchInterval: 5000 })
+const liveLogs = useJobLogs(jobIdRef)
 
 const jobIsTerminal = computed(
   () =>
@@ -292,8 +312,8 @@ const jobResult = computed<Record<string, unknown> | null>(() => {
 const launchBlockReason = computed(() => {
   if (!context.manifestId) return 'Не выбран набор данных — выберите его на экране «Данные»'
   if (preflightMutation.isPending.value) return 'Идёт проверка конфигурации'
-  if (!preflightResult.value) return 'Сначала подготовьте и проверьте конфигурацию'
-  if (!preflightFresh.value) return 'Конфигурация изменилась — проверьте её заново'
+  if (!preflightResult.value) return 'При запуске сервер проверит параметры автоматически'
+  if (!preflightFresh.value) return 'Конфигурация изменилась — при запуске проверим её заново'
   if (!ready.value) return 'Проверка не пройдена — смотрите ошибки ниже'
   if (jobRunning.value) return 'Обучение уже выполняется'
   if (submitJob.isPending.value) return 'Запуск…'
@@ -318,12 +338,12 @@ const isPortfolioTask = computed(() => ['PPO', 'SAC', 'TD3'].includes(config.val
 const jobRequestBody = computed<Record<string, unknown>>(() => {
   const request = preflightPayload.value
   const shared = {
-    dataset: request.dataset, preset: request.preset, n_folds: request.n_folds,
+    dataset: request.dataset, preset: request.preset, graph: request.graph, n_folds: request.n_folds,
     horizon_bars: request.horizon_bars, test_fraction: request.test_fraction,
     initial_cash: request.capital, buy_bps: request.buy_bps, sell_bps: request.sell_bps,
     slippage_bps: request.slippage_bps, interval_min: request.interval_min,
     active_research: request.active_research, research_preset: request.research_preset,
-    top_k: request.top_k, params: request.params,
+    top_k: request.top_k, risk_profile: request.risk_profile, params: request.params,
   }
   return isPortfolioTask.value ? {
     ...shared, algorithm: config.value.algorithm,
@@ -335,8 +355,8 @@ const jobRequestBody = computed<Record<string, unknown>>(() => {
   }
 })
 
-function launchTraining(): void {
-  if (!canLaunch.value) return
+function launchTraining(verified=false): void {
+  if ((!verified && !canLaunch.value) || jobRunning.value || submitJob.isPending.value) return
   const portfolio = isPortfolioTask.value
   submitJob.mutate(
     {
@@ -1024,7 +1044,7 @@ function repeatRun(): void {
   runPreflight()
 }
 
-const featuresValidated = ref(false)
+const showGraph = ref(false)
 
 /* watch the job: when it finishes, refresh the experiment list once. */
 watch(jobIsTerminal, (terminal) => {
@@ -1061,10 +1081,10 @@ watch(
       <div class="page-head__actions">
         <Button
           label="Обучить модель"
-          :loading="submitJob.isPending.value"
-          :disabled="!canLaunch"
+          :loading="submitJob.isPending.value || preflightMutation.isPending.value"
+          :disabled="!context.manifestId || jobRunning || submitJob.isPending.value || preflightMutation.isPending.value"
           :aria-describedby="launchBlockReason ? 'lab-launch-reason' : undefined"
-          @click="launchTraining"
+          @click="ready ? launchTraining() : runPreflight(true)"
         >
           <template #icon><Play :size="15" aria-hidden="true" /></template>
         </Button>
@@ -1074,6 +1094,7 @@ watch(
     <Tabs v-model:value="activeTab">
       <TabList>
         <Tab value="setup">Настройка</Tab>
+        <Tab value="monitor">Обучение</Tab>
         <Tab value="results">Результаты</Tab>
         <Tab value="report">Отчёт о торговле</Tab>
         <Tab value="features">Признаки</Tab>
@@ -1091,7 +1112,7 @@ watch(
                   Активное исследование
                 </label>
                 <p v-if="activeResearch && config.algorithm==='PPO'" class="u-muted">
-                  Портфельный PPO сравнивает акции и выбирает долю денег. От двух полных циклов обучения доступны исследование и повтор убыточных сессий. Частые сделки увеличивают расходы.
+                  PPO самостоятельно выбирает бумаги, долю денег и удержание позиции. Временная архитектура использует четыре снимка рынка и обучается по этапам.
                 </p>
                 <p v-else-if="activeResearch" class="u-muted">Пересмотр на каждом баре без лимита оборота. Расходы могут вырасти.</p>
                 <TrainingConfigurator v-model="config" @changed="onConfigChanged" />
@@ -1131,7 +1152,7 @@ watch(
                   :loading="preflightMutation.isPending.value"
                   :disabled="!context.manifestId"
                   class="check__button"
-                  @click="runPreflight"
+                  @click="runPreflight()"
                 >
                   <template #icon><ShieldCheck :size="15" aria-hidden="true" /></template>
                 </Button>
@@ -1795,19 +1816,42 @@ watch(
           </div>
         </TabPanel>
 
-        <!-- ---------------------------------------------------- features -->
+        <TabPanel value="monitor">
+          <GlassPanel label="Ход обучения">
+            <div v-if="job.data.value" class="monitor">
+              <strong>{{ job.data.value.message || job.data.value.status }}</strong>
+              <progress :value="Number(job.data.value.progress ?? 0)" max="1"/>
+              <a v-if="jobIsTerminal && liveLogs.data.value?.has_training_trace" :href="'/api/v1/jobs/'+encodeURIComponent(jobId ?? '')+'/training-trace'" download>Скачать журнал решений и сделок</a>
+              <p v-if="liveLogs.isError.value" class="u-muted">Журнал недоступен. <Button label="Обновить" text @click="liveLogs.refetch()"/></p>
+              <div v-else class="monitor__logs">
+                <p v-for="(entry,i) in liveLogs.data.value?.items ?? []" :key="i"><span class="u-muted">{{ formatDateTime(entry.created_at) }}</span> {{ entry.message }}</p>
+              </div>
+            </div>
+            <p v-else class="u-muted">Запустите эксперимент на вкладке «Настройка».</p>
+          </GlassPanel>
+        </TabPanel>
         <TabPanel value="features">
-          <FeatureGraphEditor
-            :manifest-id="context.manifestId"
-            @validated="featuresValidated = true"
-          />
-          <p class="lab__features-note u-muted">
-            Здесь можно собрать и проверить собственный набор признаков. Обучение
-            запускается по набору из настроек.
-          </p>
-          <p v-if="featuresValidated" class="lab__features-note u-muted">
-            Граф проверен. Проверка графа не меняет конфигурацию обучения ниже.
-          </p>
+          <GlassPanel label="Наборы признаков">
+            <p class="u-muted">Выберите набор для следующего обучения. PPO с временной памятью дополнительно обучает веса признаков внутри нейросети.</p>
+            <div class="feature-cards">
+              <button v-for="preset in featurePresets.data.value ?? []" :key="preset.preset_id" class="feature-card" :aria-pressed="!customGraph && config.preset===preset.preset_id" @click="chooseFeatures(preset.preset_id)">
+                <strong>{{ preset.label }}</strong>
+                <span>{{ preset.description }}</span>
+                <small class="u-muted">{{ preset.feature_ids?.length ?? 0 }} признаков</small>
+              </button>
+            </div>
+            <p v-if="featurePresets.isError.value" class="u-muted">Каталог недоступен. <Button label="Повторить" text @click="featurePresets.refetch()"/></p>
+            <p v-if="customGraph">Применён пользовательский граф. <Button label="Вернуть набор" text @click="chooseFeatures(config.preset)"/></p>
+            <div v-else-if="selectedFeaturePreset" class="feature-summary">
+              <strong>{{ selectedFeaturePreset.label }}</strong>
+              <span>{{ selectedFeaturePreset.feature_ids?.join(' · ') }}</span>
+            </div>
+            <details class="feature-editor" @toggle="showGraph=true">
+              <summary>Расширенный редактор</summary>
+              <FeatureGraphEditor v-if="showGraph" :manifest-id="context.manifestId" @validated="validatedGraph=$event"/>
+              <Button v-if="validatedGraph" label="Применить проверенный граф к обучению" @click="applyGraph()"/>
+            </details>
+          </GlassPanel>
         </TabPanel>
 
         <!-- ----------------------------------------------------- history -->
@@ -2219,4 +2263,13 @@ watch(
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.feature-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:12px 0}
+.feature-card{text-align:left;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;display:grid;gap:6px;cursor:pointer}
+.feature-card[aria-pressed=true]{background:var(--selected);border-color:var(--focus)}
+.feature-card span,.feature-card small{font-size:12px;line-height:1.45}
+.feature-summary{display:grid;gap:6px;background:var(--canvas);padding:12px;border-radius:8px;overflow-wrap:anywhere}
+.feature-summary span{font-size:12px;color:var(--muted)}
+.feature-editor{margin-top:16px}.feature-editor summary{cursor:pointer;color:var(--muted);padding:8px 0}
+.monitor{display:grid;gap:12px}.monitor progress{width:100%;accent-color:var(--focus)}
+.monitor__logs{max-height:58vh;overflow:auto}.monitor__logs p{margin:0;padding:7px;border-bottom:1px solid var(--border);overflow-wrap:anywhere;font-size:12px}
 </style>

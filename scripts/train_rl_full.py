@@ -104,6 +104,8 @@ def main() -> None:
         graph=graph,
         dataset_hash=dataset_hash,
         lots_by_instrument=T._manifest_lots(manifest),
+        interval_min=config.interval_min,
+        policy_observations_only=True,
     )
     features, volumes = RT.dense_arrays(panel)
     print(

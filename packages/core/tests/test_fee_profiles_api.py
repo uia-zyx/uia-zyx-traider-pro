@@ -105,14 +105,14 @@ def test_negative_rate_is_rejected_with_a_field(client: TestClient) -> None:
     assert body["field_errors"][0]["field"] == "buy_bps"
 
 
-def test_presets_include_control_and_four_hypotheses(client: TestClient) -> None:
+def test_presets_include_control_and_autonomous_hypotheses(client: TestClient) -> None:
     response = client.get("/api/v1/research/presets")
     assert response.status_code == 200
     body = response.json()
     assert body["ui_default"] == "control"
     items = body["items"]
-    assert len(items) == 5
-    assert sum(1 for item in items if item["aggressive"]) == 4
+    assert len(items) == 9
+    assert sum(1 for item in items if item["aggressive"]) == 8
     assert items[0]["preset_id"] == "control"
     assert all(item["available"] for item in items)
     assert "реальная торговля отключена" in body["note"].lower()

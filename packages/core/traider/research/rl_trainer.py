@@ -220,8 +220,9 @@ def config_from_request(payload: dict[str, Any]) -> RLConfig:
     # The preset also owns the exposure ceiling: a policy trained under "Контроль"
     # must not take a 25 % single position because the browser asked for it.
     preset_limits = resolved.get("risk_limits") or {}
-    position_cap = _number(payload, "max_position_weight", 0.20)
-    gross_cap = _number(payload, "max_gross_exposure", 0.85)
+    # Match the chosen preset instead of quietly capping it at the old defaults.
+    position_cap = _number(payload, "max_position_weight", float(preset_limits.get("max_position_weight", 0.20)))
+    gross_cap = _number(payload, "max_gross_exposure", float(preset_limits.get("max_gross_exposure", 0.85)))
     if preset_limits:
         position_cap = min(position_cap, float(preset_limits.get("max_position_weight", position_cap)))
         gross_cap = min(gross_cap, float(preset_limits.get("max_gross_exposure", gross_cap)))
@@ -351,6 +352,9 @@ def normalize_features(
             "mean": np.zeros(features.shape[-1], dtype=np.float64),
             "scale": np.ones(features.shape[-1], dtype=np.float64),
             "n_train": 0,
+            "keep": np.ones(features.shape[-1], dtype=bool),
+            "clip": 8,
+            "fitted_on": "train_only",
         }
         return features.copy(), stats
     train_matrix = np.asarray(panel.matrix[rows], dtype=np.float64)
@@ -363,21 +367,25 @@ def normalize_features(
     # instead of turning it into NaN or amplifying rounding noise.
     std = np.nan_to_num(std, nan=0.0, posinf=0.0, neginf=0.0)
     scale = np.where(std > 1e-12, std, 1.0)
-    result = features.copy()
-    observed_steps = np.asarray(panel.step_index, dtype=np.int64)
-    observed_instruments = np.asarray(panel.step_instrument, dtype=np.int64)
-    # Statistics come from train rows only, but they are applied to **every**
-    # observed cell: fitting on train and transforming only the validation half
-    # would put the two halves on different scales, which is the mirror image of
-    # the trainer's original defect (audit P0 «разные шкалы входа»).
-    for position in range(observed_steps.size):
-        step = int(observed_steps[position])
-        instrument = int(observed_instruments[position])
-        result[step, instrument, :] = (result[step, instrument, :] - mean) / scale
+    # Stable dimensionality for persisted policies. Drop only constant and
+    # almost perfectly correlated columns using training observations.
+    keep = std > 1e-12
+    sample = np.nan_to_num((train_matrix[::max(1, len(train_matrix)//100_000)] - mean) / scale)
+    indices = np.flatnonzero(keep)
+    if len(indices) > 1 and len(sample) > 2:
+        corr = np.corrcoef(sample[:, indices], rowvar=False)
+        for pos, index in enumerate(indices):
+            if any(keep[prev] and abs(corr[pos, k]) >= .995 for k, prev in enumerate(indices[:pos])):
+                keep[index] = False
+    result = np.zeros_like(features, dtype=float)
+    observed = (panel.step_index, panel.step_instrument)
+    result[observed] = np.where(keep, ((features[observed] - mean) / scale).clip(-8,8), 0.0)
     stats = {
         "kind": "standard",
         "mean": mean,
         "scale": scale,
+        "keep": keep,
+        "clip": 8,
         "n_train": int(rows.size),
         "fitted_on": "train_only",
     }
@@ -392,7 +400,13 @@ def apply_policy_scaler(panel, features, scaler):
         raise ValueError("invalid policy scaler")
     result = np.zeros_like(features, dtype=float)
     idx = (panel.step_index, panel.step_instrument)
-    result[idx] = (features[idx] - mean) / scale
+    values = (features[idx] - mean) / scale
+    if "keep" in scaler:
+        keep = np.asarray(scaler["keep"], dtype=bool)
+        if keep.shape != mean.shape:
+            raise ValueError("invalid feature mask")
+        values = np.where(keep, values.clip(-float(scaler.get("clip",8)), float(scaler.get("clip",8))), 0.0)
+    result[idx] = values
     return result
 
 
@@ -483,6 +497,10 @@ def env_config(config: RLConfig, panel: T.Panel) -> rl.EnvConfig:
     )
     return rl.EnvConfig(
         active_research=config.active_research,
+        memory_lags=(1, 3, 6) if config.algorithm == "PPO" and config.active_research
+            and config.params.get("architecture", "temporal") in ("temporal", "categorical") else (),
+        categorical=config.algorithm == "PPO" and config.active_research and config.params.get("architecture") == "categorical",
+        max_hold_bars=max(1,min(config.horizon_bars,360//config.interval_min)) if config.research_preset in {"autonomous","scalp_policy","intraday_policy","focus_policy"} else 0,
         n_instruments=len(panel.instrument_ids),
         n_features=max(1, panel.matrix.shape[1]),
         commission_bps=float(profile.buy_bps),
@@ -728,6 +746,7 @@ def run_rl_fold(
                 "kind": scaler_stats["kind"],
                 "fitted_on": scaler_stats["fitted_on"],
                 "n_train": int(scaler_stats["n_train"]),
+                "active_features": [name for name,keep in zip(panel.feature_ids,scaler_stats["keep"],strict=True) if keep],
             },
             "curriculum": adapter.diagnostics.get("curriculum"),
             "training_log": list(adapter.diagnostics.get("training_log", []) or []),
@@ -735,6 +754,8 @@ def run_rl_fold(
         "scaler": {
             "mean": [float(value) for value in scaler_stats["mean"]],
             "scale": [float(value) for value in scaler_stats["scale"]],
+            "keep": scaler_stats["keep"].tolist(),
+            "clip": scaler_stats["clip"],
             "fitted_on": scaler_stats["fitted_on"],
         },
         "benchmarks": benchmarks,
@@ -938,6 +959,7 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
             dataset_hash=dataset_hash,
             interval_min=config.interval_min,
             lots_by_instrument=T._manifest_lots(manifest_row),
+            policy_observations_only=True,
         )
         audit.record("dataset",dataset_hash=dataset_hash,features=panel.feature_ids,instruments=panel.instrument_ids,steps=len(panel.steps))
         features, volumes = dense_arrays(panel)
@@ -1088,7 +1110,7 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
         manifest = rl.save_policy_artifact(
             best["adapter"],
             config=env_config(config, panel),
-            feature_ids=config.feature_ids,
+            feature_ids=panel.feature_ids,
             dataset_hash=dataset_hash,
             experiment_id=experiment_id,
         )

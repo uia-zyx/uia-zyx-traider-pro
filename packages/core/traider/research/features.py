@@ -47,6 +47,11 @@ PRESETS: tuple[str, ...] = (
     "mean_reversion",
     "volatility",
     "volume",
+    "scalping",
+    "speculative",
+    "intraday",
+    "breakout",
+    "adaptive",
 )
 
 #: Columns every feature frame carries; they are *context*, not model inputs.
@@ -165,6 +170,11 @@ _SPEC_LIST: tuple[FeatureSpec, ...] = (
     _spec("range_location", "Положение закрытия в диапазоне", "technical", ("close", "high", "low"), warmup=1, units="ratio"),
     _spec("volume_surge", "Объём к предыдущим 12 барам", "technical", ("volume",), warmup=13, units="multiple"),
     _spec("breakout_12", "Отрыв от предыдущего максимума", "technical", ("close", "high"), warmup=13, units="ratio"),
+    _spec("ret_3", "Доходность за 3 бара", "adaptive", ("close",), warmup=3, units="log-return"),
+    _spec("ret_6", "Доходность за 6 баров", "adaptive", ("close",), warmup=6, units="log-return"),
+    _spec("range_pct", "Размах свечи к открытию", "adaptive", ("high", "low", "open"), warmup=1, units="ratio"),
+    _spec("body_pct", "Тело свечи к открытию", "adaptive", ("close", "open"), warmup=1, units="ratio"),
+    _spec("gap_pct", "Разрыв к предыдущему закрытию", "adaptive", ("open", "close"), warmup=1, units="ratio"),
     # -- technical --------------------------------------------------------
     _spec(
         "ema_ratio_12_26",
@@ -275,6 +285,15 @@ FEATURE_SPECS: dict[str, FeatureSpec] = {spec.feature_id: spec for spec in _SPEC
 #: Additional presets that reuse registered features from other families. They
 #: are composition presets: every id here must exist in ``FEATURE_SPECS``.
 _COMPOSED_PRESETS: dict[str, tuple[str, ...]] = {
+    "scalping": ("ret_1", "ret_3", "range_pct", "body_pct", "range_location", "volume_surge", "atr_14_pct"),
+    "speculative": ("ret_1", "ret_3", "ret_6", "gap_pct", "range_pct", "upper_wick", "lower_wick",
+                    "range_location", "breakout_12", "support_12", "volume_surge", "xs_rank_ret_1"),
+    "intraday": ("ret_1", "ret_3", "ret_6", "atr_14_pct", "rsi_14", "ema_ratio_12_26",
+                 "rel_volume_20", "xs_breadth"),
+    "breakout": ("breakout_12", "support_12", "range_pct", "volume_surge", "atr_14_pct", "ret_6"),
+    "adaptive": ("ret_1", "ret_3", "ret_6", "gap_pct", "body_pct", "range_pct", "range_location",
+                 "upper_wick", "lower_wick", "volume_surge", "breakout_12", "support_12",
+                 "atr_14_pct", "xs_rank_ret_1", "xs_rank_vol_20", "xs_breadth"),
     "momentum": (
         "ret_1",
         "ema_ratio_12_26",
@@ -498,8 +517,14 @@ def _expression_for(fid: str, spec: FeatureSpec) -> pl.Expr:  # noqa: C901 - fla
     if fid == "breakout_12":
         peak = _over_instrument(pl.col("high").shift(1).rolling_max(12))
         return pl.when(peak > 0).then(pl.col("close") / peak - 1).otherwise(None).alias(fid)
-    if fid == "ret_1":
-        return _log_return(1)
+    if fid in {"ret_1", "ret_3", "ret_6"}:
+        return _log_return(int(fid.split("_")[1]))
+    if fid in {"range_pct", "body_pct"}:
+        numerator = pl.col("high") - pl.col("low") if fid == "range_pct" else pl.col("close") - pl.col("open")
+        return pl.when(pl.col("open") > 0).then(numerator / pl.col("open")).otherwise(None).alias(fid)
+    if fid == "gap_pct":
+        previous = pl.col("close").shift(1)
+        return pl.when(previous > 0).then(pl.col("open") / previous - 1).otherwise(None).alias(fid)
     if fid == "vol_20":
         window = int(params.get("window", 20))
         base = _over_instrument(pl.col("close").log().diff())

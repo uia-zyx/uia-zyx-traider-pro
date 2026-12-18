@@ -12,10 +12,10 @@ those switches exist in the spec as ``false`` and are not exposed as options.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Mapping
 
-PRESET_SPEC_VERSION = 1
+PRESET_SPEC_VERSION = 2
 
 #: Shared execution assumptions of the research programme (spec §6).
 EXECUTION_DEFAULTS: dict[str, Any] = {
@@ -250,7 +250,46 @@ PRESETS: tuple[ResearchPreset, ...] = (
             "fallback": "cash",
         },
     ),
+    ResearchPreset(
+        preset_id="autonomous",
+        label="Автономная спекуляция",
+        aggressive=True,
+        family="portfolio",
+        models=("PPO", "SAC", "TD3"),
+        principle="Модель сама выбирает акции, удержание, выход и резерв. Допустима концентрация в одной бумаге.",
+        bar_min=5,
+        horizon_bars=72,
+        rebalance_bars=1,
+        max_positions=8,
+        position_cap=1.0,
+        gross_cap=1.0,
+        risk_per_trade=0.01,
+        daily_loss_trigger=0.05,
+        drawdown_trigger=0.25,
+        turnover_daily_cap=4.0,
+        edge_buffer_bps=0,
+        stop_atr=2.0,
+        take_atr=4.0,
+        min_weight_change=0.0,
+        signal="policy",
+    ),
 )
+
+# All three use the same execution engine with different holding horizons and
+# concentration limits. They remain research profiles until validated.
+_autonomous = PRESETS[-1]
+PRESETS = (*PRESETS,
+    replace(_autonomous, preset_id="scalp_policy", label="Скальпинг", horizon_bars=6,
+            max_positions=3, position_cap=0.5,
+            principle="Краткосрочное удержание до 30 минут торговых баров. Выбор входа и размера — политика."),
+    replace(_autonomous, preset_id="intraday_policy", label="Внутридневная торговля",
+            bar_min=15, horizon_bars=12, max_positions=5, position_cap=0.5,
+            principle="Удержание до трёх часов торговых баров. Управление портфелем и деньгами."),
+    replace(_autonomous, preset_id="focus_policy", label="Агрессивная концентрация",
+            horizon_bars=12, max_positions=1,
+            principle="До одной акции и до 100% капитала. Удержание до часа учебных баров."),
+)
+
 
 
 def build_presets() -> tuple[ResearchPreset, ...]:
@@ -329,14 +368,18 @@ def _preset_limits(
         except (TypeError, ValueError):
             return None
 
+    horizon_limit = preset.horizon_bars
+    if preset.preset_id in {"autonomous", "scalp_policy", "intraday_policy", "focus_policy"}:
+        interval = max(1,int(request.get("interval_min") or preset.bar_min))
+        horizon_limit = max(1,preset.hold_minutes//interval)
     horizon = _explicit("horizon_bars")
     if horizon is None:
-        horizon = float(preset.horizon_bars)
-    elif int(horizon) > int(preset.horizon_bars):
+        horizon = float(horizon_limit)
+    elif int(horizon) > int(horizon_limit):
         notes.append(
-            f"горизонт {int(horizon)} бар(ов) сужен до {preset.horizon_bars}: предел пресета"
+            f"горизонт {int(horizon)} бар(ов) сужен до {horizon_limit}: предел пресета"
         )
-        horizon = float(preset.horizon_bars)
+        horizon = float(horizon_limit)
 
     rebalance = _explicit("rebalance_bars")
     if rebalance is None:

@@ -250,7 +250,8 @@ class TestFeatureNormalization:
         assert stats["fitted_on"] == "train_only"
         # The outlier is expressed in the train scale, so it is large but finite.
         assert np.isfinite(scaled[3, 1, 0])
-        assert scaled[3, 1, 0] > 100
+        assert scaled[3, 1, 0] == 8.0
+        assert np.array_equal(scaled, RT.apply_policy_scaler(panel, features, stats))
 
     def test_missing_cells_stay_zero(self) -> None:
         from types import SimpleNamespace

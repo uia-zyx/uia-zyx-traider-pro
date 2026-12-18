@@ -44,7 +44,7 @@ from .gbdt import dependency_report
 from .registry import get_algorithm
 from .trading_rules import TradingGate, TradingRules, session_of
 
-RL_IMPL_VERSION = "9"
+RL_IMPL_VERSION = "10"
 
 #: Weight of the drawdown increase in the reward (spec §3: log NAV change minus
 #: ``0.25`` of the *increase* in drawdown). Without it a policy is free to earn
@@ -188,6 +188,9 @@ class EnvConfig:
     instrument_ids: tuple[str, ...] = ()
     volatile: bool = False
     n_features: int = 1
+    memory_lags: tuple[int, ...] = ()
+    categorical: bool = False
+    max_hold_bars: int = 0
     commission_sell_bps: float | None = None
     slippage_sell_bps: float | None = None
     fee_profile: dict[str, Any] | None = None
@@ -195,7 +198,7 @@ class EnvConfig:
     @property
     def n_actions(self) -> int:
         """One weight per instrument plus the cash slot."""
-        return self.n_instruments + 1
+        return self.n_instruments + 1 + bool(self.memory_lags)
 
     @property
     def observation_size(self) -> int:
@@ -203,8 +206,14 @@ class EnvConfig:
 
         The last entry encodes elapsed bars without reading the session end.
         """
-        per_asset = max(1, int(self.n_features)) + 2
+        per_asset = self.memory_width + 2 + bool(self.memory_lags)
         return self.n_instruments * per_asset + 2
+
+    @property
+    def memory_width(self) -> int:
+        if not self.memory_lags:
+            return max(1, self.n_features)
+        return (self.n_features + 1) * (1 + len(self.memory_lags))
 
     @property
     def cost_model(self) -> CostModel:
@@ -224,6 +233,8 @@ class EnvConfig:
             "n_instruments": int(self.n_instruments),
             "lookback": int(self.lookback),
             "commission_bps": float(self.commission_bps),
+            "commission_sell_bps": self.commission_sell_bps,
+            "slippage_sell_bps": self.slippage_sell_bps,
             "slippage_bps": float(self.slippage_bps),
             "max_participation": float(self.max_participation),
             "max_position_weight": float(self.max_position_weight),
@@ -235,6 +246,9 @@ class EnvConfig:
             "lots": [int(item) for item in self.lots],
             "instrument_ids": list(self.instrument_ids),
             "n_features": int(self.n_features),
+            "memory_lags": list(self.memory_lags),
+            "categorical": self.categorical,
+            "max_hold_bars": self.max_hold_bars,
             "active_research": self.active_research,
             "observation_size": int(self.observation_size),
             "action_space": {
@@ -243,6 +257,7 @@ class EnvConfig:
                 "high": 1.0,
                 "shape": [self.n_actions],
                 "cash_slot": True,
+                "hold_gate": bool(self.memory_lags),
             },
         }
 
@@ -331,6 +346,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         self._nav_history: list[float] = []
         self._exposure_history: list[float | None] = []
         self._pending: list[tuple[int, np.ndarray]] = []
+        self._opened: dict[str, int] = {}
         self._turnover = Decimal("0")
         self._step_turnover = Decimal("0")
         self._peak_nav = float(self._state.equity())
@@ -401,10 +417,22 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         # asset, so an untradable row cannot leak its features into the policy.
         block = self.features[step] * available[:, None]
         block = np.where(tradable[:, None] > 0, block, 0.0)
+        if self.config.memory_lags:
+            tokens = [np.column_stack((block, tradable))]
+            for lag in self.config.memory_lags:
+                past = step - lag
+                valid = (self.available[past] & self.tradable[past]) if past >= self.start_step else np.zeros_like(tradable, dtype=bool)
+                values = np.where(valid[:, None], self.features[max(0, past)], 0.0)
+                tokens.append(np.column_stack((values, valid.astype(float))))
+            block = np.concatenate(tokens, axis=1)
         observation = np.concatenate(
             [
                 block.reshape(-1),
                 self._current_weights(),
+                *([np.array([
+                    min(1.0, (step - self._opened[name]) / max(1, self.config.max_hold_bars or 20))
+                    if name in self._opened else 0.0 for name in self._instrument_ids()
+                ])] if self.config.memory_lags else []),
                 tradable,
                 np.array([self._cash_weight()], dtype=np.float64),
                 np.array([self._session_progress(step)], dtype=np.float64),
@@ -419,6 +447,10 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         if raw.size != self.config.n_actions:
             raise ValueError(f"action must have {self.config.n_actions} entries")
         raw = np.clip(np.nan_to_num(raw, nan=0.0), 0.0, 1.0)
+        # Temporal policies learn an explicit no-op, preserving units rather
+        # than recomputing a slightly different target on every candle.
+        if self.config.memory_lags and raw[-1] < 0.5:
+            return self._current_weights()
         instrumental = raw[: self.n_instruments]
         cash_gate = float(raw[self.n_instruments])
         sleeve = instrumental * max(0.0, 1.0 - cash_gate)
@@ -442,6 +474,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         self._nav_history = []
         self._exposure_history = []
         self._pending = []
+        self._opened = {}
         self._turnover = Decimal("0")
         self._step_turnover = Decimal("0")
         self._drawdown_penalty = 0.0
@@ -492,6 +525,27 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
             if self.decision_mask[decision_step]:
                 self.gate.decisions_skipped_rebalance += 1
 
+        # A holding deadline is evaluated using actual fills and the current
+        # clock. It cannot depend on the next bar's price. An unfilled exit
+        # remains due; queued increases are cancelled for the overdue asset.
+        expired = []
+        if self.config.max_hold_bars > 0:
+            due = decision_step + max(1,self.config.latency_steps)
+            for i, name in enumerate(self._instrument_ids()):
+                if name in self._opened and due-self._opened[name]>=self.config.max_hold_bars:
+                    expired.append(i)
+            if expired:
+                for _, queued in self._pending:
+                    # Keep an already scheduled reduction at its earlier time.
+                    for index in expired:
+                        if queued[index] != 0:
+                            queued[index] = np.nan
+                targets = np.full(self.n_instruments,np.nan)
+                for index in expired:
+                    if not any(row[index] == 0 for _,row in self._pending):
+                        targets[index]=0.0
+                if np.isfinite(targets).any():
+                    self._pending.append((due,targets))
         quotes = self._mark(next_step)
         self._execute_due(next_step, quotes)
 
@@ -543,6 +597,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
             ),
             "fills": len(self._state.fill_log),
             "pending_orders": len(self._pending),
+            "holding_deadline_exits": expired,
             "decisions": self._decisions_made,
             "step": self._step,
         }
@@ -577,6 +632,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
                 if self.volumes is not None:
                     raw_volume = self.volumes[step, index]
                     volume = float(raw_volume) if np.isfinite(raw_volume) and raw_volume > 0 else 0.0
+                before = self._state.positions.get(intent.instrument_id,0)
                 fill = self._state.execute(
                     intent,
                     step=step,
@@ -584,6 +640,11 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
                     volume=volume,
                 )
                 if fill is not None:
+                    after = self._state.positions.get(intent.instrument_id,0)
+                    if before <= 0 and after > 0:
+                        self._opened[intent.instrument_id] = step
+                    elif after <= 0:
+                        self._opened.pop(intent.instrument_id,None)
                     self._turnover += fill.notional
                     self._step_turnover += fill.notional
 
@@ -664,7 +725,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
 #: ``PPO(...)`` raises ``TypeError``, and silently ignoring them would hide a
 #: typo in the model parameters.
 NON_HYPERPARAMS = frozenset(
-    {"total_timesteps", "seeds", "seed", "params", "dataset", "algorithm", "preset"}
+    {"total_timesteps", "seeds", "seed", "params", "dataset", "algorithm", "preset", "architecture"}
 )
 
 
@@ -677,12 +738,35 @@ def _hyperparameters(params: dict[str, Any] | None) -> dict[str, Any]:
     }
 
 
+def categorical_action(action, n: int) -> np.ndarray:
+    """Map an explicit stock / cash / hold decision to execution targets."""
+    selected = int(np.asarray(action).item())
+    if not 0 <= selected < n + 2:
+        raise ValueError("invalid categorical action")
+    output = np.zeros(n + 2)
+    if selected == n + 1:
+        return output
+    output[-1] = 1
+    output[selected] = 1
+    return output
+
+
+def policy_action(model, observation, n: int, deterministic=True):
+    action, _ = model.predict(observation, deterministic=deterministic)
+    if getattr(model.action_space, "n", None) is not None:
+        return categorical_action(action, n)
+    return np.asarray(action, dtype=np.float64)
+
+
 class DecisionEnv(_BaseEnv):
     """One learning transition per actionable decision. Still mark every bar."""
     def __init__(self, base: PortfolioEnv):
         self.base = base
         self.observation_space = base.observation_space
         self.action_space = base.action_space
+        if base.config.categorical:
+            from gymnasium import spaces
+            self.action_space = spaces.Discrete(base.n_instruments + 2)
 
     def _due(self) -> bool:
         b = self.base
@@ -694,12 +778,14 @@ class DecisionEnv(_BaseEnv):
     def reset(self, *, seed=None, options=None):
         observation, info = self.base.reset(seed=seed, options=options)
         while not self._due():
-            observation, _, done, truncated, info = self.base.step(np.zeros(self.action_space.shape))
+            observation, _, done, truncated, info = self.base.step(np.zeros(self.base.action_space.shape))
             if done or truncated:
                 raise ValueError("no actionable decisions in training window")
         return observation, info
 
     def step(self, action):
+        if self.base.config.categorical:
+            action = categorical_action(action, self.base.n_instruments)
         total = 0.0
         count = 0
         while True:
@@ -773,9 +859,18 @@ class PolicyAdapter:
                                                        np.full(env.config.n_actions, 0.1))
         policy = "MlpPolicy"
         if self.algorithm_id == "PPO" and env.config.active_research:
-            from .attention import PortfolioAttentionPolicy
-            policy = PortfolioAttentionPolicy
-            merged["policy_kwargs"] = {"ortho_init": False, "log_std_init": -2.1}
+            from .attention import CategoricalPortfolioPolicy, PortfolioAttentionPolicy, TemporalPortfolioPolicy
+            if env.config.memory_lags:
+                policy = CategoricalPortfolioPolicy if env.config.categorical else TemporalPortfolioPolicy
+                merged["policy_kwargs"] = {
+                    "ortho_init": False, "log_std_init": -2.1,
+                    "memory_tokens": 1 + len(env.config.memory_lags),
+                }
+                if env.config.categorical:
+                    merged["policy_kwargs"].pop("log_std_init",None)
+            else:
+                policy = PortfolioAttentionPolicy
+                merged["policy_kwargs"] = {"ortho_init": False, "log_std_init": -2.1}
         self.model = algorithm(policy, vec, **merged)
         self.diagnostics["architecture"] = self.model.policy.__class__.__name__
         self.model.set_random_seed(int(seed))
@@ -836,8 +931,7 @@ class PolicyAdapter:
             raise ValidationError(
                 f"{self.algorithm_id} не обучен", code="model_not_fitted"
             )
-        action, _state = self.model.predict(observation, deterministic=deterministic)
-        return np.asarray(action, dtype=np.float64)
+        return policy_action(self.model, observation, self.config.n_instruments, deterministic)
 
     # -- artifacts --------------------------------------------------------
     def save(self, path: Path) -> dict[str, Any]:
@@ -993,7 +1087,7 @@ def _make_eval_callback(
             observation, _info = eval_env.reset(seed=int(seed))
             terminated = truncated = False
             while not (terminated or truncated):
-                action, _state = self.model.predict(observation, deterministic=True)
+                action = policy_action(self.model, observation, eval_env.n_instruments)
                 observation, _reward, terminated, truncated, _info = eval_env.step(action)
             metrics = eval_env.metrics()
             # Net return after costs, penalised by the realised drawdown: a
@@ -1011,6 +1105,9 @@ def _make_eval_callback(
             }
 
         def _on_step(self) -> bool:
+            from . import audit
+            if self.n_calls % 128 == 0:
+                audit.check_cancelled()
             if self.n_calls % max(1, int(eval_freq)) != 0:
                 return True
             return self.checkpoint()
@@ -1051,6 +1148,12 @@ def _make_eval_callback(
                 }
             )
             audit.record("checkpoint",algorithm=algorithm_id,seed=seed,**self.traider_log[-1])
+            audit.message(
+                f"Валидация · {algorithm_id} · шаг {self.num_timesteps} · "
+                f"чистый результат {result['net_pnl_pct']:+.2%} · "
+                f"сделок {result['trade_count']} · "
+                f"скорость обучения {correction.get('next_learning_rate','—')}"
+            )
             if improved:
                 self._traider_best_score = score
                 self._since_improvement = 0
@@ -1265,6 +1368,7 @@ def save_policy_artifact(
         "lots": [int(item) for item in config.lots],
         "observation_size": config.observation_size,
         "n_actions": config.n_actions,
+        "environment": config.to_dict(),
         "params": dict(adapter.params),
         "checksum": facts["checksum"],
         "bytes": facts["bytes"],
@@ -1321,13 +1425,13 @@ def load_policy_artifact(
     with tempfile.TemporaryDirectory(prefix="traider-rl-load-") as tmp:
         target = Path(tmp) / "policy.zip"
         target.write_bytes(payload)
-        model = algorithm.load(str(target), env=env)
+        model = algorithm.load(str(target), env=DecisionEnv(env) if env is not None and env.config.categorical else env)
     observation = (
         env.reset(seed=0)[0]
         if env is not None
         else np.zeros(int(manifest.get("observation_size") or 1), dtype=np.float64)
     )
-    action, _state = model.predict(observation, deterministic=True)
+    action = policy_action(model, observation, len(manifest.get("instrument_ids", [])) or int(manifest.get("n_actions", 2))-2)
     return {
         "algorithm": algorithm_id,
         "checksum": checksum,

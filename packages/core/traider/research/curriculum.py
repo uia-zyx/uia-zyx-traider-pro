@@ -4,14 +4,14 @@ from itertools import pairwise
 
 import numpy as np
 
-from .rl import DecisionEnv, PortfolioEnv
+from .rl import DecisionEnv, PortfolioEnv, policy_action
 
 
 def review(model, env, seed, examples=None):
     obs, _ = env.reset(seed=seed)
     losses = {}
     for t in range(env.start_step, env.end_step):
-        action, _ = model.predict(obs, deterministic=True)
+        action = policy_action(model, obs, env.n_instruments)
         if examples is not None and env.decision_mask[t]:
             # Mark decision-time information only. Outcome labels start AFTER
             # execution, end inside train and never span a session boundary.
@@ -127,6 +127,9 @@ def contrast(model, examples, hard, seed):
 def train(model, env, budget, seed, callback):
     import torch
 
+    if env.config.memory_lags:
+        return train_temporal(model, env, budget, seed, callback)
+
     rollout = model.n_steps
     first = max(rollout, (budget * 3 // 5 // rollout) * rollout)
     first = min(first, budget)
@@ -158,6 +161,58 @@ def train(model, env, budget, seed, callback):
         correction_steps=max(0, model.num_timesteps - first),
         review_sessions=len(hard),
         contrast_samples=reviewed,
+        hard_net_before=float(np.expm1(sum(before[k] for k in hard))),
+        hard_net_after=float(np.expm1(sum(after[k] for k in hard))),
+        loss_days_before=sum(int(v < 0) for v in before.values()),
+        loss_days_after=sum(int(v < 0) for v in after.values()),
+        repeated_losses=sum(int(after.get(k, 0) < 0) for k in hard),
+    )
+
+
+def train_temporal(model, env, budget, seed, callback):
+    """Three PPO phases using fresh rollouts only. No regression targets."""
+    import torch
+
+    from . import audit
+
+    rollout = model.n_steps
+    first = max(rollout, (budget // 2 // rollout) * rollout)
+    second = (max(0, budget - first) * 2 // 3 // rollout) * rollout
+    stages = []
+
+    def learn(name, count, target, exploration, reset=False):
+        if count <= 0:
+            return
+        model.set_env(target, force_reset=True)
+        with torch.no_grad():
+            if hasattr(model.policy, "log_std"):
+                model.policy.log_std.clamp_(max=exploration)
+        model.ent_coef = 0.001 if name == "exploration" else 0.0
+        start = model.num_timesteps
+        audit.record("curriculum_stage", stage=name, budget=count)
+        audit.message(f"Этап обучения · {dict(exploration='Исследование', correction='Повтор ошибок', portfolio='Портфель')[name]} · {count} шагов")
+        if callback is not None:
+            callback._since_improvement = 0
+        model.learn(total_timesteps=count, reset_num_timesteps=reset, progress_bar=False, callback=callback)
+        if callback is not None:
+            callback.init_callback(model)
+            callback.num_timesteps = model.num_timesteps
+            callback.checkpoint()
+        stages.append({"phase": name, "steps": model.num_timesteps - (0 if reset else start)})
+
+    learn("exploration", first, DecisionEnv(env), -1.5, reset=True)
+    before = review(model, env, seed)
+    windows, hard = schedule(env, before, seed)
+    learn("correction", second, ReviewEpisodes(env, windows) if windows else DecisionEnv(env), -2.7)
+    learn("portfolio", budget - model.num_timesteps, DecisionEnv(env), -3.1)
+    selected = getattr(callback, "_traider_best", None) or model
+    after = review(selected, env, seed)
+    return dict(
+        stages=stages,
+        exploration_steps=first,
+        correction_steps=second,
+        review_sessions=len(hard),
+        contrast_samples=0,
         hard_net_before=float(np.expm1(sum(before[k] for k in hard))),
         hard_net_after=float(np.expm1(sum(after[k] for k in hard))),
         loss_days_before=sum(int(v < 0) for v in before.values()),

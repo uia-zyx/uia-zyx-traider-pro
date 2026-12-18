@@ -68,6 +68,18 @@ def record(event, **fields):
         state["failed"] = True
 
 
+def check_cancelled():
+    state = _current.get()
+    if state is not None:
+        state["ctx"].check_cancelled()
+
+
+def message(value):
+    state = _current.get()
+    if state is not None:
+        state["ctx"].log(value)
+
+
 def summary(phase, metrics, **fields):
     keys = (
         "net_pnl",

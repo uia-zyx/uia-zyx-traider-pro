@@ -44,6 +44,7 @@ import AccountSelect from '@/components/domain/AccountSelect.vue'
 import InstrumentSelect from '@/components/domain/InstrumentSelect.vue'
 import CandleChart from '@/components/charts/CandleChart.vue'
 import IndicatorPanels from '@/components/charts/IndicatorPanels.vue'
+import Dialog from 'primevue/dialog'
 import IndicatorPicker from '@/components/domain/IndicatorPicker.vue'
 import StatusIndicator from '@/components/ui/StatusIndicator.vue'
 import FreshnessIndicator from '@/components/ui/FreshnessIndicator.vue'
@@ -140,12 +141,8 @@ const lastClose = computed(() => lastBar.value?.close ?? null)
  * identifiers only (no money, no secrets), so the panel reopens as the user left
  * it and a shared link cannot carry a price.
  */
-const DEFAULT_INDICATORS = ['ema_price_21', 'ema_price_50', 'vwap_price', 'rsi_14', 'macd_hist_pct']
-
 const indicatorIds = ref<string[]>(
-  preferences.terminalIndicators.length
-    ? [...preferences.terminalIndicators]
-    : [...DEFAULT_INDICATORS],
+  [...preferences.terminalIndicators],
 )
 
 watch(
@@ -156,6 +153,7 @@ watch(
   { deep: true },
 )
 
+const indicatorsOpen = ref(false)
 const indicatorCatalog = useIndicatorCatalog()
 const indicatorSeries = useIndicators(
   computed(() => barsList.value.length ? manifestId.value : null),
@@ -555,8 +553,10 @@ function onReconcile(): void {
           </Button>
         </div>
 
-        <details class="terminal__oscillators">
-          <summary class="terminal__oscillators-summary">Настроить индикаторы · {{ indicatorIds.length }}</summary>
+        <div class="indicator-toolbar">
+          <Button size="small" severity="secondary" outlined :label="`Индикаторы · ${indicatorIds.length}`" @click="indicatorsOpen=true"/>
+        </div>
+        <Dialog v-model:visible="indicatorsOpen" modal header="Индикаторы графика" :style="{width:'620px',maxWidth:'calc(100vw - 24px)'}" :draggable="false">
         <IndicatorPicker
           class="terminal__indicators"
           :catalog="indicatorCatalog.data.value ?? null"
@@ -570,7 +570,7 @@ function onReconcile(): void {
           @update:selected="indicatorIds = $event"
           @retry="indicatorCatalog.refetch()"
         />
-        </details>
+        </Dialog>
         <div class="terminal__chart-body">
           <RetryPanel
             v-if="bars.isError.value"
@@ -1385,4 +1385,5 @@ function onReconcile(): void {
   .terminal__toolbar-left {gap:7px}
   .terminal__interval :deep(.p-togglebutton){padding-inline:9px;min-width:38px}
 }
+.indicator-toolbar{display:flex;align-items:center;padding:4px 0}
 </style>

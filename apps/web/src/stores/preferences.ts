@@ -67,10 +67,10 @@ function prefersReducedMotion(): boolean {
  * able to turn into a request path, so anything with a slash, space or an
  * unreasonable length is dropped.
  */
-function readIds(key: string): string[] {
+function readIds(key: string, fallback: string[] = []): string[] {
   try {
     const raw = localStorage.getItem(key)
-    if (!raw) return []
+    if (!raw) return fallback
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
     return parsed
@@ -93,7 +93,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
   const systemPrefersDark = ref<boolean>(prefersDark())
   const systemPrefersReducedMotion = ref<boolean>(prefersReducedMotion())
   /** Indicator ids the terminal draws; identifiers only, never values. */
-  const terminalIndicators = ref<string[]>(readIds(KEYS.terminalIndicators))
+  const terminalIndicators = ref<string[]>(readIds(KEYS.terminalIndicators, ['ema_price_21','ema_price_50','vwap_price','rsi_14','macd_hist_pct']))
 
   /* -------- derived ----------------------------------------------------- */
   const resolvedTheme = computed<'light' | 'dark'>(() => {
