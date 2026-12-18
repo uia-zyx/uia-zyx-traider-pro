@@ -1,0 +1,5647 @@
+{
+ "base": [
+  {
+   "seed": 17,
+   "extended": false,
+   "train": [
+    "2025-08-01",
+    "2026-02-27"
+   ],
+   "test": [
+    "2026-03-02",
+    "2026-08-31"
+   ],
+   "hashes": {
+    "instruments": "2467cbcade0e1ee6aa1adf20d48f6cc27136cf79bdb31486f02a9505ce1e8c4f",
+    "SBER": "e7c985154e2dd2ae9c77026caf7e0092d6dbf38ca25f71da3cb9425ca19f4bba",
+    "GAZP": "f24b3348f4797f6b6c8b1484b9e06e69c8082f71b9176b0a8ef3571579dccae6",
+    "LKOH": "7adf91671f17655952c5199bdf66800cbdd3e6e1912fb283ec6d6815c154b770",
+    "ROSN": "1a2a76cd7ff4d924468df34fca52cb7d38b5329569d16d4253f41bc77cd4ca03",
+    "NVTK": "9e8cb14eadf1db3f07ab318f45d1483a9492d5ba8c53dd076fc39d070764bd94",
+    "TATN": "a1bd41ceaef4ba20c69c02688edc9c2c2fb055e9644973ed0c4e83291e70b682",
+    "MGNT": "71c798a0213f78689d788b1a6dc5e5f6037900a8f089a1f2a07589bd9fd79013",
+    "PLZL": "1ca010f9adf50d982b6c0327dd5de9e5684c6dac1f3cd6815a5c4d517ea8d47a",
+    "CHMF": "554dce6e9c1c935a7c6159785e1a60b6d8e71aaaa8a0043b8b505d162cbea68f",
+    "ALRS": "92c392a2c088b655e504dde7c5d8e3d16995501f343b7c3aa8b27783472698ca",
+    "MOEX": "58e52afd86fb814e4da7cbbf2885b6aeee99d0b04c14aad02626514215fd10c2",
+    "VTBR": "4caeaa300e981765a17062f5b51a5af89f0c738e152b7a64d4b4e0bc1a6f4690",
+    "YDEX": "199e4bade56ee6753581f477114b31b1c48196cbde9ca4cc4d5b4144c3257ef7",
+    "GMKN": "3b3adf5ad68723fa5350e4ad4d6dcb63dfaaa145892b5ebfd21fc1dbe9344581",
+    "AFLT": "ea21f25e69e1e8060537692224f7d702fcf5768c739ee0151dd47c6ae84b48d9",
+    "NLMK": "b8250bcda2e4f1eefbd02f701ed125e5a2294f7d0ffb9b1ac3030d209475ad78",
+    "SMLT": "cae7f7c96626a08e3ae909bbf3444af828fb53a6dff2c46d0c5b8e7269f845f8",
+    "MTLR": "f0029ff05289f80c8fde715ca70c16d8e38cb2bd0af0a4e029f03c2205db705d",
+    "MTLRP": "820d01aa6fba9e60401284812b700ff1de9b122b028c56dc9eb87e54f3430978",
+    "RUAL": "44300c898246b4a47a7884f532b6c4c80349d595b172026ad3310e73225cd340",
+    "VKCO": "0fadeb75720ba762caf84112dc6fc60a609550bdf48b6c5c3345787126c0daa4",
+    "PIKK": "8fce653da8373f7c3542d9b6694efb896cac5ef89e135e079d279b22b6d49f12",
+    "AFKS": "842ce8f8a0f6c7d04f0955b8e4ce6d1dc8806e64f04fb4bce8159ac17e387273",
+    "TRNFP": "f0f4714bc94884e7b6ddb05ed095037eed7f97c351ff2a56d72e3e1130377bac"
+   },
+   "models": {
+    "CatBoost": {
+     "focus": {
+      "days": 131,
+      "trades": 294,
+      "wins": 57,
+      "concentrated": 42,
+      "costs": 78899.22,
+      "net": 123730.85,
+      "pct": 12.37309,
+      "drawdown": -6.17979,
+      "exits": {
+       "time": 47,
+       "stop": 235,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 342,
+      "wins": 71,
+      "concentrated": 0,
+      "costs": 61072.37,
+      "net": 22166.95,
+      "pct": 2.21669,
+      "drawdown": -4.48205,
+      "exits": {
+       "stop": 269,
+       "time": 60,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 276,
+      "wins": 49,
+      "concentrated": 45,
+      "costs": 72904.51,
+      "net": 36055.48,
+      "pct": 3.60555,
+      "drawdown": -10.13365,
+      "exits": {
+       "time": 40,
+       "stop": 224,
+       "target": 12
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 291,
+      "wins": 57,
+      "concentrated": 42,
+      "costs": 121420.52,
+      "net": 78453.94,
+      "pct": 7.84539,
+      "drawdown": -7.09378,
+      "exits": {
+       "time": 47,
+       "stop": 232,
+       "target": 12
+      }
+     }
+    },
+    "Momentum": {
+     "focus": {
+      "days": 131,
+      "trades": 306,
+      "wins": 60,
+      "concentrated": 39,
+      "costs": 52985.98,
+      "net": 58639.28,
+      "pct": 5.86393,
+      "drawdown": -3.7919,
+      "exits": {
+       "time": 49,
+       "stop": 244,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 342,
+      "wins": 70,
+      "concentrated": 0,
+      "costs": 42975.82,
+      "net": -7988.07,
+      "pct": -0.79881,
+      "drawdown": -3.64258,
+      "exits": {
+       "stop": 270,
+       "time": 58,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 291,
+      "wins": 52,
+      "concentrated": 41,
+      "costs": 50055.48,
+      "net": 24914.05,
+      "pct": 2.49141,
+      "drawdown": -7.8421,
+      "exits": {
+       "time": 42,
+       "stop": 236,
+       "target": 13
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 307,
+      "wins": 60,
+      "concentrated": 39,
+      "costs": 82056.71,
+      "net": 28494.03,
+      "pct": 2.8494,
+      "drawdown": -4.17267,
+      "exits": {
+       "time": 49,
+       "stop": 245,
+       "target": 13
+      }
+     }
+    },
+    "MeanReversion": {
+     "focus": {
+      "days": 131,
+      "trades": 309,
+      "wins": 62,
+      "concentrated": 40,
+      "costs": 61674.07,
+      "net": 111219.88,
+      "pct": 11.12199,
+      "drawdown": -4.6338,
+      "exits": {
+       "stop": 245,
+       "time": 53,
+       "target": 11
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 343,
+      "wins": 75,
+      "concentrated": 0,
+      "costs": 47534.67,
+      "net": 45846.76,
+      "pct": 4.58468,
+      "drawdown": -3.55923,
+      "exits": {
+       "stop": 265,
+       "time": 66,
+       "target": 12
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 287,
+      "wins": 51,
+      "concentrated": 43,
+      "costs": 55847.91,
+      "net": -6225.22,
+      "pct": -0.62252,
+      "drawdown": -9.21303,
+      "exits": {
+       "stop": 231,
+       "time": 45,
+       "target": 11
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 309,
+      "wins": 62,
+      "concentrated": 40,
+      "costs": 95311.04,
+      "net": 75524.09,
+      "pct": 7.55241,
+      "drawdown": -5.58585,
+      "exits": {
+       "stop": 245,
+       "time": 53,
+       "target": 11
+      }
+     }
+    },
+    "Ridge": {
+     "focus": {
+      "days": 131,
+      "trades": 346,
+      "wins": 72,
+      "concentrated": 38,
+      "costs": 81269.64,
+      "net": 114552.47,
+      "pct": 11.45525,
+      "drawdown": -5.36677,
+      "exits": {
+       "stop": 270,
+       "time": 64,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 386,
+      "wins": 82,
+      "concentrated": 0,
+      "costs": 65592.54,
+      "net": 17723.94,
+      "pct": 1.77239,
+      "drawdown": -4.91056,
+      "exits": {
+       "stop": 300,
+       "time": 73,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 325,
+      "wins": 56,
+      "concentrated": 39,
+      "costs": 71225.46,
+      "net": -15297.87,
+      "pct": -1.52979,
+      "drawdown": -10.11687,
+      "exits": {
+       "stop": 266,
+       "time": 48,
+       "target": 11
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 346,
+      "wins": 71,
+      "concentrated": 38,
+      "costs": 124958.32,
+      "net": 67651.16,
+      "pct": 6.76512,
+      "drawdown": -6.40083,
+      "exits": {
+       "stop": 270,
+       "time": 64,
+       "target": 12
+      }
+     }
+    },
+    "ElasticNet": {
+     "focus": {
+      "days": 131,
+      "trades": 344,
+      "wins": 72,
+      "concentrated": 38,
+      "costs": 80684.26,
+      "net": 116966.3,
+      "pct": 11.69663,
+      "drawdown": -5.36115,
+      "exits": {
+       "stop": 268,
+       "time": 64,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 384,
+      "wins": 82,
+      "concentrated": 0,
+      "costs": 64960.84,
+      "net": 20403.98,
+      "pct": 2.0404,
+      "drawdown": -4.84793,
+      "exits": {
+       "stop": 298,
+       "time": 73,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 326,
+      "wins": 56,
+      "concentrated": 39,
+      "costs": 70704.72,
+      "net": -17966.88,
+      "pct": -1.79669,
+      "drawdown": -10.27277,
+      "exits": {
+       "stop": 267,
+       "time": 48,
+       "target": 11
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 345,
+      "wins": 71,
+      "concentrated": 38,
+      "costs": 124070.51,
+      "net": 70356.36,
+      "pct": 7.03564,
+      "drawdown": -6.35623,
+      "exits": {
+       "stop": 269,
+       "time": 64,
+       "target": 12
+      }
+     }
+    },
+    "Huber": {
+     "focus": {
+      "days": 131,
+      "trades": 284,
+      "wins": 55,
+      "concentrated": 40,
+      "costs": 37613.56,
+      "net": 34276.69,
+      "pct": 3.42767,
+      "drawdown": -4.42632,
+      "exits": {
+       "time": 47,
+       "stop": 226,
+       "target": 11
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 316,
+      "wins": 66,
+      "concentrated": 0,
+      "costs": 29009.34,
+      "net": 5880.71,
+      "pct": 0.58807,
+      "drawdown": -2.89148,
+      "exits": {
+       "stop": 247,
+       "time": 57,
+       "target": 12
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 263,
+      "wins": 49,
+      "concentrated": 42,
+      "costs": 35011.04,
+      "net": 25938.13,
+      "pct": 2.59381,
+      "drawdown": -5.93238,
+      "exits": {
+       "time": 41,
+       "stop": 211,
+       "target": 11
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 284,
+      "wins": 55,
+      "concentrated": 40,
+      "costs": 58486.72,
+      "net": 12980.36,
+      "pct": 1.29804,
+      "drawdown": -5.02899,
+      "exits": {
+       "time": 47,
+       "stop": 226,
+       "target": 11
+      }
+     }
+    },
+    "Quantile": {
+     "focus": {
+      "days": 131,
+      "trades": 305,
+      "wins": 60,
+      "concentrated": 39,
+      "costs": 52944.2,
+      "net": 13429.78,
+      "pct": 1.34298,
+      "drawdown": -6.77582,
+      "exits": {
+       "time": 51,
+       "stop": 242,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 338,
+      "wins": 71,
+      "concentrated": 0,
+      "costs": 42139.31,
+      "net": -1117.83,
+      "pct": -0.11178,
+      "drawdown": -4.1361,
+      "exits": {
+       "stop": 264,
+       "time": 61,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 277,
+      "wins": 52,
+      "concentrated": 41,
+      "costs": 48661.16,
+      "net": 20621.73,
+      "pct": 2.06217,
+      "drawdown": -6.50018,
+      "exits": {
+       "time": 46,
+       "stop": 222,
+       "target": 9
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 305,
+      "wins": 60,
+      "concentrated": 39,
+      "costs": 82003.3,
+      "net": -15938.47,
+      "pct": -1.59385,
+      "drawdown": -7.59854,
+      "exits": {
+       "time": 51,
+       "stop": 242,
+       "target": 12
+      }
+     }
+    },
+    "LightGBM": {
+     "focus": {
+      "days": 131,
+      "trades": 349,
+      "wins": 77,
+      "concentrated": 39,
+      "costs": 85946.52,
+      "net": 113869.65,
+      "pct": 11.38697,
+      "drawdown": -5.7242,
+      "exits": {
+       "stop": 268,
+       "time": 69,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 395,
+      "wins": 87,
+      "concentrated": 0,
+      "costs": 69940.28,
+      "net": 18489.2,
+      "pct": 1.84892,
+      "drawdown": -4.68143,
+      "exits": {
+       "stop": 303,
+       "time": 79,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 326,
+      "wins": 58,
+      "concentrated": 42,
+      "costs": 76460.62,
+      "net": -18777.0,
+      "pct": -1.8777,
+      "drawdown": -10.77524,
+      "exits": {
+       "stop": 264,
+       "time": 51,
+       "target": 11
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 349,
+      "wins": 76,
+      "concentrated": 39,
+      "costs": 131982.36,
+      "net": 64280.01,
+      "pct": 6.428,
+      "drawdown": -6.71142,
+      "exits": {
+       "stop": 268,
+       "time": 69,
+       "target": 12
+      }
+     }
+    },
+    "RandomForest": {
+     "focus": {
+      "days": 131,
+      "trades": 347,
+      "wins": 74,
+      "concentrated": 40,
+      "costs": 86386.75,
+      "net": 114901.08,
+      "pct": 11.49011,
+      "drawdown": -5.64593,
+      "exits": {
+       "stop": 269,
+       "time": 65,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 398,
+      "wins": 87,
+      "concentrated": 0,
+      "costs": 70651.64,
+      "net": 26770.06,
+      "pct": 2.67701,
+      "drawdown": -4.61638,
+      "exits": {
+       "stop": 306,
+       "time": 78,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 328,
+      "wins": 58,
+      "concentrated": 43,
+      "costs": 77208.47,
+      "net": -16414.11,
+      "pct": -1.64141,
+      "drawdown": -10.78894,
+      "exits": {
+       "stop": 266,
+       "time": 50,
+       "target": 12
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 347,
+      "wins": 73,
+      "concentrated": 40,
+      "costs": 132632.82,
+      "net": 65090.13,
+      "pct": 6.50901,
+      "drawdown": -6.63869,
+      "exits": {
+       "stop": 269,
+       "time": 65,
+       "target": 13
+      }
+     }
+    },
+    "ExtraTrees": {
+     "focus": {
+      "days": 131,
+      "trades": 352,
+      "wins": 76,
+      "concentrated": 39,
+      "costs": 84645.09,
+      "net": 114825.26,
+      "pct": 11.48253,
+      "drawdown": -5.80929,
+      "exits": {
+       "stop": 272,
+       "time": 67,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 394,
+      "wins": 86,
+      "concentrated": 0,
+      "costs": 68946.29,
+      "net": 26756.45,
+      "pct": 2.67564,
+      "drawdown": -4.80527,
+      "exits": {
+       "stop": 303,
+       "time": 77,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 325,
+      "wins": 59,
+      "concentrated": 42,
+      "costs": 75970.59,
+      "net": -11120.91,
+      "pct": -1.11209,
+      "drawdown": -10.89231,
+      "exits": {
+       "stop": 262,
+       "time": 51,
+       "target": 12
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 352,
+      "wins": 75,
+      "concentrated": 39,
+      "costs": 130005.31,
+      "net": 65879.1,
+      "pct": 6.58791,
+      "drawdown": -6.77738,
+      "exits": {
+       "stop": 272,
+       "time": 67,
+       "target": 13
+      }
+     }
+    },
+    "HistGradientBoosting": {
+     "focus": {
+      "days": 131,
+      "trades": 339,
+      "wins": 74,
+      "concentrated": 39,
+      "costs": 83426.54,
+      "net": 102134.02,
+      "pct": 10.2134,
+      "drawdown": -5.95992,
+      "exits": {
+       "stop": 261,
+       "time": 66,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 388,
+      "wins": 87,
+      "concentrated": 0,
+      "costs": 67904.87,
+      "net": 19598.12,
+      "pct": 1.95981,
+      "drawdown": -5.10363,
+      "exits": {
+       "stop": 297,
+       "time": 78,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 318,
+      "wins": 57,
+      "concentrated": 42,
+      "costs": 74783.3,
+      "net": -22634.83,
+      "pct": -2.26348,
+      "drawdown": -10.84847,
+      "exits": {
+       "stop": 257,
+       "time": 51,
+       "target": 10
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 338,
+      "wins": 73,
+      "concentrated": 39,
+      "costs": 128198.04,
+      "net": 54431.07,
+      "pct": 5.44311,
+      "drawdown": -6.9356,
+      "exits": {
+       "stop": 260,
+       "time": 66,
+       "target": 12
+      }
+     }
+    },
+    "PPO": {
+     "focus": {
+      "days": 131,
+      "trades": 310,
+      "wins": 59,
+      "concentrated": 39,
+      "costs": 46397.07,
+      "net": 55364.94,
+      "pct": 5.53649,
+      "drawdown": -4.20046,
+      "exits": {
+       "stop": 249,
+       "time": 50,
+       "target": 11
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 339,
+      "wins": 71,
+      "concentrated": 0,
+      "costs": 36082.27,
+      "net": 18896.64,
+      "pct": 1.88966,
+      "drawdown": -2.79689,
+      "exits": {
+       "stop": 266,
+       "time": 61,
+       "target": 12
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 285,
+      "wins": 49,
+      "concentrated": 42,
+      "costs": 43062.52,
+      "net": 10372.15,
+      "pct": 1.03722,
+      "drawdown": -6.45919,
+      "exits": {
+       "stop": 232,
+       "time": 41,
+       "target": 12
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 310,
+      "wins": 58,
+      "concentrated": 39,
+      "costs": 71971.39,
+      "net": 28887.05,
+      "pct": 2.88871,
+      "drawdown": -4.75143,
+      "exits": {
+       "stop": 249,
+       "time": 50,
+       "target": 11
+      }
+     }
+    },
+    "SAC": {
+     "focus": {
+      "days": 131,
+      "trades": 308,
+      "wins": 58,
+      "concentrated": 42,
+      "costs": 21277.13,
+      "net": 66313.39,
+      "pct": 6.63134,
+      "drawdown": -1.90575,
+      "exits": {
+       "time": 48,
+       "stop": 248,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 342,
+      "wins": 71,
+      "concentrated": 0,
+      "costs": 16585.01,
+      "net": 37599.1,
+      "pct": 3.75991,
+      "drawdown": -1.68366,
+      "exits": {
+       "stop": 269,
+       "time": 60,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 283,
+      "wins": 49,
+      "concentrated": 45,
+      "costs": 19687.11,
+      "net": 12383.98,
+      "pct": 1.2384,
+      "drawdown": -3.459,
+      "exits": {
+       "time": 41,
+       "stop": 230,
+       "target": 12
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 308,
+      "wins": 58,
+      "concentrated": 42,
+      "costs": 33229.98,
+      "net": 53958.5,
+      "pct": 5.39585,
+      "drawdown": -2.16143,
+      "exits": {
+       "time": 48,
+       "stop": 248,
+       "target": 12
+      }
+     }
+    },
+    "TD3": {
+     "focus": {
+      "days": 131,
+      "trades": 271,
+      "wins": 50,
+      "concentrated": 32,
+      "costs": 67578.26,
+      "net": 102911.27,
+      "pct": 10.29113,
+      "drawdown": -7.15219,
+      "exits": {
+       "stop": 219,
+       "time": 40,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 298,
+      "wins": 58,
+      "concentrated": 0,
+      "costs": 53304.08,
+      "net": 21728.09,
+      "pct": 2.17281,
+      "drawdown": -5.76771,
+      "exits": {
+       "stop": 238,
+       "time": 47,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 249,
+      "wins": 38,
+      "concentrated": 37,
+      "costs": 59540.11,
+      "net": -37583.45,
+      "pct": -3.75834,
+      "drawdown": -10.94476,
+      "exits": {
+       "stop": 209,
+       "time": 29,
+       "target": 11
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 270,
+      "wins": 50,
+      "concentrated": 32,
+      "costs": 104320.56,
+      "net": 64668.51,
+      "pct": 6.46685,
+      "drawdown": -8.09577,
+      "exits": {
+       "stop": 218,
+       "time": 40,
+       "target": 12
+      }
+     }
+    },
+    "A2C": {
+     "focus": {
+      "days": 131,
+      "trades": 306,
+      "wins": 58,
+      "concentrated": 42,
+      "costs": 39083.64,
+      "net": 70873.02,
+      "pct": 7.0873,
+      "drawdown": -4.30069,
+      "exits": {
+       "time": 48,
+       "stop": 246,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 342,
+      "wins": 71,
+      "concentrated": 0,
+      "costs": 32699.41,
+      "net": 20233.41,
+      "pct": 2.02334,
+      "drawdown": -4.24986,
+      "exits": {
+       "stop": 269,
+       "time": 60,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 278,
+      "wins": 49,
+      "concentrated": 45,
+      "costs": 39690.79,
+      "net": 86656.36,
+      "pct": 8.66564,
+      "drawdown": -3.61477,
+      "exits": {
+       "time": 40,
+       "stop": 226,
+       "target": 12
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 305,
+      "wins": 58,
+      "concentrated": 42,
+      "costs": 60733.62,
+      "net": 47939.94,
+      "pct": 4.79399,
+      "drawdown": -5.385,
+      "exits": {
+       "time": 48,
+       "stop": 245,
+       "target": 12
+      }
+     }
+    },
+    "DQN": {
+     "focus": {
+      "days": 131,
+      "trades": 161,
+      "wins": 28,
+      "concentrated": 31,
+      "costs": 12656.63,
+      "net": -34257.28,
+      "pct": -3.42573,
+      "drawdown": -4.20957,
+      "exits": {
+       "time": 28,
+       "stop": 132,
+       "target": 1
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 187,
+      "wins": 30,
+      "concentrated": 0,
+      "costs": 9303.88,
+      "net": -25591.96,
+      "pct": -2.5592,
+      "drawdown": -2.73304,
+      "exits": {
+       "stop": 156,
+       "time": 30,
+       "target": 1
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 151,
+      "wins": 35,
+      "concentrated": 30,
+      "costs": 12391.92,
+      "net": 1260.45,
+      "pct": 0.12605,
+      "drawdown": -2.66495,
+      "exits": {
+       "time": 32,
+       "stop": 113,
+       "target": 6
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 161,
+      "wins": 28,
+      "concentrated": 31,
+      "costs": 19822.51,
+      "net": -41351.83,
+      "pct": -4.13518,
+      "drawdown": -4.89788,
+      "exits": {
+       "time": 28,
+       "stop": 132,
+       "target": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 23,
+   "extended": false,
+   "train": [
+    "2025-08-01",
+    "2026-02-27"
+   ],
+   "test": [
+    "2026-03-02",
+    "2026-08-31"
+   ],
+   "hashes": {
+    "instruments": "2467cbcade0e1ee6aa1adf20d48f6cc27136cf79bdb31486f02a9505ce1e8c4f",
+    "SBER": "e7c985154e2dd2ae9c77026caf7e0092d6dbf38ca25f71da3cb9425ca19f4bba",
+    "GAZP": "f24b3348f4797f6b6c8b1484b9e06e69c8082f71b9176b0a8ef3571579dccae6",
+    "LKOH": "7adf91671f17655952c5199bdf66800cbdd3e6e1912fb283ec6d6815c154b770",
+    "ROSN": "1a2a76cd7ff4d924468df34fca52cb7d38b5329569d16d4253f41bc77cd4ca03",
+    "NVTK": "9e8cb14eadf1db3f07ab318f45d1483a9492d5ba8c53dd076fc39d070764bd94",
+    "TATN": "a1bd41ceaef4ba20c69c02688edc9c2c2fb055e9644973ed0c4e83291e70b682",
+    "MGNT": "71c798a0213f78689d788b1a6dc5e5f6037900a8f089a1f2a07589bd9fd79013",
+    "PLZL": "1ca010f9adf50d982b6c0327dd5de9e5684c6dac1f3cd6815a5c4d517ea8d47a",
+    "CHMF": "554dce6e9c1c935a7c6159785e1a60b6d8e71aaaa8a0043b8b505d162cbea68f",
+    "ALRS": "92c392a2c088b655e504dde7c5d8e3d16995501f343b7c3aa8b27783472698ca",
+    "MOEX": "58e52afd86fb814e4da7cbbf2885b6aeee99d0b04c14aad02626514215fd10c2",
+    "VTBR": "4caeaa300e981765a17062f5b51a5af89f0c738e152b7a64d4b4e0bc1a6f4690",
+    "YDEX": "199e4bade56ee6753581f477114b31b1c48196cbde9ca4cc4d5b4144c3257ef7",
+    "GMKN": "3b3adf5ad68723fa5350e4ad4d6dcb63dfaaa145892b5ebfd21fc1dbe9344581",
+    "AFLT": "ea21f25e69e1e8060537692224f7d702fcf5768c739ee0151dd47c6ae84b48d9",
+    "NLMK": "b8250bcda2e4f1eefbd02f701ed125e5a2294f7d0ffb9b1ac3030d209475ad78",
+    "SMLT": "cae7f7c96626a08e3ae909bbf3444af828fb53a6dff2c46d0c5b8e7269f845f8",
+    "MTLR": "f0029ff05289f80c8fde715ca70c16d8e38cb2bd0af0a4e029f03c2205db705d",
+    "MTLRP": "820d01aa6fba9e60401284812b700ff1de9b122b028c56dc9eb87e54f3430978",
+    "RUAL": "44300c898246b4a47a7884f532b6c4c80349d595b172026ad3310e73225cd340",
+    "VKCO": "0fadeb75720ba762caf84112dc6fc60a609550bdf48b6c5c3345787126c0daa4",
+    "PIKK": "8fce653da8373f7c3542d9b6694efb896cac5ef89e135e079d279b22b6d49f12",
+    "AFKS": "842ce8f8a0f6c7d04f0955b8e4ce6d1dc8806e64f04fb4bce8159ac17e387273",
+    "TRNFP": "f0f4714bc94884e7b6ddb05ed095037eed7f97c351ff2a56d72e3e1130377bac"
+   },
+   "models": {
+    "CatBoost": {
+     "focus": {
+      "days": 131,
+      "trades": 293,
+      "wins": 59,
+      "concentrated": 30,
+      "costs": 71791.34,
+      "net": 97025.86,
+      "pct": 9.70259,
+      "drawdown": -6.16468,
+      "exits": {
+       "stop": 232,
+       "time": 48,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 326,
+      "wins": 63,
+      "concentrated": 0,
+      "costs": 57933.17,
+      "net": 2912.0,
+      "pct": 0.2912,
+      "drawdown": -4.59886,
+      "exits": {
+       "stop": 261,
+       "time": 52,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 281,
+      "wins": 47,
+      "concentrated": 34,
+      "costs": 65428.87,
+      "net": -21641.07,
+      "pct": -2.16411,
+      "drawdown": -11.6437,
+      "exits": {
+       "stop": 234,
+       "time": 34,
+       "target": 13
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 292,
+      "wins": 58,
+      "concentrated": 30,
+      "costs": 110680.4,
+      "net": 56440.78,
+      "pct": 5.64408,
+      "drawdown": -7.20909,
+      "exits": {
+       "stop": 231,
+       "time": 48,
+       "target": 13
+      }
+     }
+    },
+    "PPO": {
+     "focus": {
+      "days": 131,
+      "trades": 296,
+      "wins": 58,
+      "concentrated": 31,
+      "costs": 42922.13,
+      "net": 46498.48,
+      "pct": 4.64985,
+      "drawdown": -4.06132,
+      "exits": {
+       "stop": 236,
+       "time": 48,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 324,
+      "wins": 62,
+      "concentrated": 0,
+      "costs": 34792.71,
+      "net": -2818.93,
+      "pct": -0.28189,
+      "drawdown": -2.85844,
+      "exits": {
+       "stop": 260,
+       "time": 52,
+       "target": 12
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 274,
+      "wins": 48,
+      "concentrated": 36,
+      "costs": 39974.53,
+      "net": -4043.3,
+      "pct": -0.40433,
+      "drawdown": -7.21853,
+      "exits": {
+       "stop": 226,
+       "time": 35,
+       "target": 13
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 296,
+      "wins": 57,
+      "concentrated": 31,
+      "costs": 66659.57,
+      "net": 22338.57,
+      "pct": 2.23386,
+      "drawdown": -4.74621,
+      "exits": {
+       "stop": 236,
+       "time": 48,
+       "target": 12
+      }
+     }
+    },
+    "SAC": {
+     "focus": {
+      "days": 131,
+      "trades": 302,
+      "wins": 59,
+      "concentrated": 30,
+      "costs": 8404.07,
+      "net": 13978.93,
+      "pct": 1.39789,
+      "drawdown": -0.75105,
+      "exits": {
+       "stop": 241,
+       "time": 48,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 326,
+      "wins": 63,
+      "concentrated": 0,
+      "costs": 6957.53,
+      "net": 2375.7,
+      "pct": 0.23757,
+      "drawdown": -0.54447,
+      "exits": {
+       "stop": 261,
+       "time": 52,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 282,
+      "wins": 48,
+      "concentrated": 34,
+      "costs": 8065.03,
+      "net": 534.78,
+      "pct": 0.05348,
+      "drawdown": -1.33336,
+      "exits": {
+       "stop": 234,
+       "time": 35,
+       "target": 13
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 302,
+      "wins": 58,
+      "concentrated": 30,
+      "costs": 13175.82,
+      "net": 9130.69,
+      "pct": 0.91307,
+      "drawdown": -0.88827,
+      "exits": {
+       "stop": 241,
+       "time": 48,
+       "target": 13
+      }
+     }
+    },
+    "TD3": {
+     "focus": {
+      "days": 131,
+      "trades": 255,
+      "wins": 51,
+      "concentrated": 29,
+      "costs": 24635.87,
+      "net": 44153.42,
+      "pct": 4.41534,
+      "drawdown": -3.54953,
+      "exits": {
+       "time": 41,
+       "stop": 202,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 273,
+      "wins": 51,
+      "concentrated": 0,
+      "costs": 20022.22,
+      "net": 25243.69,
+      "pct": 2.52437,
+      "drawdown": -2.92256,
+      "exits": {
+       "time": 41,
+       "stop": 220,
+       "target": 12
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 242,
+      "wins": 36,
+      "concentrated": 33,
+      "costs": 23348.47,
+      "net": 7939.67,
+      "pct": 0.79397,
+      "drawdown": -5.66839,
+      "exits": {
+       "time": 24,
+       "stop": 206,
+       "target": 12
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 255,
+      "wins": 50,
+      "concentrated": 29,
+      "costs": 38440.9,
+      "net": 30117.56,
+      "pct": 3.01176,
+      "drawdown": -3.96297,
+      "exits": {
+       "time": 41,
+       "stop": 202,
+       "target": 12
+      }
+     }
+    },
+    "A2C": {
+     "focus": {
+      "days": 131,
+      "trades": 302,
+      "wins": 59,
+      "concentrated": 30,
+      "costs": 35265.82,
+      "net": 78950.32,
+      "pct": 7.89503,
+      "drawdown": -2.08384,
+      "exits": {
+       "stop": 241,
+       "time": 48,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 326,
+      "wins": 63,
+      "concentrated": 0,
+      "costs": 28890.64,
+      "net": 42834.24,
+      "pct": 4.28342,
+      "drawdown": -1.71699,
+      "exits": {
+       "stop": 261,
+       "time": 52,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 282,
+      "wins": 48,
+      "concentrated": 34,
+      "costs": 31460.25,
+      "net": -1885.84,
+      "pct": -0.18858,
+      "drawdown": -5.00192,
+      "exits": {
+       "stop": 234,
+       "time": 35,
+       "target": 13
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 302,
+      "wins": 58,
+      "concentrated": 30,
+      "costs": 54883.03,
+      "net": 58656.54,
+      "pct": 5.86565,
+      "drawdown": -2.30054,
+      "exits": {
+       "stop": 241,
+       "time": 48,
+       "target": 13
+      }
+     }
+    },
+    "DQN": {
+     "focus": {
+      "days": 131,
+      "trades": 254,
+      "wins": 51,
+      "concentrated": 23,
+      "costs": 26084.49,
+      "net": 46558.65,
+      "pct": 4.65587,
+      "drawdown": -2.49771,
+      "exits": {
+       "stop": 202,
+       "time": 43,
+       "target": 9
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 276,
+      "wins": 54,
+      "concentrated": 0,
+      "costs": 21862.59,
+      "net": -2147.49,
+      "pct": -0.21475,
+      "drawdown": -2.00947,
+      "exits": {
+       "stop": 221,
+       "time": 46,
+       "target": 9
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 228,
+      "wins": 42,
+      "concentrated": 28,
+      "costs": 23629.75,
+      "net": 11964.71,
+      "pct": 1.19647,
+      "drawdown": -3.34573,
+      "exits": {
+       "stop": 186,
+       "time": 30,
+       "target": 12
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 254,
+      "wins": 50,
+      "concentrated": 23,
+      "costs": 40691.7,
+      "net": 31647.44,
+      "pct": 3.16474,
+      "drawdown": -2.85035,
+      "exits": {
+       "stop": 202,
+       "time": 43,
+       "target": 9
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 41,
+   "extended": false,
+   "train": [
+    "2025-08-01",
+    "2026-02-27"
+   ],
+   "test": [
+    "2026-03-02",
+    "2026-08-31"
+   ],
+   "hashes": {
+    "instruments": "2467cbcade0e1ee6aa1adf20d48f6cc27136cf79bdb31486f02a9505ce1e8c4f",
+    "SBER": "e7c985154e2dd2ae9c77026caf7e0092d6dbf38ca25f71da3cb9425ca19f4bba",
+    "GAZP": "f24b3348f4797f6b6c8b1484b9e06e69c8082f71b9176b0a8ef3571579dccae6",
+    "LKOH": "7adf91671f17655952c5199bdf66800cbdd3e6e1912fb283ec6d6815c154b770",
+    "ROSN": "1a2a76cd7ff4d924468df34fca52cb7d38b5329569d16d4253f41bc77cd4ca03",
+    "NVTK": "9e8cb14eadf1db3f07ab318f45d1483a9492d5ba8c53dd076fc39d070764bd94",
+    "TATN": "a1bd41ceaef4ba20c69c02688edc9c2c2fb055e9644973ed0c4e83291e70b682",
+    "MGNT": "71c798a0213f78689d788b1a6dc5e5f6037900a8f089a1f2a07589bd9fd79013",
+    "PLZL": "1ca010f9adf50d982b6c0327dd5de9e5684c6dac1f3cd6815a5c4d517ea8d47a",
+    "CHMF": "554dce6e9c1c935a7c6159785e1a60b6d8e71aaaa8a0043b8b505d162cbea68f",
+    "ALRS": "92c392a2c088b655e504dde7c5d8e3d16995501f343b7c3aa8b27783472698ca",
+    "MOEX": "58e52afd86fb814e4da7cbbf2885b6aeee99d0b04c14aad02626514215fd10c2",
+    "VTBR": "4caeaa300e981765a17062f5b51a5af89f0c738e152b7a64d4b4e0bc1a6f4690",
+    "YDEX": "199e4bade56ee6753581f477114b31b1c48196cbde9ca4cc4d5b4144c3257ef7",
+    "GMKN": "3b3adf5ad68723fa5350e4ad4d6dcb63dfaaa145892b5ebfd21fc1dbe9344581",
+    "AFLT": "ea21f25e69e1e8060537692224f7d702fcf5768c739ee0151dd47c6ae84b48d9",
+    "NLMK": "b8250bcda2e4f1eefbd02f701ed125e5a2294f7d0ffb9b1ac3030d209475ad78",
+    "SMLT": "cae7f7c96626a08e3ae909bbf3444af828fb53a6dff2c46d0c5b8e7269f845f8",
+    "MTLR": "f0029ff05289f80c8fde715ca70c16d8e38cb2bd0af0a4e029f03c2205db705d",
+    "MTLRP": "820d01aa6fba9e60401284812b700ff1de9b122b028c56dc9eb87e54f3430978",
+    "RUAL": "44300c898246b4a47a7884f532b6c4c80349d595b172026ad3310e73225cd340",
+    "VKCO": "0fadeb75720ba762caf84112dc6fc60a609550bdf48b6c5c3345787126c0daa4",
+    "PIKK": "8fce653da8373f7c3542d9b6694efb896cac5ef89e135e079d279b22b6d49f12",
+    "AFKS": "842ce8f8a0f6c7d04f0955b8e4ce6d1dc8806e64f04fb4bce8159ac17e387273",
+    "TRNFP": "f0f4714bc94884e7b6ddb05ed095037eed7f97c351ff2a56d72e3e1130377bac"
+   },
+   "models": {
+    "CatBoost": {
+     "focus": {
+      "days": 131,
+      "trades": 290,
+      "wins": 61,
+      "concentrated": 32,
+      "costs": 70829.29,
+      "net": 25335.46,
+      "pct": 2.53355,
+      "drawdown": -7.99002,
+      "exits": {
+       "stop": 227,
+       "time": 53,
+       "target": 10
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 318,
+      "wins": 63,
+      "concentrated": 0,
+      "costs": 55686.72,
+      "net": -23710.43,
+      "pct": -2.37104,
+      "drawdown": -6.44939,
+      "exits": {
+       "stop": 253,
+       "time": 55,
+       "target": 10
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 269,
+      "wins": 46,
+      "concentrated": 36,
+      "costs": 65681.17,
+      "net": 16140.78,
+      "pct": 1.61408,
+      "drawdown": -8.32871,
+      "exits": {
+       "stop": 221,
+       "time": 36,
+       "target": 12
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 290,
+      "wins": 60,
+      "concentrated": 32,
+      "costs": 109208.21,
+      "net": -13167.19,
+      "pct": -1.31672,
+      "drawdown": -10.60157,
+      "exits": {
+       "stop": 227,
+       "time": 53,
+       "target": 10
+      }
+     }
+    },
+    "PPO": {
+     "focus": {
+      "days": 131,
+      "trades": 297,
+      "wins": 62,
+      "concentrated": 31,
+      "costs": 38517.08,
+      "net": 14751.79,
+      "pct": 1.47518,
+      "drawdown": -4.36996,
+      "exits": {
+       "stop": 233,
+       "time": 54,
+       "target": 10
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 319,
+      "wins": 64,
+      "concentrated": 0,
+      "costs": 30914.42,
+      "net": -8921.1,
+      "pct": -0.89211,
+      "drawdown": -3.65326,
+      "exits": {
+       "stop": 253,
+       "time": 56,
+       "target": 10
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 272,
+      "wins": 46,
+      "concentrated": 36,
+      "costs": 36365.76,
+      "net": 7389.1,
+      "pct": 0.73891,
+      "drawdown": -4.68468,
+      "exits": {
+       "stop": 224,
+       "time": 36,
+       "target": 12
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 297,
+      "wins": 61,
+      "concentrated": 31,
+      "costs": 59873.14,
+      "net": -6677.62,
+      "pct": -0.66776,
+      "drawdown": -5.86583,
+      "exits": {
+       "stop": 233,
+       "time": 54,
+       "target": 10
+      }
+     }
+    },
+    "SAC": {
+     "focus": {
+      "days": 131,
+      "trades": 296,
+      "wins": 62,
+      "concentrated": 32,
+      "costs": 19806.14,
+      "net": 614.65,
+      "pct": 0.06147,
+      "drawdown": -2.92803,
+      "exits": {
+       "stop": 232,
+       "time": 54,
+       "target": 10
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 318,
+      "wins": 63,
+      "concentrated": 0,
+      "costs": 16701.39,
+      "net": -8835.8,
+      "pct": -0.88358,
+      "drawdown": -2.43179,
+      "exits": {
+       "stop": 253,
+       "time": 55,
+       "target": 10
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 269,
+      "wins": 46,
+      "concentrated": 36,
+      "costs": 19292.27,
+      "net": 29098.49,
+      "pct": 2.90985,
+      "drawdown": -1.97776,
+      "exits": {
+       "stop": 221,
+       "time": 36,
+       "target": 12
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 296,
+      "wins": 61,
+      "concentrated": 32,
+      "costs": 30931.82,
+      "net": -10631.84,
+      "pct": -1.06318,
+      "drawdown": -3.72697,
+      "exits": {
+       "stop": 232,
+       "time": 54,
+       "target": 10
+      }
+     }
+    },
+    "TD3": {
+     "focus": {
+      "days": 131,
+      "trades": 217,
+      "wins": 43,
+      "concentrated": 28,
+      "costs": 10644.35,
+      "net": 7481.79,
+      "pct": 0.74818,
+      "drawdown": -1.84793,
+      "exits": {
+       "time": 38,
+       "stop": 172,
+       "target": 7
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 235,
+      "wins": 46,
+      "concentrated": 0,
+      "costs": 8207.32,
+      "net": -2656.18,
+      "pct": -0.26562,
+      "drawdown": -1.42311,
+      "exits": {
+       "time": 41,
+       "stop": 187,
+       "target": 7
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 203,
+      "wins": 30,
+      "concentrated": 32,
+      "costs": 10371.15,
+      "net": -5606.44,
+      "pct": -0.56064,
+      "drawdown": -1.94682,
+      "exits": {
+       "stop": 173,
+       "time": 25,
+       "target": 5
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 217,
+      "wins": 43,
+      "concentrated": 28,
+      "costs": 16667.79,
+      "net": 1477.47,
+      "pct": 0.14775,
+      "drawdown": -2.0178,
+      "exits": {
+       "time": 38,
+       "stop": 172,
+       "target": 7
+      }
+     }
+    },
+    "A2C": {
+     "focus": {
+      "days": 131,
+      "trades": 296,
+      "wins": 62,
+      "concentrated": 32,
+      "costs": 20840.64,
+      "net": 1458.28,
+      "pct": 0.14583,
+      "drawdown": -2.93108,
+      "exits": {
+       "stop": 232,
+       "time": 54,
+       "target": 10
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 318,
+      "wins": 63,
+      "concentrated": 0,
+      "costs": 17524.99,
+      "net": -5005.21,
+      "pct": -0.50052,
+      "drawdown": -2.65321,
+      "exits": {
+       "stop": 253,
+       "time": 55,
+       "target": 10
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 269,
+      "wins": 46,
+      "concentrated": 36,
+      "costs": 19781.99,
+      "net": 38384.36,
+      "pct": 3.83844,
+      "drawdown": -1.95019,
+      "exits": {
+       "stop": 221,
+       "time": 36,
+       "target": 12
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 296,
+      "wins": 61,
+      "concentrated": 32,
+      "costs": 32548.24,
+      "net": -10484.11,
+      "pct": -1.04841,
+      "drawdown": -3.72124,
+      "exits": {
+       "stop": 232,
+       "time": 54,
+       "target": 10
+      }
+     }
+    },
+    "DQN": {
+     "focus": {
+      "days": 131,
+      "trades": 117,
+      "wins": 27,
+      "concentrated": 17,
+      "costs": 27829.63,
+      "net": 105448.8,
+      "pct": 10.54488,
+      "drawdown": -3.72522,
+      "exits": {
+       "stop": 89,
+       "target": 4,
+       "time": 24
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 133,
+      "wins": 34,
+      "concentrated": 0,
+      "costs": 20494.88,
+      "net": 24301.68,
+      "pct": 2.43017,
+      "drawdown": -2.67,
+      "exits": {
+       "stop": 98,
+       "target": 4,
+       "time": 31
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 104,
+      "wins": 23,
+      "concentrated": 16,
+      "costs": 23850.49,
+      "net": 66800.23,
+      "pct": 6.68002,
+      "drawdown": -3.65906,
+      "exits": {
+       "stop": 78,
+       "time": 22,
+       "target": 4
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 117,
+      "wins": 26,
+      "concentrated": 17,
+      "costs": 43403.21,
+      "net": 89653.44,
+      "pct": 8.96534,
+      "drawdown": -4.22862,
+      "exits": {
+       "stop": 89,
+       "target": 4,
+       "time": 24
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 53,
+   "extended": false,
+   "train": [
+    "2025-08-01",
+    "2026-02-27"
+   ],
+   "test": [
+    "2026-03-02",
+    "2026-08-31"
+   ],
+   "hashes": {
+    "instruments": "2467cbcade0e1ee6aa1adf20d48f6cc27136cf79bdb31486f02a9505ce1e8c4f",
+    "SBER": "e7c985154e2dd2ae9c77026caf7e0092d6dbf38ca25f71da3cb9425ca19f4bba",
+    "GAZP": "f24b3348f4797f6b6c8b1484b9e06e69c8082f71b9176b0a8ef3571579dccae6",
+    "LKOH": "7adf91671f17655952c5199bdf66800cbdd3e6e1912fb283ec6d6815c154b770",
+    "ROSN": "1a2a76cd7ff4d924468df34fca52cb7d38b5329569d16d4253f41bc77cd4ca03",
+    "NVTK": "9e8cb14eadf1db3f07ab318f45d1483a9492d5ba8c53dd076fc39d070764bd94",
+    "TATN": "a1bd41ceaef4ba20c69c02688edc9c2c2fb055e9644973ed0c4e83291e70b682",
+    "MGNT": "71c798a0213f78689d788b1a6dc5e5f6037900a8f089a1f2a07589bd9fd79013",
+    "PLZL": "1ca010f9adf50d982b6c0327dd5de9e5684c6dac1f3cd6815a5c4d517ea8d47a",
+    "CHMF": "554dce6e9c1c935a7c6159785e1a60b6d8e71aaaa8a0043b8b505d162cbea68f",
+    "ALRS": "92c392a2c088b655e504dde7c5d8e3d16995501f343b7c3aa8b27783472698ca",
+    "MOEX": "58e52afd86fb814e4da7cbbf2885b6aeee99d0b04c14aad02626514215fd10c2",
+    "VTBR": "4caeaa300e981765a17062f5b51a5af89f0c738e152b7a64d4b4e0bc1a6f4690",
+    "YDEX": "199e4bade56ee6753581f477114b31b1c48196cbde9ca4cc4d5b4144c3257ef7",
+    "GMKN": "3b3adf5ad68723fa5350e4ad4d6dcb63dfaaa145892b5ebfd21fc1dbe9344581",
+    "AFLT": "ea21f25e69e1e8060537692224f7d702fcf5768c739ee0151dd47c6ae84b48d9",
+    "NLMK": "b8250bcda2e4f1eefbd02f701ed125e5a2294f7d0ffb9b1ac3030d209475ad78",
+    "SMLT": "cae7f7c96626a08e3ae909bbf3444af828fb53a6dff2c46d0c5b8e7269f845f8",
+    "MTLR": "f0029ff05289f80c8fde715ca70c16d8e38cb2bd0af0a4e029f03c2205db705d",
+    "MTLRP": "820d01aa6fba9e60401284812b700ff1de9b122b028c56dc9eb87e54f3430978",
+    "RUAL": "44300c898246b4a47a7884f532b6c4c80349d595b172026ad3310e73225cd340",
+    "VKCO": "0fadeb75720ba762caf84112dc6fc60a609550bdf48b6c5c3345787126c0daa4",
+    "PIKK": "8fce653da8373f7c3542d9b6694efb896cac5ef89e135e079d279b22b6d49f12",
+    "AFKS": "842ce8f8a0f6c7d04f0955b8e4ce6d1dc8806e64f04fb4bce8159ac17e387273",
+    "TRNFP": "f0f4714bc94884e7b6ddb05ed095037eed7f97c351ff2a56d72e3e1130377bac"
+   },
+   "models": {
+    "CatBoost": {
+     "focus": {
+      "days": 131,
+      "trades": 288,
+      "wins": 62,
+      "concentrated": 36,
+      "costs": 74540.88,
+      "net": 92439.39,
+      "pct": 9.24394,
+      "drawdown": -6.98652,
+      "exits": {
+       "time": 54,
+       "stop": 223,
+       "target": 11
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 316,
+      "wins": 68,
+      "concentrated": 0,
+      "costs": 56862.57,
+      "net": 41737.02,
+      "pct": 4.1737,
+      "drawdown": -4.81408,
+      "exits": {
+       "stop": 245,
+       "time": 58,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 266,
+      "wins": 38,
+      "concentrated": 39,
+      "costs": 67843.48,
+      "net": 34707.84,
+      "pct": 3.47078,
+      "drawdown": -6.33105,
+      "exits": {
+       "time": 28,
+       "stop": 227,
+       "target": 11
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 287,
+      "wins": 62,
+      "concentrated": 36,
+      "costs": 114847.29,
+      "net": 50444.94,
+      "pct": 5.04449,
+      "drawdown": -7.97753,
+      "exits": {
+       "time": 55,
+       "stop": 221,
+       "target": 11
+      }
+     }
+    },
+    "PPO": {
+     "focus": {
+      "days": 131,
+      "trades": 292,
+      "wins": 62,
+      "concentrated": 38,
+      "costs": 46163.0,
+      "net": 59157.97,
+      "pct": 5.9158,
+      "drawdown": -4.52552,
+      "exits": {
+       "time": 54,
+       "stop": 227,
+       "target": 11
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 316,
+      "wins": 66,
+      "concentrated": 0,
+      "costs": 34533.82,
+      "net": 27458.06,
+      "pct": 2.74581,
+      "drawdown": -3.00515,
+      "exits": {
+       "stop": 247,
+       "time": 56,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 271,
+      "wins": 43,
+      "concentrated": 38,
+      "costs": 42366.63,
+      "net": 38688.85,
+      "pct": 3.86888,
+      "drawdown": -4.30496,
+      "exits": {
+       "time": 32,
+       "stop": 227,
+       "target": 12
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 292,
+      "wins": 61,
+      "concentrated": 38,
+      "costs": 71638.93,
+      "net": 33106.48,
+      "pct": 3.31065,
+      "drawdown": -5.2025,
+      "exits": {
+       "time": 54,
+       "stop": 227,
+       "target": 11
+      }
+     }
+    },
+    "SAC": {
+     "focus": {
+      "days": 131,
+      "trades": 296,
+      "wins": 65,
+      "concentrated": 36,
+      "costs": 13321.21,
+      "net": 19486.9,
+      "pct": 1.94869,
+      "drawdown": -1.43126,
+      "exits": {
+       "time": 57,
+       "stop": 228,
+       "target": 11
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 316,
+      "wins": 68,
+      "concentrated": 0,
+      "costs": 11702.54,
+      "net": 14304.16,
+      "pct": 1.43042,
+      "drawdown": -1.428,
+      "exits": {
+       "stop": 245,
+       "time": 58,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 272,
+      "wins": 42,
+      "concentrated": 39,
+      "costs": 12401.81,
+      "net": 27689.44,
+      "pct": 2.76894,
+      "drawdown": -1.21724,
+      "exits": {
+       "time": 32,
+       "stop": 229,
+       "target": 11
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 296,
+      "wins": 64,
+      "concentrated": 36,
+      "costs": 20851.3,
+      "net": 11848.58,
+      "pct": 1.18486,
+      "drawdown": -1.85217,
+      "exits": {
+       "time": 57,
+       "stop": 228,
+       "target": 11
+      }
+     }
+    },
+    "TD3": {
+     "focus": {
+      "days": 131,
+      "trades": 247,
+      "wins": 51,
+      "concentrated": 32,
+      "costs": 12173.55,
+      "net": 15965.38,
+      "pct": 1.59654,
+      "drawdown": -1.51265,
+      "exits": {
+       "time": 43,
+       "stop": 194,
+       "target": 10
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 256,
+      "wins": 52,
+      "concentrated": 0,
+      "costs": 8948.68,
+      "net": 3494.89,
+      "pct": 0.34949,
+      "drawdown": -0.95477,
+      "exits": {
+       "stop": 202,
+       "time": 44,
+       "target": 10
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 232,
+      "wins": 32,
+      "concentrated": 36,
+      "costs": 11822.65,
+      "net": -2507.47,
+      "pct": -0.25075,
+      "drawdown": -2.20442,
+      "exits": {
+       "time": 25,
+       "stop": 200,
+       "target": 7
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 247,
+      "wins": 51,
+      "concentrated": 32,
+      "costs": 19060.96,
+      "net": 8889.32,
+      "pct": 0.88893,
+      "drawdown": -1.67501,
+      "exits": {
+       "time": 43,
+       "stop": 194,
+       "target": 10
+      }
+     }
+    },
+    "A2C": {
+     "focus": {
+      "days": 131,
+      "trades": 296,
+      "wins": 65,
+      "concentrated": 36,
+      "costs": 24375.93,
+      "net": -1838.54,
+      "pct": -0.18385,
+      "drawdown": -2.70996,
+      "exits": {
+       "time": 57,
+       "stop": 228,
+       "target": 11
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 316,
+      "wins": 68,
+      "concentrated": 0,
+      "costs": 19932.82,
+      "net": 2419.07,
+      "pct": 0.24191,
+      "drawdown": -1.8556,
+      "exits": {
+       "stop": 245,
+       "time": 58,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 272,
+      "wins": 42,
+      "concentrated": 39,
+      "costs": 23165.73,
+      "net": 26498.9,
+      "pct": 2.64989,
+      "drawdown": -2.42384,
+      "exits": {
+       "time": 32,
+       "stop": 229,
+       "target": 11
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 296,
+      "wins": 64,
+      "concentrated": 36,
+      "costs": 38035.86,
+      "net": -15568.6,
+      "pct": -1.55686,
+      "drawdown": -3.76716,
+      "exits": {
+       "time": 57,
+       "stop": 228,
+       "target": 11
+      }
+     }
+    },
+    "DQN": {
+     "focus": {
+      "days": 131,
+      "trades": 259,
+      "wins": 57,
+      "concentrated": 30,
+      "costs": 23256.63,
+      "net": 41838.68,
+      "pct": 4.18387,
+      "drawdown": -2.46921,
+      "exits": {
+       "time": 49,
+       "stop": 201,
+       "target": 9
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 277,
+      "wins": 60,
+      "concentrated": 0,
+      "costs": 17736.96,
+      "net": 13104.49,
+      "pct": 1.31045,
+      "drawdown": -1.47064,
+      "exits": {
+       "stop": 216,
+       "time": 50,
+       "target": 11
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 235,
+      "wins": 41,
+      "concentrated": 37,
+      "costs": 22763.85,
+      "net": 68897.68,
+      "pct": 6.88977,
+      "drawdown": -1.84697,
+      "exits": {
+       "time": 31,
+       "stop": 193,
+       "target": 11
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 259,
+      "wins": 56,
+      "concentrated": 30,
+      "costs": 36307.77,
+      "net": 28764.1,
+      "pct": 2.87641,
+      "drawdown": -2.94513,
+      "exits": {
+       "time": 49,
+       "stop": 201,
+       "target": 9
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 71,
+   "extended": false,
+   "train": [
+    "2025-08-01",
+    "2026-02-27"
+   ],
+   "test": [
+    "2026-03-02",
+    "2026-08-31"
+   ],
+   "hashes": {
+    "instruments": "2467cbcade0e1ee6aa1adf20d48f6cc27136cf79bdb31486f02a9505ce1e8c4f",
+    "SBER": "e7c985154e2dd2ae9c77026caf7e0092d6dbf38ca25f71da3cb9425ca19f4bba",
+    "GAZP": "f24b3348f4797f6b6c8b1484b9e06e69c8082f71b9176b0a8ef3571579dccae6",
+    "LKOH": "7adf91671f17655952c5199bdf66800cbdd3e6e1912fb283ec6d6815c154b770",
+    "ROSN": "1a2a76cd7ff4d924468df34fca52cb7d38b5329569d16d4253f41bc77cd4ca03",
+    "NVTK": "9e8cb14eadf1db3f07ab318f45d1483a9492d5ba8c53dd076fc39d070764bd94",
+    "TATN": "a1bd41ceaef4ba20c69c02688edc9c2c2fb055e9644973ed0c4e83291e70b682",
+    "MGNT": "71c798a0213f78689d788b1a6dc5e5f6037900a8f089a1f2a07589bd9fd79013",
+    "PLZL": "1ca010f9adf50d982b6c0327dd5de9e5684c6dac1f3cd6815a5c4d517ea8d47a",
+    "CHMF": "554dce6e9c1c935a7c6159785e1a60b6d8e71aaaa8a0043b8b505d162cbea68f",
+    "ALRS": "92c392a2c088b655e504dde7c5d8e3d16995501f343b7c3aa8b27783472698ca",
+    "MOEX": "58e52afd86fb814e4da7cbbf2885b6aeee99d0b04c14aad02626514215fd10c2",
+    "VTBR": "4caeaa300e981765a17062f5b51a5af89f0c738e152b7a64d4b4e0bc1a6f4690",
+    "YDEX": "199e4bade56ee6753581f477114b31b1c48196cbde9ca4cc4d5b4144c3257ef7",
+    "GMKN": "3b3adf5ad68723fa5350e4ad4d6dcb63dfaaa145892b5ebfd21fc1dbe9344581",
+    "AFLT": "ea21f25e69e1e8060537692224f7d702fcf5768c739ee0151dd47c6ae84b48d9",
+    "NLMK": "b8250bcda2e4f1eefbd02f701ed125e5a2294f7d0ffb9b1ac3030d209475ad78",
+    "SMLT": "cae7f7c96626a08e3ae909bbf3444af828fb53a6dff2c46d0c5b8e7269f845f8",
+    "MTLR": "f0029ff05289f80c8fde715ca70c16d8e38cb2bd0af0a4e029f03c2205db705d",
+    "MTLRP": "820d01aa6fba9e60401284812b700ff1de9b122b028c56dc9eb87e54f3430978",
+    "RUAL": "44300c898246b4a47a7884f532b6c4c80349d595b172026ad3310e73225cd340",
+    "VKCO": "0fadeb75720ba762caf84112dc6fc60a609550bdf48b6c5c3345787126c0daa4",
+    "PIKK": "8fce653da8373f7c3542d9b6694efb896cac5ef89e135e079d279b22b6d49f12",
+    "AFKS": "842ce8f8a0f6c7d04f0955b8e4ce6d1dc8806e64f04fb4bce8159ac17e387273",
+    "TRNFP": "f0f4714bc94884e7b6ddb05ed095037eed7f97c351ff2a56d72e3e1130377bac"
+   },
+   "models": {
+    "CatBoost": {
+     "focus": {
+      "days": 131,
+      "trades": 324,
+      "wins": 67,
+      "concentrated": 32,
+      "costs": 76615.63,
+      "net": 40071.79,
+      "pct": 4.00718,
+      "drawdown": -7.47622,
+      "exits": {
+       "stop": 254,
+       "time": 58,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 353,
+      "wins": 71,
+      "concentrated": 0,
+      "costs": 61921.77,
+      "net": 4625.52,
+      "pct": 0.46255,
+      "drawdown": -5.86875,
+      "exits": {
+       "stop": 279,
+       "time": 62,
+       "target": 12
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 307,
+      "wins": 53,
+      "concentrated": 33,
+      "costs": 67513.25,
+      "net": -67902.28,
+      "pct": -6.79023,
+      "drawdown": -11.74323,
+      "exits": {
+       "stop": 253,
+       "time": 45,
+       "target": 9
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 324,
+      "wins": 67,
+      "concentrated": 32,
+      "costs": 117924.25,
+      "net": -2263.08,
+      "pct": -0.22631,
+      "drawdown": -9.23864,
+      "exits": {
+       "stop": 254,
+       "time": 58,
+       "target": 12
+      }
+     }
+    },
+    "PPO": {
+     "focus": {
+      "days": 131,
+      "trades": 329,
+      "wins": 67,
+      "concentrated": 32,
+      "costs": 39538.88,
+      "net": 3288.94,
+      "pct": 0.32889,
+      "drawdown": -3.97197,
+      "exits": {
+       "stop": 259,
+       "time": 58,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 351,
+      "wins": 70,
+      "concentrated": 0,
+      "costs": 32439.75,
+      "net": -9006.76,
+      "pct": -0.90068,
+      "drawdown": -3.25824,
+      "exits": {
+       "stop": 278,
+       "time": 61,
+       "target": 12
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 309,
+      "wins": 55,
+      "concentrated": 33,
+      "costs": 36160.5,
+      "net": -30020.51,
+      "pct": -3.00205,
+      "drawdown": -6.36903,
+      "exits": {
+       "stop": 253,
+       "time": 47,
+       "target": 9
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 329,
+      "wins": 67,
+      "concentrated": 32,
+      "costs": 61441.91,
+      "net": -18795.16,
+      "pct": -1.87952,
+      "drawdown": -5.42845,
+      "exits": {
+       "stop": 259,
+       "time": 58,
+       "target": 12
+      }
+     }
+    },
+    "SAC": {
+     "focus": {
+      "days": 131,
+      "trades": 331,
+      "wins": 68,
+      "concentrated": 32,
+      "costs": 8196.11,
+      "net": 4922.64,
+      "pct": 0.49226,
+      "drawdown": -0.79758,
+      "exits": {
+       "stop": 260,
+       "time": 59,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 353,
+      "wins": 71,
+      "concentrated": 0,
+      "costs": 6803.15,
+      "net": 1349.36,
+      "pct": 0.13494,
+      "drawdown": -0.67579,
+      "exits": {
+       "stop": 279,
+       "time": 62,
+       "target": 12
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 310,
+      "wins": 56,
+      "concentrated": 33,
+      "costs": 7729.94,
+      "net": -4076.87,
+      "pct": -0.40769,
+      "drawdown": -1.27208,
+      "exits": {
+       "stop": 253,
+       "time": 48,
+       "target": 9
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 331,
+      "wins": 68,
+      "concentrated": 32,
+      "costs": 12845.33,
+      "net": 247.66,
+      "pct": 0.02477,
+      "drawdown": -0.99446,
+      "exits": {
+       "stop": 260,
+       "time": 59,
+       "target": 12
+      }
+     }
+    },
+    "TD3": {
+     "focus": {
+      "days": 131,
+      "trades": 240,
+      "wins": 48,
+      "concentrated": 30,
+      "costs": 12645.96,
+      "net": 10132.49,
+      "pct": 1.01325,
+      "drawdown": -1.32223,
+      "exits": {
+       "stop": 190,
+       "time": 40,
+       "target": 10
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 253,
+      "wins": 50,
+      "concentrated": 0,
+      "costs": 9707.95,
+      "net": 3046.89,
+      "pct": 0.30469,
+      "drawdown": -0.94471,
+      "exits": {
+       "stop": 201,
+       "time": 42,
+       "target": 10
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 233,
+      "wins": 39,
+      "concentrated": 31,
+      "costs": 12202.43,
+      "net": -1191.96,
+      "pct": -0.1192,
+      "drawdown": -1.8306,
+      "exits": {
+       "stop": 194,
+       "time": 31,
+       "target": 8
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 240,
+      "wins": 48,
+      "concentrated": 30,
+      "costs": 19798.7,
+      "net": 2951.56,
+      "pct": 0.29516,
+      "drawdown": -1.70507,
+      "exits": {
+       "stop": 190,
+       "time": 40,
+       "target": 10
+      }
+     }
+    },
+    "A2C": {
+     "focus": {
+      "days": 131,
+      "trades": 329,
+      "wins": 68,
+      "concentrated": 32,
+      "costs": 49143.19,
+      "net": 107113.48,
+      "pct": 10.71135,
+      "drawdown": -4.94921,
+      "exits": {
+       "stop": 258,
+       "time": 59,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 353,
+      "wins": 71,
+      "concentrated": 0,
+      "costs": 37841.32,
+      "net": 60297.56,
+      "pct": 6.02976,
+      "drawdown": -3.66847,
+      "exits": {
+       "stop": 279,
+       "time": 62,
+       "target": 12
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 306,
+      "wins": 52,
+      "concentrated": 33,
+      "costs": 42683.58,
+      "net": -30486.51,
+      "pct": -3.04865,
+      "drawdown": -9.22518,
+      "exits": {
+       "stop": 253,
+       "time": 44,
+       "target": 9
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 328,
+      "wins": 68,
+      "concentrated": 32,
+      "costs": 76205.89,
+      "net": 78644.84,
+      "pct": 7.86448,
+      "drawdown": -5.66071,
+      "exits": {
+       "stop": 257,
+       "time": 59,
+       "target": 12
+      }
+     }
+    },
+    "DQN": {
+     "focus": {
+      "days": 131,
+      "trades": 192,
+      "wins": 31,
+      "concentrated": 22,
+      "costs": 24596.36,
+      "net": -65882.18,
+      "pct": -6.58822,
+      "drawdown": -7.63203,
+      "exits": {
+       "time": 32,
+       "stop": 158,
+       "target": 2
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 209,
+      "wins": 36,
+      "concentrated": 0,
+      "costs": 20724.86,
+      "net": -56296.73,
+      "pct": -5.62967,
+      "drawdown": -6.41411,
+      "exits": {
+       "time": 37,
+       "stop": 170,
+       "target": 2
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 175,
+      "wins": 33,
+      "concentrated": 21,
+      "costs": 22531.77,
+      "net": -23107.3,
+      "pct": -2.31073,
+      "drawdown": -3.31803,
+      "exits": {
+       "stop": 140,
+       "time": 28,
+       "target": 7
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 192,
+      "wins": 31,
+      "concentrated": 22,
+      "costs": 38378.12,
+      "net": -79349.13,
+      "pct": -7.93491,
+      "drawdown": -8.75601,
+      "exits": {
+       "time": 32,
+       "stop": 158,
+       "target": 2
+      }
+     }
+    }
+   }
+  }
+ ],
+ "extended": [
+  {
+   "seed": 17,
+   "extended": true,
+   "train": [
+    "2025-08-01",
+    "2026-02-27"
+   ],
+   "test": [
+    "2026-03-02",
+    "2026-08-31"
+   ],
+   "hashes": {
+    "instruments": "2467cbcade0e1ee6aa1adf20d48f6cc27136cf79bdb31486f02a9505ce1e8c4f",
+    "SBER": "e7c985154e2dd2ae9c77026caf7e0092d6dbf38ca25f71da3cb9425ca19f4bba",
+    "GAZP": "f24b3348f4797f6b6c8b1484b9e06e69c8082f71b9176b0a8ef3571579dccae6",
+    "LKOH": "7adf91671f17655952c5199bdf66800cbdd3e6e1912fb283ec6d6815c154b770",
+    "ROSN": "1a2a76cd7ff4d924468df34fca52cb7d38b5329569d16d4253f41bc77cd4ca03",
+    "NVTK": "9e8cb14eadf1db3f07ab318f45d1483a9492d5ba8c53dd076fc39d070764bd94",
+    "TATN": "a1bd41ceaef4ba20c69c02688edc9c2c2fb055e9644973ed0c4e83291e70b682",
+    "MGNT": "71c798a0213f78689d788b1a6dc5e5f6037900a8f089a1f2a07589bd9fd79013",
+    "PLZL": "1ca010f9adf50d982b6c0327dd5de9e5684c6dac1f3cd6815a5c4d517ea8d47a",
+    "CHMF": "554dce6e9c1c935a7c6159785e1a60b6d8e71aaaa8a0043b8b505d162cbea68f",
+    "ALRS": "92c392a2c088b655e504dde7c5d8e3d16995501f343b7c3aa8b27783472698ca",
+    "MOEX": "58e52afd86fb814e4da7cbbf2885b6aeee99d0b04c14aad02626514215fd10c2",
+    "VTBR": "4caeaa300e981765a17062f5b51a5af89f0c738e152b7a64d4b4e0bc1a6f4690",
+    "YDEX": "199e4bade56ee6753581f477114b31b1c48196cbde9ca4cc4d5b4144c3257ef7",
+    "GMKN": "3b3adf5ad68723fa5350e4ad4d6dcb63dfaaa145892b5ebfd21fc1dbe9344581",
+    "AFLT": "ea21f25e69e1e8060537692224f7d702fcf5768c739ee0151dd47c6ae84b48d9",
+    "NLMK": "b8250bcda2e4f1eefbd02f701ed125e5a2294f7d0ffb9b1ac3030d209475ad78",
+    "SMLT": "cae7f7c96626a08e3ae909bbf3444af828fb53a6dff2c46d0c5b8e7269f845f8",
+    "MTLR": "f0029ff05289f80c8fde715ca70c16d8e38cb2bd0af0a4e029f03c2205db705d",
+    "MTLRP": "820d01aa6fba9e60401284812b700ff1de9b122b028c56dc9eb87e54f3430978",
+    "RUAL": "44300c898246b4a47a7884f532b6c4c80349d595b172026ad3310e73225cd340",
+    "VKCO": "0fadeb75720ba762caf84112dc6fc60a609550bdf48b6c5c3345787126c0daa4",
+    "PIKK": "8fce653da8373f7c3542d9b6694efb896cac5ef89e135e079d279b22b6d49f12",
+    "AFKS": "842ce8f8a0f6c7d04f0955b8e4ce6d1dc8806e64f04fb4bce8159ac17e387273",
+    "TRNFP": "f0f4714bc94884e7b6ddb05ed095037eed7f97c351ff2a56d72e3e1130377bac"
+   },
+   "models": {
+    "CatBoost": {
+     "focus": {
+      "days": 131,
+      "trades": 455,
+      "wins": 93,
+      "concentrated": 45,
+      "costs": 101250.91,
+      "net": 28579.39,
+      "pct": 2.85794,
+      "drawdown": -14.47062,
+      "exits": {
+       "stop": 358,
+       "time": 82,
+       "target": 15
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 492,
+      "wins": 101,
+      "concentrated": 0,
+      "costs": 83577.08,
+      "net": -21106.47,
+      "pct": -2.11065,
+      "drawdown": -12.00806,
+      "exits": {
+       "stop": 387,
+       "time": 90,
+       "target": 15
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 378,
+      "wins": 63,
+      "concentrated": 50,
+      "costs": 84332.3,
+      "net": -72088.59,
+      "pct": -7.20886,
+      "drawdown": -15.08372,
+      "exits": {
+       "stop": 313,
+       "time": 58,
+       "target": 7
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 452,
+      "wins": 92,
+      "concentrated": 45,
+      "costs": 153917.04,
+      "net": -25884.56,
+      "pct": -2.58846,
+      "drawdown": -16.34267,
+      "exits": {
+       "stop": 356,
+       "time": 81,
+       "target": 15
+      }
+     }
+    },
+    "Momentum": {
+     "focus": {
+      "days": 131,
+      "trades": 444,
+      "wins": 89,
+      "concentrated": 44,
+      "costs": 61908.41,
+      "net": -45026.5,
+      "pct": -4.50265,
+      "drawdown": -10.48817,
+      "exits": {
+       "stop": 350,
+       "time": 82,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 475,
+      "wins": 95,
+      "concentrated": 0,
+      "costs": 52496.21,
+      "net": -22843.35,
+      "pct": -2.28433,
+      "drawdown": -7.97282,
+      "exits": {
+       "stop": 375,
+       "time": 85,
+       "target": 15
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 387,
+      "wins": 61,
+      "concentrated": 47,
+      "costs": 55311.59,
+      "net": -66085.15,
+      "pct": -6.60852,
+      "drawdown": -10.26441,
+      "exits": {
+       "stop": 325,
+       "time": 55,
+       "target": 7
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 445,
+      "wins": 88,
+      "concentrated": 44,
+      "costs": 95562.7,
+      "net": -79151.07,
+      "pct": -7.91511,
+      "drawdown": -11.94741,
+      "exits": {
+       "stop": 351,
+       "time": 82,
+       "target": 12
+      }
+     }
+    },
+    "MeanReversion": {
+     "focus": {
+      "days": 131,
+      "trades": 447,
+      "wins": 88,
+      "concentrated": 51,
+      "costs": 87096.28,
+      "net": 54382.89,
+      "pct": 5.43829,
+      "drawdown": -13.34943,
+      "exits": {
+       "stop": 354,
+       "time": 80,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 491,
+      "wins": 98,
+      "concentrated": 0,
+      "costs": 70081.44,
+      "net": -15477.97,
+      "pct": -1.5478,
+      "drawdown": -9.62318,
+      "exits": {
+       "stop": 387,
+       "time": 90,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 389,
+      "wins": 64,
+      "concentrated": 52,
+      "costs": 74665.7,
+      "net": -64097.89,
+      "pct": -6.40979,
+      "drawdown": -11.9405,
+      "exits": {
+       "stop": 322,
+       "time": 60,
+       "target": 7
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 447,
+      "wins": 87,
+      "concentrated": 51,
+      "costs": 133471.08,
+      "net": 3184.38,
+      "pct": 0.31844,
+      "drawdown": -15.15662,
+      "exits": {
+       "stop": 354,
+       "time": 80,
+       "target": 13
+      }
+     }
+    },
+    "Ridge": {
+     "focus": {
+      "days": 131,
+      "trades": 486,
+      "wins": 93,
+      "concentrated": 54,
+      "costs": 100890.27,
+      "net": 50.45,
+      "pct": 0.00504,
+      "drawdown": -15.40723,
+      "exits": {
+       "stop": 388,
+       "time": 84,
+       "target": 14
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 529,
+      "wins": 104,
+      "concentrated": 0,
+      "costs": 83105.9,
+      "net": -30662.82,
+      "pct": -3.06628,
+      "drawdown": -10.53123,
+      "exits": {
+       "stop": 421,
+       "time": 93,
+       "target": 15
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 421,
+      "wins": 71,
+      "concentrated": 56,
+      "costs": 85343.54,
+      "net": -109654.4,
+      "pct": -10.96544,
+      "drawdown": -15.81606,
+      "exits": {
+       "stop": 347,
+       "time": 66,
+       "target": 8
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 483,
+      "wins": 92,
+      "concentrated": 54,
+      "costs": 153986.98,
+      "net": -57131.52,
+      "pct": -5.71315,
+      "drawdown": -17.99722,
+      "exits": {
+       "stop": 385,
+       "time": 84,
+       "target": 14
+      }
+     }
+    },
+    "ElasticNet": {
+     "focus": {
+      "days": 131,
+      "trades": 485,
+      "wins": 92,
+      "concentrated": 55,
+      "costs": 100516.78,
+      "net": -5080.66,
+      "pct": -0.50807,
+      "drawdown": -15.5524,
+      "exits": {
+       "stop": 387,
+       "time": 84,
+       "target": 14
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 529,
+      "wins": 104,
+      "concentrated": 0,
+      "costs": 82738.47,
+      "net": -29809.07,
+      "pct": -2.98091,
+      "drawdown": -10.31424,
+      "exits": {
+       "stop": 419,
+       "time": 95,
+       "target": 15
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 423,
+      "wins": 70,
+      "concentrated": 55,
+      "costs": 84144.43,
+      "net": -119893.09,
+      "pct": -11.98931,
+      "drawdown": -16.76846,
+      "exits": {
+       "stop": 350,
+       "time": 65,
+       "target": 8
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 483,
+      "wins": 91,
+      "concentrated": 55,
+      "costs": 153426.91,
+      "net": -61798.2,
+      "pct": -6.17982,
+      "drawdown": -18.12688,
+      "exits": {
+       "stop": 385,
+       "time": 84,
+       "target": 14
+      }
+     }
+    },
+    "Huber": {
+     "focus": {
+      "days": 131,
+      "trades": 417,
+      "wins": 87,
+      "concentrated": 42,
+      "costs": 47598.29,
+      "net": -18064.51,
+      "pct": -1.80645,
+      "drawdown": -7.69905,
+      "exits": {
+       "stop": 326,
+       "time": 77,
+       "target": 14
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 442,
+      "wins": 90,
+      "concentrated": 0,
+      "costs": 39030.3,
+      "net": -7362.12,
+      "pct": -0.73621,
+      "drawdown": -5.43862,
+      "exits": {
+       "stop": 348,
+       "time": 80,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 366,
+      "wins": 60,
+      "concentrated": 46,
+      "costs": 42465.39,
+      "net": -55502.08,
+      "pct": -5.55021,
+      "drawdown": -8.2838,
+      "exits": {
+       "stop": 305,
+       "time": 55,
+       "target": 6
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 417,
+      "wins": 86,
+      "concentrated": 42,
+      "costs": 73779.21,
+      "net": -44828.89,
+      "pct": -4.48289,
+      "drawdown": -9.0651,
+      "exits": {
+       "stop": 326,
+       "time": 77,
+       "target": 14
+      }
+     }
+    },
+    "Quantile": {
+     "focus": {
+      "days": 131,
+      "trades": 440,
+      "wins": 91,
+      "concentrated": 46,
+      "costs": 79340.72,
+      "net": 3830.63,
+      "pct": 0.38306,
+      "drawdown": -10.36904,
+      "exits": {
+       "stop": 345,
+       "time": 82,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 470,
+      "wins": 100,
+      "concentrated": 0,
+      "costs": 63994.74,
+      "net": 13326.56,
+      "pct": 1.33266,
+      "drawdown": -7.44717,
+      "exits": {
+       "stop": 366,
+       "time": 89,
+       "target": 15
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 382,
+      "wins": 65,
+      "concentrated": 50,
+      "costs": 68688.31,
+      "net": -87717.58,
+      "pct": -8.77176,
+      "drawdown": -14.00638,
+      "exits": {
+       "stop": 314,
+       "time": 61,
+       "target": 7
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 440,
+      "wins": 90,
+      "concentrated": 46,
+      "costs": 121896.22,
+      "net": -40758.07,
+      "pct": -4.07581,
+      "drawdown": -12.10736,
+      "exits": {
+       "stop": 345,
+       "time": 82,
+       "target": 13
+      }
+     }
+    },
+    "LightGBM": {
+     "focus": {
+      "days": 131,
+      "trades": 497,
+      "wins": 94,
+      "concentrated": 54,
+      "costs": 109555.64,
+      "net": -5977.88,
+      "pct": -0.59779,
+      "drawdown": -16.89652,
+      "exits": {
+       "stop": 395,
+       "time": 88,
+       "target": 14
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 543,
+      "wins": 105,
+      "concentrated": 0,
+      "costs": 89873.85,
+      "net": -55222.96,
+      "pct": -5.5223,
+      "drawdown": -12.65396,
+      "exits": {
+       "stop": 431,
+       "time": 97,
+       "target": 15
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 420,
+      "wins": 70,
+      "concentrated": 56,
+      "costs": 92096.47,
+      "net": -94230.3,
+      "pct": -9.42303,
+      "drawdown": -15.06878,
+      "exits": {
+       "stop": 348,
+       "time": 64,
+       "target": 8
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 496,
+      "wins": 93,
+      "concentrated": 54,
+      "costs": 166728.8,
+      "net": -68298.82,
+      "pct": -6.82988,
+      "drawdown": -19.74575,
+      "exits": {
+       "stop": 394,
+       "time": 88,
+       "target": 14
+      }
+     }
+    },
+    "RandomForest": {
+     "focus": {
+      "days": 131,
+      "trades": 496,
+      "wins": 94,
+      "concentrated": 54,
+      "costs": 109530.29,
+      "net": -7894.11,
+      "pct": -0.78941,
+      "drawdown": -17.07405,
+      "exits": {
+       "stop": 394,
+       "time": 88,
+       "target": 14
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 545,
+      "wins": 105,
+      "concentrated": 0,
+      "costs": 90263.37,
+      "net": -58539.05,
+      "pct": -5.85391,
+      "drawdown": -12.83317,
+      "exits": {
+       "stop": 433,
+       "time": 97,
+       "target": 15
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 426,
+      "wins": 72,
+      "concentrated": 56,
+      "costs": 92947.76,
+      "net": -108327.55,
+      "pct": -10.83276,
+      "drawdown": -15.55276,
+      "exits": {
+       "stop": 352,
+       "time": 66,
+       "target": 8
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 497,
+      "wins": 93,
+      "concentrated": 54,
+      "costs": 166642.44,
+      "net": -70441.65,
+      "pct": -7.04416,
+      "drawdown": -19.93213,
+      "exits": {
+       "stop": 395,
+       "time": 88,
+       "target": 14
+      }
+     }
+    },
+    "ExtraTrees": {
+     "focus": {
+      "days": 131,
+      "trades": 493,
+      "wins": 96,
+      "concentrated": 54,
+      "costs": 108708.58,
+      "net": 2543.49,
+      "pct": 0.25435,
+      "drawdown": -16.57128,
+      "exits": {
+       "stop": 390,
+       "time": 89,
+       "target": 14
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 537,
+      "wins": 106,
+      "concentrated": 0,
+      "costs": 89408.15,
+      "net": -48118.84,
+      "pct": -4.81188,
+      "drawdown": -12.50483,
+      "exits": {
+       "stop": 424,
+       "time": 98,
+       "target": 15
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 422,
+      "wins": 72,
+      "concentrated": 56,
+      "costs": 92387.55,
+      "net": -104656.63,
+      "pct": -10.46566,
+      "drawdown": -15.06401,
+      "exits": {
+       "stop": 347,
+       "time": 67,
+       "target": 8
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 493,
+      "wins": 95,
+      "concentrated": 54,
+      "costs": 165452.73,
+      "net": -59810.6,
+      "pct": -5.98106,
+      "drawdown": -19.39876,
+      "exits": {
+       "stop": 390,
+       "time": 89,
+       "target": 14
+      }
+     }
+    },
+    "HistGradientBoosting": {
+     "focus": {
+      "days": 131,
+      "trades": 480,
+      "wins": 93,
+      "concentrated": 56,
+      "costs": 106985.75,
+      "net": -8346.3,
+      "pct": -0.83463,
+      "drawdown": -16.52355,
+      "exits": {
+       "stop": 379,
+       "time": 87,
+       "target": 14
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 525,
+      "wins": 105,
+      "concentrated": 0,
+      "costs": 86572.55,
+      "net": -43208.26,
+      "pct": -4.32083,
+      "drawdown": -12.11545,
+      "exits": {
+       "stop": 412,
+       "time": 98,
+       "target": 15
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 412,
+      "wins": 69,
+      "concentrated": 57,
+      "costs": 89636.86,
+      "net": -99602.14,
+      "pct": -9.96021,
+      "drawdown": -15.71151,
+      "exits": {
+       "stop": 341,
+       "time": 63,
+       "target": 8
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 481,
+      "wins": 92,
+      "concentrated": 56,
+      "costs": 162951.41,
+      "net": -68846.05,
+      "pct": -6.8846,
+      "drawdown": -19.29587,
+      "exits": {
+       "stop": 380,
+       "time": 87,
+       "target": 14
+      }
+     }
+    },
+    "PPO": {
+     "focus": {
+      "days": 131,
+      "trades": 460,
+      "wins": 93,
+      "concentrated": 44,
+      "costs": 42948.89,
+      "net": 6266.3,
+      "pct": 0.62663,
+      "drawdown": -6.25263,
+      "exits": {
+       "stop": 362,
+       "time": 83,
+       "target": 15
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 486,
+      "wins": 101,
+      "concentrated": 0,
+      "costs": 35403.33,
+      "net": -9935.81,
+      "pct": -0.99358,
+      "drawdown": -5.28631,
+      "exits": {
+       "stop": 381,
+       "time": 90,
+       "target": 15
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 390,
+      "wins": 64,
+      "concentrated": 48,
+      "costs": 37564.09,
+      "net": -27229.33,
+      "pct": -2.72293,
+      "drawdown": -6.43692,
+      "exits": {
+       "stop": 324,
+       "time": 59,
+       "target": 7
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 460,
+      "wins": 92,
+      "concentrated": 44,
+      "costs": 66647.95,
+      "net": -18333.16,
+      "pct": -1.83332,
+      "drawdown": -7.23747,
+      "exits": {
+       "stop": 362,
+       "time": 83,
+       "target": 15
+      }
+     }
+    },
+    "SAC": {
+     "focus": {
+      "days": 131,
+      "trades": 465,
+      "wins": 93,
+      "concentrated": 45,
+      "costs": 12349.79,
+      "net": -0.36,
+      "pct": -4e-05,
+      "drawdown": -1.93243,
+      "exits": {
+       "stop": 367,
+       "time": 83,
+       "target": 15
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 492,
+      "wins": 101,
+      "concentrated": 0,
+      "costs": 10269.33,
+      "net": -4593.7,
+      "pct": -0.45937,
+      "drawdown": -1.62313,
+      "exits": {
+       "stop": 387,
+       "time": 90,
+       "target": 15
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 393,
+      "wins": 65,
+      "concentrated": 49,
+      "costs": 11015.86,
+      "net": -7038.04,
+      "pct": -0.7038,
+      "drawdown": -1.68788,
+      "exits": {
+       "stop": 326,
+       "time": 60,
+       "target": 7
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 465,
+      "wins": 92,
+      "concentrated": 45,
+      "costs": 19331.71,
+      "net": -7040.37,
+      "pct": -0.70404,
+      "drawdown": -2.2187,
+      "exits": {
+       "stop": 367,
+       "time": 83,
+       "target": 15
+      }
+     }
+    },
+    "TD3": {
+     "focus": {
+      "days": 131,
+      "trades": 377,
+      "wins": 78,
+      "concentrated": 42,
+      "costs": 19375.1,
+      "net": -5686.3,
+      "pct": -0.56863,
+      "drawdown": -3.54528,
+      "exits": {
+       "stop": 295,
+       "time": 70,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 405,
+      "wins": 84,
+      "concentrated": 0,
+      "costs": 15764.99,
+      "net": -3174.28,
+      "pct": -0.31743,
+      "drawdown": -2.71824,
+      "exits": {
+       "stop": 317,
+       "time": 76,
+       "target": 12
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 334,
+      "wins": 58,
+      "concentrated": 41,
+      "costs": 16909.46,
+      "net": -12108.96,
+      "pct": -1.2109,
+      "drawdown": -3.0993,
+      "exits": {
+       "stop": 275,
+       "time": 53,
+       "target": 6
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 377,
+      "wins": 78,
+      "concentrated": 42,
+      "costs": 30275.81,
+      "net": -16759.88,
+      "pct": -1.67599,
+      "drawdown": -4.09971,
+      "exits": {
+       "stop": 295,
+       "time": 70,
+       "target": 12
+      }
+     }
+    },
+    "A2C": {
+     "focus": {
+      "days": 131,
+      "trades": 465,
+      "wins": 93,
+      "concentrated": 45,
+      "costs": 20841.65,
+      "net": 3752.41,
+      "pct": 0.37524,
+      "drawdown": -3.0715,
+      "exits": {
+       "stop": 367,
+       "time": 83,
+       "target": 15
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 492,
+      "wins": 101,
+      "concentrated": 0,
+      "costs": 17022.91,
+      "net": -3619.97,
+      "pct": -0.362,
+      "drawdown": -2.49814,
+      "exits": {
+       "stop": 387,
+       "time": 90,
+       "target": 15
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 393,
+      "wins": 65,
+      "concentrated": 49,
+      "costs": 18488.77,
+      "net": -15860.97,
+      "pct": -1.5861,
+      "drawdown": -3.29153,
+      "exits": {
+       "stop": 326,
+       "time": 60,
+       "target": 7
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 465,
+      "wins": 92,
+      "concentrated": 45,
+      "costs": 32550.96,
+      "net": -8049.69,
+      "pct": -0.80497,
+      "drawdown": -3.59027,
+      "exits": {
+       "stop": 367,
+       "time": 83,
+       "target": 15
+      }
+     }
+    },
+    "DQN": {
+     "focus": {
+      "days": 131,
+      "trades": 275,
+      "wins": 54,
+      "concentrated": 42,
+      "costs": 32613.81,
+      "net": -47033.94,
+      "pct": -4.70339,
+      "drawdown": -6.50648,
+      "exits": {
+       "stop": 216,
+       "time": 53,
+       "target": 6
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 317,
+      "wins": 65,
+      "concentrated": 0,
+      "costs": 26702.25,
+      "net": -23382.06,
+      "pct": -2.33821,
+      "drawdown": -4.30779,
+      "exits": {
+       "stop": 247,
+       "time": 64,
+       "target": 6
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 236,
+      "wins": 44,
+      "concentrated": 39,
+      "costs": 29564.02,
+      "net": -17080.45,
+      "pct": -1.70805,
+      "drawdown": -5.78792,
+      "exits": {
+       "stop": 190,
+       "time": 41,
+       "target": 5
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 275,
+      "wins": 53,
+      "concentrated": 42,
+      "costs": 50751.38,
+      "net": -65195.36,
+      "pct": -6.51954,
+      "drawdown": -7.7148,
+      "exits": {
+       "stop": 216,
+       "time": 53,
+       "target": 6
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 23,
+   "extended": true,
+   "train": [
+    "2025-08-01",
+    "2026-02-27"
+   ],
+   "test": [
+    "2026-03-02",
+    "2026-08-31"
+   ],
+   "hashes": {
+    "instruments": "2467cbcade0e1ee6aa1adf20d48f6cc27136cf79bdb31486f02a9505ce1e8c4f",
+    "SBER": "e7c985154e2dd2ae9c77026caf7e0092d6dbf38ca25f71da3cb9425ca19f4bba",
+    "GAZP": "f24b3348f4797f6b6c8b1484b9e06e69c8082f71b9176b0a8ef3571579dccae6",
+    "LKOH": "7adf91671f17655952c5199bdf66800cbdd3e6e1912fb283ec6d6815c154b770",
+    "ROSN": "1a2a76cd7ff4d924468df34fca52cb7d38b5329569d16d4253f41bc77cd4ca03",
+    "NVTK": "9e8cb14eadf1db3f07ab318f45d1483a9492d5ba8c53dd076fc39d070764bd94",
+    "TATN": "a1bd41ceaef4ba20c69c02688edc9c2c2fb055e9644973ed0c4e83291e70b682",
+    "MGNT": "71c798a0213f78689d788b1a6dc5e5f6037900a8f089a1f2a07589bd9fd79013",
+    "PLZL": "1ca010f9adf50d982b6c0327dd5de9e5684c6dac1f3cd6815a5c4d517ea8d47a",
+    "CHMF": "554dce6e9c1c935a7c6159785e1a60b6d8e71aaaa8a0043b8b505d162cbea68f",
+    "ALRS": "92c392a2c088b655e504dde7c5d8e3d16995501f343b7c3aa8b27783472698ca",
+    "MOEX": "58e52afd86fb814e4da7cbbf2885b6aeee99d0b04c14aad02626514215fd10c2",
+    "VTBR": "4caeaa300e981765a17062f5b51a5af89f0c738e152b7a64d4b4e0bc1a6f4690",
+    "YDEX": "199e4bade56ee6753581f477114b31b1c48196cbde9ca4cc4d5b4144c3257ef7",
+    "GMKN": "3b3adf5ad68723fa5350e4ad4d6dcb63dfaaa145892b5ebfd21fc1dbe9344581",
+    "AFLT": "ea21f25e69e1e8060537692224f7d702fcf5768c739ee0151dd47c6ae84b48d9",
+    "NLMK": "b8250bcda2e4f1eefbd02f701ed125e5a2294f7d0ffb9b1ac3030d209475ad78",
+    "SMLT": "cae7f7c96626a08e3ae909bbf3444af828fb53a6dff2c46d0c5b8e7269f845f8",
+    "MTLR": "f0029ff05289f80c8fde715ca70c16d8e38cb2bd0af0a4e029f03c2205db705d",
+    "MTLRP": "820d01aa6fba9e60401284812b700ff1de9b122b028c56dc9eb87e54f3430978",
+    "RUAL": "44300c898246b4a47a7884f532b6c4c80349d595b172026ad3310e73225cd340",
+    "VKCO": "0fadeb75720ba762caf84112dc6fc60a609550bdf48b6c5c3345787126c0daa4",
+    "PIKK": "8fce653da8373f7c3542d9b6694efb896cac5ef89e135e079d279b22b6d49f12",
+    "AFKS": "842ce8f8a0f6c7d04f0955b8e4ce6d1dc8806e64f04fb4bce8159ac17e387273",
+    "TRNFP": "f0f4714bc94884e7b6ddb05ed095037eed7f97c351ff2a56d72e3e1130377bac"
+   },
+   "models": {
+    "CatBoost": {
+     "focus": {
+      "days": 131,
+      "trades": 465,
+      "wins": 98,
+      "concentrated": 61,
+      "costs": 105248.24,
+      "net": -53724.11,
+      "pct": -5.37241,
+      "drawdown": -19.56376,
+      "exits": {
+       "stop": 364,
+       "time": 88,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 503,
+      "wins": 104,
+      "concentrated": 0,
+      "costs": 84926.59,
+      "net": -24507.81,
+      "pct": -2.45078,
+      "drawdown": -9.86469,
+      "exits": {
+       "stop": 396,
+       "time": 94,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 391,
+      "wins": 63,
+      "concentrated": 59,
+      "costs": 87952.72,
+      "net": -104352.86,
+      "pct": -10.43529,
+      "drawdown": -18.48092,
+      "exits": {
+       "stop": 323,
+       "time": 63,
+       "target": 5
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 461,
+      "wins": 98,
+      "concentrated": 59,
+      "costs": 158672.37,
+      "net": -103547.61,
+      "pct": -10.35476,
+      "drawdown": -22.2193,
+      "exits": {
+       "stop": 359,
+       "time": 89,
+       "target": 13
+      }
+     }
+    },
+    "PPO": {
+     "focus": {
+      "days": 131,
+      "trades": 472,
+      "wins": 99,
+      "concentrated": 59,
+      "costs": 61466.79,
+      "net": -31941.63,
+      "pct": -3.19416,
+      "drawdown": -12.26329,
+      "exits": {
+       "stop": 371,
+       "time": 88,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 503,
+      "wins": 103,
+      "concentrated": 0,
+      "costs": 48680.08,
+      "net": -14994.41,
+      "pct": -1.49944,
+      "drawdown": -6.39836,
+      "exits": {
+       "stop": 398,
+       "time": 92,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 396,
+      "wins": 64,
+      "concentrated": 57,
+      "costs": 52010.5,
+      "net": -56453.45,
+      "pct": -5.64535,
+      "drawdown": -10.72602,
+      "exits": {
+       "stop": 326,
+       "time": 65,
+       "target": 5
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 472,
+      "wins": 98,
+      "concentrated": 59,
+      "costs": 94852.19,
+      "net": -66876.53,
+      "pct": -6.68765,
+      "drawdown": -14.15451,
+      "exits": {
+       "stop": 371,
+       "time": 88,
+       "target": 13
+      }
+     }
+    },
+    "SAC": {
+     "focus": {
+      "days": 131,
+      "trades": 473,
+      "wins": 99,
+      "concentrated": 60,
+      "costs": 12645.06,
+      "net": -7373.75,
+      "pct": -0.73738,
+      "drawdown": -2.59694,
+      "exits": {
+       "stop": 371,
+       "time": 89,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 507,
+      "wins": 104,
+      "concentrated": 0,
+      "costs": 9814.1,
+      "net": -2456.93,
+      "pct": -0.24569,
+      "drawdown": -1.23342,
+      "exits": {
+       "stop": 400,
+       "time": 94,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 395,
+      "wins": 64,
+      "concentrated": 59,
+      "costs": 10824.58,
+      "net": -10595.74,
+      "pct": -1.05957,
+      "drawdown": -2.2311,
+      "exits": {
+       "stop": 326,
+       "time": 64,
+       "target": 5
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 473,
+      "wins": 98,
+      "concentrated": 60,
+      "costs": 19791.96,
+      "net": -14560.05,
+      "pct": -1.45601,
+      "drawdown": -3.01368,
+      "exits": {
+       "stop": 371,
+       "time": 89,
+       "target": 13
+      }
+     }
+    },
+    "TD3": {
+     "focus": {
+      "days": 131,
+      "trades": 428,
+      "wins": 91,
+      "concentrated": 61,
+      "costs": 22440.98,
+      "net": -6863.34,
+      "pct": -0.68633,
+      "drawdown": -3.82504,
+      "exits": {
+       "stop": 335,
+       "time": 81,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 455,
+      "wins": 95,
+      "concentrated": 0,
+      "costs": 17049.79,
+      "net": 634.6,
+      "pct": 0.06346,
+      "drawdown": -1.94974,
+      "exits": {
+       "stop": 358,
+       "time": 85,
+       "target": 12
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 365,
+      "wins": 59,
+      "concentrated": 58,
+      "costs": 19148.61,
+      "net": -23304.02,
+      "pct": -2.3304,
+      "drawdown": -3.90441,
+      "exits": {
+       "stop": 303,
+       "time": 57,
+       "target": 5
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 428,
+      "wins": 90,
+      "concentrated": 61,
+      "costs": 35029.83,
+      "net": -19576.25,
+      "pct": -1.95763,
+      "drawdown": -4.56785,
+      "exits": {
+       "stop": 335,
+       "time": 81,
+       "target": 12
+      }
+     }
+    },
+    "A2C": {
+     "focus": {
+      "days": 131,
+      "trades": 473,
+      "wins": 99,
+      "concentrated": 60,
+      "costs": 22444.89,
+      "net": -11569.31,
+      "pct": -1.15693,
+      "drawdown": -4.35274,
+      "exits": {
+       "stop": 371,
+       "time": 89,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 507,
+      "wins": 104,
+      "concentrated": 0,
+      "costs": 17513.02,
+      "net": -5253.7,
+      "pct": -0.52537,
+      "drawdown": -2.13413,
+      "exits": {
+       "stop": 400,
+       "time": 94,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 395,
+      "wins": 64,
+      "concentrated": 59,
+      "costs": 19486.0,
+      "net": -21443.94,
+      "pct": -2.14439,
+      "drawdown": -4.02625,
+      "exits": {
+       "stop": 326,
+       "time": 64,
+       "target": 5
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 473,
+      "wins": 98,
+      "concentrated": 60,
+      "costs": 35035.16,
+      "net": -24229.59,
+      "pct": -2.42296,
+      "drawdown": -5.07228,
+      "exits": {
+       "stop": 371,
+       "time": 89,
+       "target": 13
+      }
+     }
+    },
+    "DQN": {
+     "focus": {
+      "days": 131,
+      "trades": 311,
+      "wins": 65,
+      "concentrated": 48,
+      "costs": 21268.02,
+      "net": -25905.32,
+      "pct": -2.59053,
+      "drawdown": -3.51066,
+      "exits": {
+       "stop": 244,
+       "time": 66,
+       "target": 1
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 335,
+      "wins": 70,
+      "concentrated": 0,
+      "costs": 16113.42,
+      "net": -10962.68,
+      "pct": -1.09627,
+      "drawdown": -2.02433,
+      "exits": {
+       "stop": 263,
+       "time": 71,
+       "target": 1
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 261,
+      "wins": 44,
+      "concentrated": 41,
+      "costs": 17820.94,
+      "net": -25828.16,
+      "pct": -2.58282,
+      "drawdown": -4.21523,
+      "exits": {
+       "stop": 212,
+       "time": 48,
+       "target": 1
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 311,
+      "wins": 64,
+      "concentrated": 48,
+      "costs": 33209.49,
+      "net": -37908.55,
+      "pct": -3.79085,
+      "drawdown": -4.21626,
+      "exits": {
+       "stop": 244,
+       "time": 66,
+       "target": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 41,
+   "extended": true,
+   "train": [
+    "2025-08-01",
+    "2026-02-27"
+   ],
+   "test": [
+    "2026-03-02",
+    "2026-08-31"
+   ],
+   "hashes": {
+    "instruments": "2467cbcade0e1ee6aa1adf20d48f6cc27136cf79bdb31486f02a9505ce1e8c4f",
+    "SBER": "e7c985154e2dd2ae9c77026caf7e0092d6dbf38ca25f71da3cb9425ca19f4bba",
+    "GAZP": "f24b3348f4797f6b6c8b1484b9e06e69c8082f71b9176b0a8ef3571579dccae6",
+    "LKOH": "7adf91671f17655952c5199bdf66800cbdd3e6e1912fb283ec6d6815c154b770",
+    "ROSN": "1a2a76cd7ff4d924468df34fca52cb7d38b5329569d16d4253f41bc77cd4ca03",
+    "NVTK": "9e8cb14eadf1db3f07ab318f45d1483a9492d5ba8c53dd076fc39d070764bd94",
+    "TATN": "a1bd41ceaef4ba20c69c02688edc9c2c2fb055e9644973ed0c4e83291e70b682",
+    "MGNT": "71c798a0213f78689d788b1a6dc5e5f6037900a8f089a1f2a07589bd9fd79013",
+    "PLZL": "1ca010f9adf50d982b6c0327dd5de9e5684c6dac1f3cd6815a5c4d517ea8d47a",
+    "CHMF": "554dce6e9c1c935a7c6159785e1a60b6d8e71aaaa8a0043b8b505d162cbea68f",
+    "ALRS": "92c392a2c088b655e504dde7c5d8e3d16995501f343b7c3aa8b27783472698ca",
+    "MOEX": "58e52afd86fb814e4da7cbbf2885b6aeee99d0b04c14aad02626514215fd10c2",
+    "VTBR": "4caeaa300e981765a17062f5b51a5af89f0c738e152b7a64d4b4e0bc1a6f4690",
+    "YDEX": "199e4bade56ee6753581f477114b31b1c48196cbde9ca4cc4d5b4144c3257ef7",
+    "GMKN": "3b3adf5ad68723fa5350e4ad4d6dcb63dfaaa145892b5ebfd21fc1dbe9344581",
+    "AFLT": "ea21f25e69e1e8060537692224f7d702fcf5768c739ee0151dd47c6ae84b48d9",
+    "NLMK": "b8250bcda2e4f1eefbd02f701ed125e5a2294f7d0ffb9b1ac3030d209475ad78",
+    "SMLT": "cae7f7c96626a08e3ae909bbf3444af828fb53a6dff2c46d0c5b8e7269f845f8",
+    "MTLR": "f0029ff05289f80c8fde715ca70c16d8e38cb2bd0af0a4e029f03c2205db705d",
+    "MTLRP": "820d01aa6fba9e60401284812b700ff1de9b122b028c56dc9eb87e54f3430978",
+    "RUAL": "44300c898246b4a47a7884f532b6c4c80349d595b172026ad3310e73225cd340",
+    "VKCO": "0fadeb75720ba762caf84112dc6fc60a609550bdf48b6c5c3345787126c0daa4",
+    "PIKK": "8fce653da8373f7c3542d9b6694efb896cac5ef89e135e079d279b22b6d49f12",
+    "AFKS": "842ce8f8a0f6c7d04f0955b8e4ce6d1dc8806e64f04fb4bce8159ac17e387273",
+    "TRNFP": "f0f4714bc94884e7b6ddb05ed095037eed7f97c351ff2a56d72e3e1130377bac"
+   },
+   "models": {
+    "CatBoost": {
+     "focus": {
+      "days": 131,
+      "trades": 431,
+      "wins": 95,
+      "concentrated": 45,
+      "costs": 101760.22,
+      "net": 96215.83,
+      "pct": 9.62158,
+      "drawdown": -10.79632,
+      "exits": {
+       "time": 88,
+       "stop": 330,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 465,
+      "wins": 103,
+      "concentrated": 0,
+      "costs": 81697.18,
+      "net": 39869.96,
+      "pct": 3.987,
+      "drawdown": -8.55652,
+      "exits": {
+       "stop": 356,
+       "time": 95,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 368,
+      "wins": 57,
+      "concentrated": 50,
+      "costs": 84312.56,
+      "net": -64413.71,
+      "pct": -6.44137,
+      "drawdown": -15.83576,
+      "exits": {
+       "time": 56,
+       "stop": 306,
+       "target": 6
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 430,
+      "wins": 95,
+      "concentrated": 45,
+      "costs": 155449.72,
+      "net": 36515.48,
+      "pct": 3.65155,
+      "drawdown": -12.22389,
+      "exits": {
+       "time": 88,
+       "stop": 329,
+       "target": 13
+      }
+     }
+    },
+    "PPO": {
+     "focus": {
+      "days": 131,
+      "trades": 428,
+      "wins": 93,
+      "concentrated": 47,
+      "costs": 52270.14,
+      "net": 32329.05,
+      "pct": 3.23291,
+      "drawdown": -6.74752,
+      "exits": {
+       "time": 85,
+       "stop": 330,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 460,
+      "wins": 101,
+      "concentrated": 0,
+      "costs": 42029.66,
+      "net": 14928.25,
+      "pct": 1.49282,
+      "drawdown": -4.68983,
+      "exits": {
+       "stop": 354,
+       "time": 91,
+       "target": 15
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 376,
+      "wins": 58,
+      "concentrated": 51,
+      "costs": 46456.32,
+      "net": -16686.9,
+      "pct": -1.66869,
+      "drawdown": -8.54828,
+      "exits": {
+       "time": 57,
+       "stop": 313,
+       "target": 6
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 428,
+      "wins": 93,
+      "concentrated": 47,
+      "costs": 80931.99,
+      "net": 2238.02,
+      "pct": 0.2238,
+      "drawdown": -7.78754,
+      "exits": {
+       "time": 85,
+       "stop": 330,
+       "target": 13
+      }
+     }
+    },
+    "SAC": {
+     "focus": {
+      "days": 131,
+      "trades": 437,
+      "wins": 95,
+      "concentrated": 45,
+      "costs": 16688.81,
+      "net": 11380.76,
+      "pct": 1.13808,
+      "drawdown": -2.5935,
+      "exits": {
+       "time": 88,
+       "stop": 336,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 465,
+      "wins": 103,
+      "concentrated": 0,
+      "costs": 13411.98,
+      "net": 2787.35,
+      "pct": 0.27873,
+      "drawdown": -1.74262,
+      "exits": {
+       "stop": 356,
+       "time": 95,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 381,
+      "wins": 58,
+      "concentrated": 50,
+      "costs": 15286.04,
+      "net": -5596.83,
+      "pct": -0.55968,
+      "drawdown": -2.73738,
+      "exits": {
+       "time": 57,
+       "stop": 318,
+       "target": 6
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 437,
+      "wins": 95,
+      "concentrated": 45,
+      "costs": 26090.06,
+      "net": 1768.74,
+      "pct": 0.17687,
+      "drawdown": -3.09524,
+      "exits": {
+       "time": 88,
+       "stop": 336,
+       "target": 13
+      }
+     }
+    },
+    "TD3": {
+     "focus": {
+      "days": 131,
+      "trades": 400,
+      "wins": 86,
+      "concentrated": 43,
+      "costs": 18578.02,
+      "net": 17406.88,
+      "pct": 1.74069,
+      "drawdown": -2.35476,
+      "exits": {
+       "time": 80,
+       "stop": 308,
+       "target": 12
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 428,
+      "wins": 94,
+      "concentrated": 0,
+      "costs": 14923.72,
+      "net": 8181.01,
+      "pct": 0.8181,
+      "drawdown": -1.67267,
+      "exits": {
+       "stop": 328,
+       "time": 86,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 349,
+      "wins": 54,
+      "concentrated": 49,
+      "costs": 17150.03,
+      "net": -1538.45,
+      "pct": -0.15384,
+      "drawdown": -3.19435,
+      "exits": {
+       "time": 53,
+       "stop": 290,
+       "target": 6
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 400,
+      "wins": 86,
+      "concentrated": 43,
+      "costs": 29035.16,
+      "net": 6693.08,
+      "pct": 0.66931,
+      "drawdown": -2.73746,
+      "exits": {
+       "time": 80,
+       "stop": 308,
+       "target": 12
+      }
+     }
+    },
+    "A2C": {
+     "focus": {
+      "days": 131,
+      "trades": 437,
+      "wins": 95,
+      "concentrated": 45,
+      "costs": 32411.14,
+      "net": 5135.67,
+      "pct": 0.51357,
+      "drawdown": -4.51782,
+      "exits": {
+       "time": 88,
+       "stop": 336,
+       "target": 13
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 465,
+      "wins": 103,
+      "concentrated": 0,
+      "costs": 26397.88,
+      "net": 1703.85,
+      "pct": 0.17039,
+      "drawdown": -2.9491,
+      "exits": {
+       "stop": 356,
+       "time": 95,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 381,
+      "wins": 58,
+      "concentrated": 50,
+      "costs": 29177.38,
+      "net": -18076.92,
+      "pct": -1.80769,
+      "drawdown": -5.92914,
+      "exits": {
+       "time": 57,
+       "stop": 318,
+       "target": 6
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 437,
+      "wins": 95,
+      "concentrated": 45,
+      "costs": 50444.46,
+      "net": -13404.7,
+      "pct": -1.34047,
+      "drawdown": -5.51336,
+      "exits": {
+       "time": 88,
+       "stop": 336,
+       "target": 13
+      }
+     }
+    },
+    "DQN": {
+     "focus": {
+      "days": 131,
+      "trades": 215,
+      "wins": 43,
+      "concentrated": 36,
+      "costs": 41366.14,
+      "net": 43705.2,
+      "pct": 4.37052,
+      "drawdown": -7.98073,
+      "exits": {
+       "time": 38,
+       "stop": 169,
+       "target": 8
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 238,
+      "wins": 49,
+      "concentrated": 0,
+      "costs": 30895.29,
+      "net": 24103.52,
+      "pct": 2.41035,
+      "drawdown": -5.53581,
+      "exits": {
+       "time": 43,
+       "stop": 186,
+       "target": 9
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 171,
+      "wins": 22,
+      "concentrated": 38,
+      "costs": 34819.38,
+      "net": -89812.37,
+      "pct": -8.98124,
+      "drawdown": -11.80231,
+      "exits": {
+       "stop": 146,
+       "time": 23,
+       "target": 2
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 214,
+      "wins": 43,
+      "concentrated": 36,
+      "costs": 64216.8,
+      "net": 18585.49,
+      "pct": 1.85855,
+      "drawdown": -9.09771,
+      "exits": {
+       "time": 38,
+       "stop": 168,
+       "target": 8
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 53,
+   "extended": true,
+   "train": [
+    "2025-08-01",
+    "2026-02-27"
+   ],
+   "test": [
+    "2026-03-02",
+    "2026-08-31"
+   ],
+   "hashes": {
+    "instruments": "2467cbcade0e1ee6aa1adf20d48f6cc27136cf79bdb31486f02a9505ce1e8c4f",
+    "SBER": "e7c985154e2dd2ae9c77026caf7e0092d6dbf38ca25f71da3cb9425ca19f4bba",
+    "GAZP": "f24b3348f4797f6b6c8b1484b9e06e69c8082f71b9176b0a8ef3571579dccae6",
+    "LKOH": "7adf91671f17655952c5199bdf66800cbdd3e6e1912fb283ec6d6815c154b770",
+    "ROSN": "1a2a76cd7ff4d924468df34fca52cb7d38b5329569d16d4253f41bc77cd4ca03",
+    "NVTK": "9e8cb14eadf1db3f07ab318f45d1483a9492d5ba8c53dd076fc39d070764bd94",
+    "TATN": "a1bd41ceaef4ba20c69c02688edc9c2c2fb055e9644973ed0c4e83291e70b682",
+    "MGNT": "71c798a0213f78689d788b1a6dc5e5f6037900a8f089a1f2a07589bd9fd79013",
+    "PLZL": "1ca010f9adf50d982b6c0327dd5de9e5684c6dac1f3cd6815a5c4d517ea8d47a",
+    "CHMF": "554dce6e9c1c935a7c6159785e1a60b6d8e71aaaa8a0043b8b505d162cbea68f",
+    "ALRS": "92c392a2c088b655e504dde7c5d8e3d16995501f343b7c3aa8b27783472698ca",
+    "MOEX": "58e52afd86fb814e4da7cbbf2885b6aeee99d0b04c14aad02626514215fd10c2",
+    "VTBR": "4caeaa300e981765a17062f5b51a5af89f0c738e152b7a64d4b4e0bc1a6f4690",
+    "YDEX": "199e4bade56ee6753581f477114b31b1c48196cbde9ca4cc4d5b4144c3257ef7",
+    "GMKN": "3b3adf5ad68723fa5350e4ad4d6dcb63dfaaa145892b5ebfd21fc1dbe9344581",
+    "AFLT": "ea21f25e69e1e8060537692224f7d702fcf5768c739ee0151dd47c6ae84b48d9",
+    "NLMK": "b8250bcda2e4f1eefbd02f701ed125e5a2294f7d0ffb9b1ac3030d209475ad78",
+    "SMLT": "cae7f7c96626a08e3ae909bbf3444af828fb53a6dff2c46d0c5b8e7269f845f8",
+    "MTLR": "f0029ff05289f80c8fde715ca70c16d8e38cb2bd0af0a4e029f03c2205db705d",
+    "MTLRP": "820d01aa6fba9e60401284812b700ff1de9b122b028c56dc9eb87e54f3430978",
+    "RUAL": "44300c898246b4a47a7884f532b6c4c80349d595b172026ad3310e73225cd340",
+    "VKCO": "0fadeb75720ba762caf84112dc6fc60a609550bdf48b6c5c3345787126c0daa4",
+    "PIKK": "8fce653da8373f7c3542d9b6694efb896cac5ef89e135e079d279b22b6d49f12",
+    "AFKS": "842ce8f8a0f6c7d04f0955b8e4ce6d1dc8806e64f04fb4bce8159ac17e387273",
+    "TRNFP": "f0f4714bc94884e7b6ddb05ed095037eed7f97c351ff2a56d72e3e1130377bac"
+   },
+   "models": {
+    "CatBoost": {
+     "focus": {
+      "days": 131,
+      "trades": 447,
+      "wins": 97,
+      "concentrated": 48,
+      "costs": 103432.06,
+      "net": 19625.35,
+      "pct": 1.96254,
+      "drawdown": -9.86429,
+      "exits": {
+       "stop": 345,
+       "time": 88,
+       "target": 14
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 494,
+      "wins": 105,
+      "concentrated": 0,
+      "costs": 84685.34,
+      "net": -7393.35,
+      "pct": -0.73933,
+      "drawdown": -8.93296,
+      "exits": {
+       "stop": 383,
+       "time": 97,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 381,
+      "wins": 59,
+      "concentrated": 47,
+      "costs": 81104.86,
+      "net": -125419.56,
+      "pct": -12.54196,
+      "drawdown": -18.16051,
+      "exits": {
+       "stop": 318,
+       "time": 56,
+       "target": 7
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 447,
+      "wins": 96,
+      "concentrated": 48,
+      "costs": 157364.03,
+      "net": -33805.89,
+      "pct": -3.38059,
+      "drawdown": -12.32189,
+      "exits": {
+       "stop": 345,
+       "time": 88,
+       "target": 14
+      }
+     }
+    },
+    "PPO": {
+     "focus": {
+      "days": 131,
+      "trades": 459,
+      "wins": 97,
+      "concentrated": 48,
+      "costs": 54735.23,
+      "net": 2448.98,
+      "pct": 0.2449,
+      "drawdown": -5.82906,
+      "exits": {
+       "stop": 356,
+       "time": 89,
+       "target": 14
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 492,
+      "wins": 103,
+      "concentrated": 0,
+      "costs": 44510.78,
+      "net": -5750.3,
+      "pct": -0.57503,
+      "drawdown": -4.8841,
+      "exits": {
+       "stop": 382,
+       "time": 96,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 390,
+      "wins": 61,
+      "concentrated": 47,
+      "costs": 45378.22,
+      "net": -64348.0,
+      "pct": -6.4348,
+      "drawdown": -10.07288,
+      "exits": {
+       "stop": 326,
+       "time": 57,
+       "target": 7
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 459,
+      "wins": 96,
+      "concentrated": 48,
+      "costs": 84678.95,
+      "net": -28631.82,
+      "pct": -2.86318,
+      "drawdown": -7.38724,
+      "exits": {
+       "stop": 356,
+       "time": 89,
+       "target": 14
+      }
+     }
+    },
+    "SAC": {
+     "focus": {
+      "days": 131,
+      "trades": 463,
+      "wins": 99,
+      "concentrated": 47,
+      "costs": 12137.78,
+      "net": 1580.64,
+      "pct": 0.15806,
+      "drawdown": -1.27182,
+      "exits": {
+       "stop": 359,
+       "time": 90,
+       "target": 14
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 494,
+      "wins": 105,
+      "concentrated": 0,
+      "costs": 9942.75,
+      "net": 112.84,
+      "pct": 0.01128,
+      "drawdown": -1.07469,
+      "exits": {
+       "stop": 383,
+       "time": 97,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 394,
+      "wins": 61,
+      "concentrated": 46,
+      "costs": 10438.98,
+      "net": -13708.08,
+      "pct": -1.37081,
+      "drawdown": -2.21076,
+      "exits": {
+       "stop": 329,
+       "time": 58,
+       "target": 7
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 463,
+      "wins": 98,
+      "concentrated": 47,
+      "costs": 19008.96,
+      "net": -5391.15,
+      "pct": -0.53912,
+      "drawdown": -1.5952,
+      "exits": {
+       "stop": 359,
+       "time": 90,
+       "target": 14
+      }
+     }
+    },
+    "TD3": {
+     "focus": {
+      "days": 131,
+      "trades": 355,
+      "wins": 76,
+      "concentrated": 42,
+      "costs": 17548.62,
+      "net": -4749.87,
+      "pct": -0.47499,
+      "drawdown": -2.36819,
+      "exits": {
+       "stop": 274,
+       "time": 71,
+       "target": 10
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 380,
+      "wins": 81,
+      "concentrated": 0,
+      "costs": 13984.88,
+      "net": -26.74,
+      "pct": -0.00267,
+      "drawdown": -1.80121,
+      "exits": {
+       "stop": 294,
+       "time": 76,
+       "target": 10
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 311,
+      "wins": 43,
+      "concentrated": 50,
+      "costs": 16354.73,
+      "net": -40031.44,
+      "pct": -4.00314,
+      "drawdown": -4.74524,
+      "exits": {
+       "stop": 265,
+       "time": 41,
+       "target": 5
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 355,
+      "wins": 76,
+      "concentrated": 42,
+      "costs": 27432.21,
+      "net": -14761.9,
+      "pct": -1.47619,
+      "drawdown": -2.95767,
+      "exits": {
+       "stop": 274,
+       "time": 71,
+       "target": 10
+      }
+     }
+    },
+    "A2C": {
+     "focus": {
+      "days": 131,
+      "trades": 463,
+      "wins": 99,
+      "concentrated": 47,
+      "costs": 21036.33,
+      "net": 2767.27,
+      "pct": 0.27673,
+      "drawdown": -2.13886,
+      "exits": {
+       "stop": 359,
+       "time": 90,
+       "target": 14
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 494,
+      "wins": 105,
+      "concentrated": 0,
+      "costs": 17123.66,
+      "net": -937.77,
+      "pct": -0.09378,
+      "drawdown": -1.83062,
+      "exits": {
+       "stop": 383,
+       "time": 97,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 394,
+      "wins": 61,
+      "concentrated": 46,
+      "costs": 18123.8,
+      "net": -25633.76,
+      "pct": -2.56338,
+      "drawdown": -4.03695,
+      "exits": {
+       "stop": 329,
+       "time": 58,
+       "target": 7
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 463,
+      "wins": 98,
+      "concentrated": 47,
+      "costs": 32855.12,
+      "net": -9197.09,
+      "pct": -0.91971,
+      "drawdown": -2.79289,
+      "exits": {
+       "stop": 359,
+       "time": 90,
+       "target": 14
+      }
+     }
+    },
+    "DQN": {
+     "focus": {
+      "days": 131,
+      "trades": 180,
+      "wins": 32,
+      "concentrated": 29,
+      "costs": 13485.66,
+      "net": -27091.31,
+      "pct": -2.70913,
+      "drawdown": -4.04893,
+      "exits": {
+       "stop": 145,
+       "time": 35
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 198,
+      "wins": 41,
+      "concentrated": 0,
+      "costs": 10669.46,
+      "net": -16428.54,
+      "pct": -1.64285,
+      "drawdown": -2.81527,
+      "exits": {
+       "stop": 154,
+       "time": 44
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 146,
+      "wins": 25,
+      "concentrated": 28,
+      "costs": 11744.75,
+      "net": -28542.19,
+      "pct": -2.85422,
+      "drawdown": -4.019,
+      "exits": {
+       "stop": 118,
+       "time": 26,
+       "target": 2
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 180,
+      "wins": 32,
+      "concentrated": 29,
+      "costs": 21104.69,
+      "net": -34654.92,
+      "pct": -3.46549,
+      "drawdown": -4.62447,
+      "exits": {
+       "stop": 145,
+       "time": 35
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 71,
+   "extended": true,
+   "train": [
+    "2025-08-01",
+    "2026-02-27"
+   ],
+   "test": [
+    "2026-03-02",
+    "2026-08-31"
+   ],
+   "hashes": {
+    "instruments": "2467cbcade0e1ee6aa1adf20d48f6cc27136cf79bdb31486f02a9505ce1e8c4f",
+    "SBER": "e7c985154e2dd2ae9c77026caf7e0092d6dbf38ca25f71da3cb9425ca19f4bba",
+    "GAZP": "f24b3348f4797f6b6c8b1484b9e06e69c8082f71b9176b0a8ef3571579dccae6",
+    "LKOH": "7adf91671f17655952c5199bdf66800cbdd3e6e1912fb283ec6d6815c154b770",
+    "ROSN": "1a2a76cd7ff4d924468df34fca52cb7d38b5329569d16d4253f41bc77cd4ca03",
+    "NVTK": "9e8cb14eadf1db3f07ab318f45d1483a9492d5ba8c53dd076fc39d070764bd94",
+    "TATN": "a1bd41ceaef4ba20c69c02688edc9c2c2fb055e9644973ed0c4e83291e70b682",
+    "MGNT": "71c798a0213f78689d788b1a6dc5e5f6037900a8f089a1f2a07589bd9fd79013",
+    "PLZL": "1ca010f9adf50d982b6c0327dd5de9e5684c6dac1f3cd6815a5c4d517ea8d47a",
+    "CHMF": "554dce6e9c1c935a7c6159785e1a60b6d8e71aaaa8a0043b8b505d162cbea68f",
+    "ALRS": "92c392a2c088b655e504dde7c5d8e3d16995501f343b7c3aa8b27783472698ca",
+    "MOEX": "58e52afd86fb814e4da7cbbf2885b6aeee99d0b04c14aad02626514215fd10c2",
+    "VTBR": "4caeaa300e981765a17062f5b51a5af89f0c738e152b7a64d4b4e0bc1a6f4690",
+    "YDEX": "199e4bade56ee6753581f477114b31b1c48196cbde9ca4cc4d5b4144c3257ef7",
+    "GMKN": "3b3adf5ad68723fa5350e4ad4d6dcb63dfaaa145892b5ebfd21fc1dbe9344581",
+    "AFLT": "ea21f25e69e1e8060537692224f7d702fcf5768c739ee0151dd47c6ae84b48d9",
+    "NLMK": "b8250bcda2e4f1eefbd02f701ed125e5a2294f7d0ffb9b1ac3030d209475ad78",
+    "SMLT": "cae7f7c96626a08e3ae909bbf3444af828fb53a6dff2c46d0c5b8e7269f845f8",
+    "MTLR": "f0029ff05289f80c8fde715ca70c16d8e38cb2bd0af0a4e029f03c2205db705d",
+    "MTLRP": "820d01aa6fba9e60401284812b700ff1de9b122b028c56dc9eb87e54f3430978",
+    "RUAL": "44300c898246b4a47a7884f532b6c4c80349d595b172026ad3310e73225cd340",
+    "VKCO": "0fadeb75720ba762caf84112dc6fc60a609550bdf48b6c5c3345787126c0daa4",
+    "PIKK": "8fce653da8373f7c3542d9b6694efb896cac5ef89e135e079d279b22b6d49f12",
+    "AFKS": "842ce8f8a0f6c7d04f0955b8e4ce6d1dc8806e64f04fb4bce8159ac17e387273",
+    "TRNFP": "f0f4714bc94884e7b6ddb05ed095037eed7f97c351ff2a56d72e3e1130377bac"
+   },
+   "models": {
+    "CatBoost": {
+     "focus": {
+      "days": 131,
+      "trades": 440,
+      "wins": 94,
+      "concentrated": 54,
+      "costs": 103722.74,
+      "net": 22492.94,
+      "pct": 2.24929,
+      "drawdown": -11.93229,
+      "exits": {
+       "stop": 343,
+       "time": 86,
+       "target": 11
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 484,
+      "wins": 108,
+      "concentrated": 0,
+      "costs": 85914.94,
+      "net": 45605.19,
+      "pct": 4.56052,
+      "drawdown": -7.41864,
+      "exits": {
+       "stop": 373,
+       "time": 97,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 395,
+      "wins": 59,
+      "concentrated": 45,
+      "costs": 84139.97,
+      "net": -79863.35,
+      "pct": -7.98634,
+      "drawdown": -15.27824,
+      "exits": {
+       "stop": 330,
+       "time": 57,
+       "target": 8
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 441,
+      "wins": 94,
+      "concentrated": 54,
+      "costs": 158228.99,
+      "net": -36934.57,
+      "pct": -3.69346,
+      "drawdown": -14.78402,
+      "exits": {
+       "stop": 344,
+       "time": 86,
+       "target": 11
+      }
+     }
+    },
+    "PPO": {
+     "focus": {
+      "days": 131,
+      "trades": 442,
+      "wins": 93,
+      "concentrated": 53,
+      "costs": 55278.61,
+      "net": 396.27,
+      "pct": 0.03963,
+      "drawdown": -7.11192,
+      "exits": {
+       "stop": 346,
+       "time": 85,
+       "target": 11
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 470,
+      "wins": 104,
+      "concentrated": 0,
+      "costs": 44052.9,
+      "net": 22858.04,
+      "pct": 2.2858,
+      "drawdown": -3.92773,
+      "exits": {
+       "stop": 362,
+       "time": 94,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 394,
+      "wins": 60,
+      "concentrated": 44,
+      "costs": 46822.48,
+      "net": -32247.85,
+      "pct": -3.22479,
+      "drawdown": -9.22381,
+      "exits": {
+       "stop": 329,
+       "time": 57,
+       "target": 8
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 442,
+      "wins": 93,
+      "concentrated": 53,
+      "costs": 85498.91,
+      "net": -31071.09,
+      "pct": -3.10711,
+      "drawdown": -8.87249,
+      "exits": {
+       "stop": 346,
+       "time": 85,
+       "target": 11
+      }
+     }
+    },
+    "SAC": {
+     "focus": {
+      "days": 131,
+      "trades": 454,
+      "wins": 96,
+      "concentrated": 53,
+      "costs": 24867.93,
+      "net": -15795.61,
+      "pct": -1.57956,
+      "drawdown": -3.36003,
+      "exits": {
+       "stop": 355,
+       "time": 88,
+       "target": 11
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 484,
+      "wins": 108,
+      "concentrated": 0,
+      "costs": 20767.18,
+      "net": 4021.46,
+      "pct": 0.40215,
+      "drawdown": -2.11947,
+      "exits": {
+       "stop": 373,
+       "time": 97,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 404,
+      "wins": 63,
+      "concentrated": 44,
+      "costs": 20875.99,
+      "net": -12734.81,
+      "pct": -1.27348,
+      "drawdown": -4.34086,
+      "exits": {
+       "stop": 335,
+       "time": 61,
+       "target": 8
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 454,
+      "wins": 96,
+      "concentrated": 53,
+      "costs": 38786.95,
+      "net": -29931.0,
+      "pct": -2.9931,
+      "drawdown": -4.64104,
+      "exits": {
+       "stop": 355,
+       "time": 88,
+       "target": 11
+      }
+     }
+    },
+    "TD3": {
+     "focus": {
+      "days": 131,
+      "trades": 400,
+      "wins": 88,
+      "concentrated": 50,
+      "costs": 27740.1,
+      "net": -11532.17,
+      "pct": -1.15322,
+      "drawdown": -4.27635,
+      "exits": {
+       "stop": 309,
+       "time": 80,
+       "target": 11
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 414,
+      "wins": 97,
+      "concentrated": 0,
+      "costs": 21355.3,
+      "net": 12624.61,
+      "pct": 1.26246,
+      "drawdown": -2.32736,
+      "exits": {
+       "stop": 314,
+       "time": 87,
+       "target": 13
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 352,
+      "wins": 55,
+      "concentrated": 45,
+      "costs": 22680.96,
+      "net": -16140.79,
+      "pct": -1.61408,
+      "drawdown": -4.85881,
+      "exits": {
+       "stop": 295,
+       "time": 50,
+       "target": 7
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 400,
+      "wins": 88,
+      "concentrated": 50,
+      "costs": 43244.68,
+      "net": -27458.5,
+      "pct": -2.74585,
+      "drawdown": -5.22285,
+      "exits": {
+       "stop": 309,
+       "time": 80,
+       "target": 11
+      }
+     }
+    },
+    "A2C": {
+     "focus": {
+      "days": 131,
+      "trades": 454,
+      "wins": 96,
+      "concentrated": 53,
+      "costs": 33357.75,
+      "net": 102.17,
+      "pct": 0.01022,
+      "drawdown": -4.83405,
+      "exits": {
+       "stop": 355,
+       "time": 88,
+       "target": 11
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 484,
+      "wins": 108,
+      "concentrated": 0,
+      "costs": 26951.63,
+      "net": 23958.49,
+      "pct": 2.39585,
+      "drawdown": -2.38977,
+      "exits": {
+       "stop": 373,
+       "time": 97,
+       "target": 14
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 404,
+      "wins": 63,
+      "concentrated": 44,
+      "costs": 28793.02,
+      "net": -21385.6,
+      "pct": -2.13856,
+      "drawdown": -6.76613,
+      "exits": {
+       "stop": 335,
+       "time": 61,
+       "target": 8
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 454,
+      "wins": 96,
+      "concentrated": 53,
+      "costs": 51908.67,
+      "net": -19147.35,
+      "pct": -1.91474,
+      "drawdown": -5.91001,
+      "exits": {
+       "stop": 355,
+       "time": 88,
+       "target": 11
+      }
+     }
+    },
+    "DQN": {
+     "focus": {
+      "days": 131,
+      "trades": 341,
+      "wins": 80,
+      "concentrated": 53,
+      "costs": 63744.11,
+      "net": 59317.52,
+      "pct": 5.93175,
+      "drawdown": -7.96736,
+      "exits": {
+       "stop": 258,
+       "time": 76,
+       "target": 7
+      }
+     },
+     "spread": {
+      "days": 131,
+      "trades": 374,
+      "wins": 90,
+      "concentrated": 0,
+      "costs": 48085.56,
+      "net": 35800.85,
+      "pct": 3.58008,
+      "drawdown": -5.68314,
+      "exits": {
+       "stop": 282,
+       "time": 82,
+       "target": 10
+      }
+     },
+     "delay": {
+      "days": 131,
+      "trades": 301,
+      "wins": 57,
+      "concentrated": 46,
+      "costs": 52353.88,
+      "net": -17517.28,
+      "pct": -1.75173,
+      "drawdown": -11.58728,
+      "exits": {
+       "stop": 238,
+       "time": 58,
+       "target": 5
+      }
+     },
+     "stress": {
+      "days": 131,
+      "trades": 340,
+      "wins": 79,
+      "concentrated": 53,
+      "costs": 98350.69,
+      "net": 21665.74,
+      "pct": 2.16657,
+      "drawdown": -9.22933,
+      "exits": {
+       "stop": 257,
+       "time": 76,
+       "target": 7
+      }
+     }
+    }
+   }
+  }
+ ],
+ "direct": [
+  {
+   "initial_cash": "1000000.00",
+   "final_equity": "979114.01",
+   "net_pnl": "-20885.99",
+   "net_pnl_pct": -0.020886,
+   "max_drawdown": -0.031841,
+   "turnover": 29.383286,
+   "trade_count": 4652,
+   "steps": 916,
+   "fees_paid": "10276.93",
+   "commission_paid": "4399.90",
+   "slippage_paid": "5877.03",
+   "realized_pnl": "-21136.60",
+   "partial_fills": 0,
+   "skipped_count": 0,
+   "decisions": 916,
+   "drawdown_penalty": 0.0274756,
+   "turnover_penalty": 0.0,
+   "trading_rules": {
+    "impl_version": "2",
+    "min_hold_bars": 0,
+    "rebalance_bars": 1,
+    "min_weight_band": 0.0,
+    "turnover_daily_cap": 0.0,
+    "protective_actions_bypass": true,
+    "decisions_made": 916,
+    "decisions_skipped_rebalance": 0,
+    "increases_blocked_hold": 0,
+    "changes_skipped_band": 0,
+    "increases_blocked_turnover": 0,
+    "session_turnover": 0.128243
+   },
+   "training": {
+    "exploration_steps": 2304,
+    "correction_steps": 1792,
+    "review_sessions": 37,
+    "contrast_samples": 935,
+    "hard_net_before": -0.039552547558969725,
+    "hard_net_after": -0.027025709694963134,
+    "loss_days_before": 80,
+    "loss_days_after": 80,
+    "repeated_losses": 37
+   },
+   "seed": 17
+  },
+  {
+   "initial_cash": "1000000.00",
+   "final_equity": "940961.16",
+   "net_pnl": "-59038.84",
+   "net_pnl_pct": -0.059039,
+   "max_drawdown": -0.066936,
+   "turnover": 31.467507,
+   "trade_count": 3890,
+   "steps": 916,
+   "fees_paid": "10990.51",
+   "commission_paid": "4696.94",
+   "slippage_paid": "6293.57",
+   "realized_pnl": "-60664.27",
+   "partial_fills": 0,
+   "skipped_count": 0,
+   "decisions": 916,
+   "drawdown_penalty": 0.06755524,
+   "turnover_penalty": 0.0,
+   "trading_rules": {
+    "impl_version": "2",
+    "min_hold_bars": 0,
+    "rebalance_bars": 1,
+    "min_weight_band": 0.0,
+    "turnover_daily_cap": 0.0,
+    "protective_actions_bypass": true,
+    "decisions_made": 916,
+    "decisions_skipped_rebalance": 0,
+    "increases_blocked_hold": 0,
+    "changes_skipped_band": 0,
+    "increases_blocked_turnover": 0,
+    "session_turnover": 0.062327
+   },
+   "training": {
+    "exploration_steps": 2304,
+    "correction_steps": 1792,
+    "review_sessions": 37,
+    "contrast_samples": 935,
+    "hard_net_before": -0.1039591243774275,
+    "hard_net_after": -0.07648366239820192,
+    "loss_days_before": 87,
+    "loss_days_after": 83,
+    "repeated_losses": 37
+   },
+   "seed": 23
+  },
+  {
+   "initial_cash": "1000000.00",
+   "final_equity": "983834.50",
+   "net_pnl": "-16165.50",
+   "net_pnl_pct": -0.016165,
+   "max_drawdown": -0.023212,
+   "turnover": 2.163494,
+   "trade_count": 2834,
+   "steps": 916,
+   "fees_paid": "750.92",
+   "commission_paid": "318.20",
+   "slippage_paid": "432.72",
+   "realized_pnl": "-16274.73",
+   "partial_fills": 0,
+   "skipped_count": 0,
+   "decisions": 916,
+   "drawdown_penalty": 0.0224207,
+   "turnover_penalty": 0.0,
+   "trading_rules": {
+    "impl_version": "2",
+    "min_hold_bars": 0,
+    "rebalance_bars": 1,
+    "min_weight_band": 0.0,
+    "turnover_daily_cap": 0.0,
+    "protective_actions_bypass": true,
+    "decisions_made": 916,
+    "decisions_skipped_rebalance": 0,
+    "increases_blocked_hold": 0,
+    "changes_skipped_band": 0,
+    "increases_blocked_turnover": 0,
+    "session_turnover": 0.01094
+   },
+   "training": {
+    "exploration_steps": 2304,
+    "correction_steps": 1792,
+    "review_sessions": 37,
+    "contrast_samples": 935,
+    "hard_net_before": -0.03488529162665445,
+    "hard_net_after": -0.022985620713061653,
+    "loss_days_before": 76,
+    "loss_days_after": 71,
+    "repeated_losses": 36
+   },
+   "seed": 41
+  }
+ ],
+ "direct_extended": [
+  {
+   "initial_cash": "1000000.00",
+   "final_equity": "942764.66",
+   "net_pnl": "-57235.34",
+   "net_pnl_pct": -0.057235,
+   "max_drawdown": -0.065111,
+   "turnover": 30.992311,
+   "trade_count": 3961,
+   "steps": 916,
+   "fees_paid": "10824.12",
+   "commission_paid": "4625.34",
+   "slippage_paid": "6198.78",
+   "realized_pnl": "-57598.80",
+   "partial_fills": 0,
+   "skipped_count": 0,
+   "decisions": 916,
+   "drawdown_penalty": 0.06420963,
+   "turnover_penalty": 0.0,
+   "trading_rules": {
+    "impl_version": "2",
+    "min_hold_bars": 0,
+    "rebalance_bars": 1,
+    "min_weight_band": 0.0,
+    "turnover_daily_cap": 0.0,
+    "protective_actions_bypass": true,
+    "decisions_made": 916,
+    "decisions_skipped_rebalance": 0,
+    "increases_blocked_hold": 0,
+    "changes_skipped_band": 0,
+    "increases_blocked_turnover": 0,
+    "session_turnover": 0.133354
+   },
+   "training": {
+    "exploration_steps": 2304,
+    "correction_steps": 1792,
+    "review_sessions": 37,
+    "contrast_samples": 935,
+    "hard_net_before": -0.11459452855725381,
+    "hard_net_after": -0.08751683740967871,
+    "loss_days_before": 73,
+    "loss_days_after": 77,
+    "repeated_losses": 37
+   },
+   "seed": 17
+  },
+  {
+   "initial_cash": "1000000.00",
+   "final_equity": "970714.31",
+   "net_pnl": "-29285.69",
+   "net_pnl_pct": -0.029286,
+   "max_drawdown": -0.031409,
+   "turnover": 15.757624,
+   "trade_count": 3961,
+   "steps": 916,
+   "fees_paid": "5505.67",
+   "commission_paid": "2354.03",
+   "slippage_paid": "3151.64",
+   "realized_pnl": "-29631.82",
+   "partial_fills": 0,
+   "skipped_count": 0,
+   "decisions": 916,
+   "drawdown_penalty": 0.02459852,
+   "turnover_penalty": 0.0,
+   "trading_rules": {
+    "impl_version": "2",
+    "min_hold_bars": 0,
+    "rebalance_bars": 1,
+    "min_weight_band": 0.0,
+    "turnover_daily_cap": 0.0,
+    "protective_actions_bypass": true,
+    "decisions_made": 916,
+    "decisions_skipped_rebalance": 0,
+    "increases_blocked_hold": 0,
+    "changes_skipped_band": 0,
+    "increases_blocked_turnover": 0,
+    "session_turnover": 0.040398
+   },
+   "training": {
+    "exploration_steps": 2304,
+    "correction_steps": 1792,
+    "review_sessions": 37,
+    "contrast_samples": 935,
+    "hard_net_before": -0.044300395539807115,
+    "hard_net_after": -0.03305604364629463,
+    "loss_days_before": 78,
+    "loss_days_after": 76,
+    "repeated_losses": 37
+   },
+   "seed": 23
+  },
+  {
+   "initial_cash": "1000000.00",
+   "final_equity": "934703.18",
+   "net_pnl": "-65296.82",
+   "net_pnl_pct": -0.065297,
+   "max_drawdown": -0.078983,
+   "turnover": 30.825756,
+   "trade_count": 3641,
+   "steps": 916,
+   "fees_paid": "10750.78",
+   "commission_paid": "4585.80",
+   "slippage_paid": "6164.98",
+   "realized_pnl": "-65763.44",
+   "partial_fills": 0,
+   "skipped_count": 0,
+   "decisions": 916,
+   "drawdown_penalty": 0.06866832,
+   "turnover_penalty": 0.0,
+   "trading_rules": {
+    "impl_version": "2",
+    "min_hold_bars": 0,
+    "rebalance_bars": 1,
+    "min_weight_band": 0.0,
+    "turnover_daily_cap": 0.0,
+    "protective_actions_bypass": true,
+    "decisions_made": 916,
+    "decisions_skipped_rebalance": 0,
+    "increases_blocked_hold": 0,
+    "changes_skipped_band": 0,
+    "increases_blocked_turnover": 0,
+    "session_turnover": 0.160783
+   },
+   "training": {
+    "exploration_steps": 2304,
+    "correction_steps": 1792,
+    "review_sessions": 37,
+    "contrast_samples": 935,
+    "hard_net_before": -0.12295784479887062,
+    "hard_net_after": -0.10056202048823958,
+    "loss_days_before": 70,
+    "loss_days_after": 72,
+    "repeated_losses": 37
+   },
+   "seed": 41
+  }
+ ]
+}

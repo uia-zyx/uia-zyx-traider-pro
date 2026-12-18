@@ -1,5 +1,5 @@
 /* --------------------------------------------------------------------------
- * Design tokens — Traider Pro «Obsidian Pro»
+ * Design tokens — Traider Pro · Material
  *
  * Источник: `новый дизан/Traider_Pro_Obsidian_Pro_Design.md`.
  * Философия: инструмент, а не промо-страница. Нейтральный почти чёрный фон,
@@ -12,21 +12,21 @@
 :root {
   color-scheme: light;
 
-  /* ---- palette: light (Obsidian Pro) --------------------------------- */
-  --canvas: #eef0f3;
-  --surface: #fafbfc;
+  /* ---- palette: light --------------------------------- */
+  --canvas: #eff4f4;
+  --surface: #fbfdfd;
   --raised: #ffffff;
   --glass: #ffffffa8;
   --glass-strong: #ffffffd9;
   --hover: #e7ebf1;
-  --selected: #dae3f3;
+  --selected: #ccf0e9;
   --border: #19233319;
   --border-strong: #1923332e;
   --text: #20242c;
   --muted: #606875;
-  --primary: #375b9e;
+  --primary: #066b62;
   --on-primary: #ffffff;
-  --focus: #2f4f8c;
+  --focus: #075d57;
   --positive: #087c58;
   --negative: #b3261e;
   --warning: #8a5a12;
@@ -56,8 +56,8 @@
   --space-8: 32px;
 
   --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
   --radius-xl: 20px;
   --radius-pill: 999px;
 
@@ -105,9 +105,9 @@
   --shadow-3: 0 18px 48px #1824381a;
 
   /* accent gradient (silver-blue, used for primary buttons) */
-  --accent-gradient: linear-gradient(180deg, #e4e9f2, #b6c3d8);
-  --accent-ink: #141b28;
-  --accent-border: #e8eef5;
+  --accent-gradient: var(--primary);
+  --accent-ink: var(--on-primary);
+  --accent-border: var(--primary);
 }
 
 :root[data-theme='dark'] {
@@ -116,27 +116,27 @@
   /* Graphite palette from the audit kit (Traider_Pro_Agent_Kit/design).
      Kept in the single token source instead of appending a second stylesheet,
      so a component can still only read variables. */
-  --canvas: #090a0d;
-  --surface: #14161b;
-  --raised: #1c1d22;
-  --glass: #17191dd9;
-  --glass-strong: #191b20f7;
-  --hover: #202127;
-  --selected: #232b39;
+  --canvas: #0b1014;
+  --surface: #121a20;
+  --raised: #1b262d;
+  --glass: #111b21f5;
+  --glass-strong: #162128fa;
+  --hover: #202f37;
+  --selected: #173e3d;
   --border: #ffffff12;
   --border-strong: #ffffff24;
-  --text: #e8e9ed;
-  --muted: #a3a6b0;
-  --primary: #b5c8ed;
+  --text: #e3eaee;
+  --muted: #a6b6bf;
+  --primary: #76dfce;
   --on-primary: #101318;
-  --focus: #b1c3de;
-  --positive: #81c9ae;
-  --negative: #dc9099;
+  --focus: #76dfce;
+  --positive: #86e3ad;
+  --negative: #ff9c9b;
   --warning: #cfb88f;
   --research: #c3b2f7;
   --disabled: #232731;
   --chart-grid: #ffffff12;
-  --chart-crosshair: #a3a6b0;
+  --chart-crosshair: #a6b6bf;
 
   --glass-rim: #ffffff1a;
   --shade: #0005;
@@ -152,9 +152,9 @@
   --shadow-3: 0 18px 48px #0006;
 
   /* dark primary: silver-blue gradient with dark ink */
-  --accent-gradient: linear-gradient(180deg, #e4e9f2, #b6c3d8);
-  --accent-ink: #141b28;
-  --accent-border: #e8eef5;
+  --accent-gradient: var(--primary);
+  --accent-ink: var(--on-primary);
+  --accent-border: var(--primary);
 }
 
 /* ---- density ---------------------------------------------------------- */

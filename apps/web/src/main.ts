@@ -4,7 +4,7 @@
  * Order matters:
  * 1. install Pinia, restore persisted UI preferences, apply `<html>` attributes;
  * 2. install Vue Query with conservative defaults (no retry storms on mutations);
- * 3. install PrimeVue with an Aura preset re-tinted from the design tokens;
+ * 3. install PrimeVue with a Material preset re-tinted from the design tokens;
  * 4. mount.
  */
 
@@ -16,7 +16,7 @@ import ToastService from 'primevue/toastservice'
 import ConfirmationService from 'primevue/confirmationservice'
 import Tooltip from 'primevue/tooltip'
 import { definePreset } from '@primeuix/themes'
-import Aura from '@primeuix/themes/aura'
+import Material from '@primeuix/themes/material'
 
 import App from './App.vue'
 import router from './router'
@@ -28,24 +28,12 @@ import './styles/main.css'
 /* PrimeVue theme                                                            */
 /* ------------------------------------------------------------------------- */
 
-/**
- * Aura re-tinted to the Obsidian Pro tokens: primary = #375B9E (light) /
- * #B5C8ED (dark). The token bridge in `styles/main.css` refines the rest.
- */
-const TraiderPreset = definePreset(Aura, {
+/** Material surfaces and the same teal scale for controls and charts. */
+const TraiderPreset = definePreset(Material, {
   semantic: {
     primary: {
-      50: '#eef2f9',
-      100: '#dce5f3',
-      200: '#b9cbe8',
-      300: '#96b1dc',
-      400: '#7397d0',
-      500: '#375B9E',
-      600: '#2F4F8C',
-      700: '#264379',
-      800: '#1E3561',
-      900: '#162849',
-      950: '#0E1A30',
+      50:'#effbf9',100:'#ccf5ec',200:'#98eadc',300:'#64dac9',400:'#37beae',
+      500:'#17988e',600:'#08796f',700:'#086159',800:'#0b4e49',900:'#0c413d',950:'#062925',
     },
     focusRing: {
       width: '2px',

@@ -912,6 +912,32 @@
        "default": false,
        "title": "Learned"
       }
+     },
+     {
+      "name": "strategy",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Strategy"
+      }
+     },
+     {
+      "name": "extended",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Extended"
+      }
      }
     ],
     "requestBody": null,
@@ -3945,7 +3971,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       }
      ],
      "title": "Initial Cash",
@@ -6215,7 +6242,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       },
       {
        "type": "null"
@@ -6245,7 +6273,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       },
       {
        "type": "null"
@@ -6259,7 +6288,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       },
       {
        "type": "null"
@@ -7503,7 +7533,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       }
      ],
      "title": "Price"
@@ -7514,7 +7545,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       }
      ],
      "title": "Fee",
@@ -8256,7 +8288,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       },
       {
        "type": "null"
@@ -8270,7 +8303,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       },
       {
        "type": "null"
@@ -8284,7 +8318,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       },
       {
        "type": "null"
@@ -8388,7 +8423,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       },
       {
        "type": "null"
@@ -9552,7 +9588,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       },
       {
        "type": "null"
@@ -9566,7 +9603,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       },
       {
        "type": "null"
@@ -9815,7 +9853,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       },
       {
        "type": "null"
@@ -9829,7 +9868,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       },
       {
        "type": "null"
@@ -9870,7 +9910,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       }
      ],
      "title": "Price"
@@ -9881,7 +9922,8 @@
        "type": "number"
       },
       {
-       "type": "string"
+       "type": "string",
+       "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
       }
      ],
      "title": "Fee",

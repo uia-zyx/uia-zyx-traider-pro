@@ -5,6 +5,19 @@ from collections import Counter
 import numpy as np
 
 
+def released_prefixes(ready, starts):
+    """Emit the newest continuous prefix once, even for out-of-order publication."""
+    prefix = [0] * len(starts)
+    j = 0
+    for i in range(1, len(starts)):
+        old = j
+        while j < i and ready[j] <= starts[i]:
+            j += 1
+        if j > old:
+            prefix[i] = j
+    return prefix
+
+
 def signals(a):
     """OHLCV [time, instrument, field]. Score uses only the completed prefix."""
     o, h, low, c, v = a.transpose(2, 0, 1)
@@ -65,7 +78,13 @@ def simulate(sessions, lots, hold, take=0.005, stop=0.004, focus=False, sell=0.0
     worst = fees = 0.0
     wins = trades = singles = days = 0
     reasons = Counter()
-    for a, s in sessions:
+    for session in sessions:
+        a, s = session[:2]
+        sizes = session[2] if len(session) > 2 else None
+        if sizes is not None and (
+            sizes.shape != s.shape or not np.isfinite(sizes).all() or (sizes < 0).any() or (sizes > 1).any()
+        ):
+            raise ValueError("invalid size")
         if len(a) < 3:
             continue
         days += 1
@@ -80,13 +99,17 @@ def simulate(sessions, lots, hold, take=0.005, stop=0.004, focus=False, sell=0.0
                 single = (
                     focus
                     and not positions
-                    and prev[picks[0]] == 5
+                    and prev[picks[0]] >= 5
                     and (len(picks) == 1 or prev[picks[1]] < 5)
                 )
-                for j in picks[: 1 if single else max(0, 4 - len(positions))]:
+                for j in picks:
+                    if len(positions) >= (1 if single else 4):
+                        break
                     price = a[i, j, 0]
                     unit = price * (1 + slip)
                     cap = cash if single else min(cash, day_start * 0.25)
+                    if sizes is not None:
+                        cap *= float(sizes[i - 1, j])
                     qty = int(cap / (unit * lots[j])) * lots[j]
                     if not qty:
                         continue

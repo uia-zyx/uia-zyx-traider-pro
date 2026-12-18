@@ -871,6 +871,11 @@ const historyResultBars = computed(() =>
   }),
 )
 
+const trainingReview = computed(()=>{
+  const r=testMetrics.value?.curriculum as Record<string,number>|undefined
+  if(!r)return ''
+  return `Учебный период · Исследование ${r.exploration_steps} шагов · Повтор ${r.correction_steps} шагов · Убыточных сессий до и после ${r.loss_days_before} → ${r.loss_days_after} · Снова убыточных среди повторённых ${r.repeated_losses} из ${r.review_sessions}`
+})
 const edgeSummary = computed(() => {
   const d = testMetrics.value?.diagnostics as Record<string, unknown> | undefined
   const e = d?.edge_filter as Record<string, unknown> | undefined
@@ -1051,10 +1056,7 @@ watch(
       <div class="page-head__title">
         <p class="page-head__eyebrow">Исследования</p>
         <h1>Лаборатория</h1>
-        <p class="page-head__lead">
-          Проверьте стратегию на истории MOEX: обучение, скользящая проверка и
-          независимый контрольный период.
-        </p>
+
       </div>
       <div class="page-head__actions">
         <Button
@@ -1088,7 +1090,10 @@ watch(
                   <input v-model="activeResearch" type="checkbox" @change="onConfigChanged">
                   Активное исследование
                 </label>
-                <p v-if="activeResearch" class="u-muted">Пересмотр на каждом баре без лимита оборота. Ранжирование без фильтра прошлой доходности. Расходы могут вырасти.</p>
+                <p v-if="activeResearch && config.algorithm==='PPO'" class="u-muted">
+                  Портфельный PPO сравнивает акции и выбирает долю денег. От двух полных циклов обучения доступны исследование и повтор убыточных сессий. Частые сделки увеличивают расходы.
+                </p>
+                <p v-else-if="activeResearch" class="u-muted">Пересмотр на каждом баре без лимита оборота. Расходы могут вырасти.</p>
                 <TrainingConfigurator v-model="config" @changed="onConfigChanged" />
               </GlassPanel>
             </div>
@@ -1326,6 +1331,7 @@ watch(
               </div>
             </div>
 
+            <p v-if="trainingReview" class="u-muted">{{ trainingReview }}</p>
             <p v-if="edgeSummary" class="u-muted">{{ edgeSummary }}</p>
             <div class="results__kpis">
               <MetricCard

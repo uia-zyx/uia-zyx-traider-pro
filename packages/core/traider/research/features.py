@@ -28,7 +28,7 @@ import polars as pl
 from ..errors import ValidationError
 
 #: Bump when any formula below changes: it is part of the cache key.
-FEATURES_IMPL_VERSION = "4"
+FEATURES_IMPL_VERSION = "5"
 
 Preset = Literal[
     "basic",
@@ -159,6 +159,9 @@ _SPEC_LIST: tuple[FeatureSpec, ...] = (
         warmup=0,
         units="flag",
     ),
+    _spec("upper_wick", "Верхняя тень к диапазону", "technical", ("open", "close", "high", "low"), warmup=1, units="ratio"),
+    _spec("lower_wick", "Нижняя тень к диапазону", "technical", ("open", "close", "high", "low"), warmup=1, units="ratio"),
+    _spec("support_12", "Отрыв от предыдущего минимума", "technical", ("close", "low"), warmup=13, units="ratio"),
     _spec("range_location", "Положение закрытия в диапазоне", "technical", ("close", "high", "low"), warmup=1, units="ratio"),
     _spec("volume_surge", "Объём к предыдущим 12 барам", "technical", ("volume",), warmup=13, units="multiple"),
     _spec("breakout_12", "Отрыв от предыдущего максимума", "technical", ("close", "high"), warmup=13, units="ratio"),
@@ -477,6 +480,15 @@ def feature_expressions(feature_ids: list[str] | tuple[str, ...]) -> list[pl.Exp
 
 def _expression_for(fid: str, spec: FeatureSpec) -> pl.Expr:  # noqa: C901 - flat dispatch table
     params = spec.params
+    if fid in ("upper_wick", "lower_wick"):
+        width = pl.col("high") - pl.col("low")
+        upper = pl.col("high") - pl.max_horizontal("open", "close")
+        lower = pl.min_horizontal("open", "close") - pl.col("low")
+        wick = upper if fid == "upper_wick" else lower
+        return pl.when(width > 0).then(wick / width).otherwise(0.0).alias(fid)
+    if fid == "support_12":
+        floor = _over_instrument(pl.col("low").shift(1).rolling_min(12))
+        return pl.when(floor > 0).then(pl.col("close") / floor - 1).otherwise(None).alias(fid)
     if fid == "range_location":
         width = pl.col("high") - pl.col("low")
         return pl.when(width > 0).then((pl.col("close") - pl.col("low")) / width).otherwise(0.5).alias(fid)

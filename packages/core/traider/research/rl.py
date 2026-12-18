@@ -44,7 +44,7 @@ from .gbdt import dependency_report
 from .registry import get_algorithm
 from .trading_rules import TradingGate, TradingRules, session_of
 
-RL_IMPL_VERSION = "7"
+RL_IMPL_VERSION = "8"
 
 #: Weight of the drawdown increase in the reward (spec §3: log NAV change minus
 #: ``0.25`` of the *increase* in drawdown). Without it a policy is free to earn
@@ -235,6 +235,7 @@ class EnvConfig:
             "lots": [int(item) for item in self.lots],
             "instrument_ids": list(self.instrument_ids),
             "n_features": int(self.n_features),
+            "active_research": self.active_research,
             "observation_size": int(self.observation_size),
             "action_space": {
                 "type": "Box",
@@ -394,7 +395,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
 
     def _observation(self) -> np.ndarray:
         step = min(self._step, self.n_steps - 1)
-        tradable = self.tradable[step].astype(np.float64)
+        tradable = (self.tradable[step] & self.available[step]).astype(np.float64)
         available = self.available[step].astype(np.float64)
         # ``features`` is (steps x instruments x features): the mask applies per
         # asset, so an untradable row cannot leak its features into the policy.
@@ -773,11 +774,19 @@ class PolicyAdapter:
             from stable_baselines3.common.noise import NormalActionNoise
             merged["action_noise"] = NormalActionNoise(np.zeros(env.config.n_actions),
                                                        np.full(env.config.n_actions, 0.1))
-        self.model = algorithm("MlpPolicy", vec, **merged)
+        policy = "MlpPolicy"
+        if self.algorithm_id == "PPO" and env.config.active_research:
+            from .attention import PortfolioAttentionPolicy
+            policy = PortfolioAttentionPolicy
+            merged["policy_kwargs"] = {"ortho_init": False, "log_std_init": -2.1}
+        self.model = algorithm(policy, vec, **merged)
+        self.diagnostics["architecture"] = self.model.policy.__class__.__name__
         self.model.set_random_seed(int(seed))
-        self.model.learn(
-            total_timesteps=int(total_timesteps), progress_bar=False, callback=callback
-        )
+        if self.algorithm_id=="PPO" and env.config.active_research and total_timesteps>=2*self.model.n_steps:
+            from .curriculum import train
+            self.diagnostics["curriculum"]=train(self.model,env,int(total_timesteps),int(seed),callback)
+        else:
+            self.model.learn(total_timesteps=int(total_timesteps), progress_bar=False, callback=callback)
         trained_steps = int(self.model.num_timesteps)
         self.config = env.config
         best_restored = False
@@ -795,7 +804,7 @@ class PolicyAdapter:
                 "seed": int(seed),
                 "observation_size": env.config.observation_size,
                 "n_actions": env.config.n_actions,
-                "policy": "MlpPolicy",
+                "policy": self.model.policy.__class__.__name__,
                 "post_processing": ["lot_rounding", "risk_projection"],
                 "vector_env": "DummyVecEnv(n_envs=1)",
                 # Reported only when it really happened: a claim the code does
@@ -997,6 +1006,9 @@ def _make_eval_callback(
         def _on_step(self) -> bool:
             if self.n_calls % max(1, int(eval_freq)) != 0:
                 return True
+            return self.checkpoint()
+
+        def checkpoint(self) -> bool:
             self._traider_evaluations += 1
             result = self._evaluate()
             score = float(result["score"])
@@ -1008,7 +1020,7 @@ def _make_eval_callback(
                     **{key: value for key, value in result.items() if key != "score"},
                     "score": round(score, 6),
                     "best_score": round(
-                        float(score if improved else (self._traider_best_score or score)), 6
+                        float(score if improved else self._traider_best_score), 6
                     ),
                     "improved": bool(improved),
                     "since_improvement": 0 if improved else self._since_improvement + 1,

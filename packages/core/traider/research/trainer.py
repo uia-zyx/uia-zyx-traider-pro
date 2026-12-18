@@ -573,6 +573,48 @@ class Panel:
         return self.frame.height
 
 
+def align_published_features(
+    observations: pl.DataFrame,
+    frame: pl.DataFrame,
+    feature_ids: Sequence[str],
+    interval_min: int,
+) -> pl.DataFrame:
+    """Map the last released cross-section to the execution clock.
+
+    A rolling feature may depend on any earlier bar and a rank may depend
+    on any peer. Use a common monotone watermark, even for reordered data.
+    Close and volume on the execution clock remain simulator inputs only.
+    """
+    if frame["available_at"].null_count():
+        raise ValidationError("Нет времени публикации свечи", code="unknown_publication")
+    duration = pl.duration(minutes=interval_min)
+    clock = (
+        frame.group_by("ts")
+        .agg(pl.col("available_at").max().alias("_ready"))
+        .sort("ts")
+        .with_columns(pl.max_horizontal("_ready", pl.col("ts") + duration).cum_max().alias("_ready"))
+    )
+    if not clock.select((pl.col("_ready") > pl.col("ts") + duration).any()).item():
+        return observations
+    fields = [name for name in feature_ids if name in observations.columns]
+    source = observations.select("instrument_id", "ts", *fields).rename({"ts": "_source"})
+    published = clock.rename({"ts": "_source"}).sort(["_ready", "_source"])
+    aligned = (
+        clock.select("ts", (pl.col("ts") + duration).alias("_decision"))
+        .sort("_decision")
+        .join_asof(published, left_on="_decision", right_on="_ready", strategy="backward")
+        .drop_nulls("_source")
+    )
+    return (
+        observations.drop(*fields, "available_at")
+        .join(aligned, on="ts")
+        .join(source, on=["_source", "instrument_id"])
+        .rename({"_ready": "available_at"})
+        .select(observations.columns)
+        .sort(["ts", "instrument_id"])
+    )
+
+
 def build_panel(
     frame: pl.DataFrame,
     *,
@@ -582,6 +624,7 @@ def build_panel(
     dataset_hash: str = "",
     use_cache: bool = True,
     lots_by_instrument: dict[str, int] | None = None,
+    interval_min: int | None = None,
 ) -> Panel:
     """Compute causal features + isolated labels and align them into a panel."""
     bar_features = [fid for fid in feature_ids if F.FEATURE_SPECS[fid].source == "bars"]
@@ -601,6 +644,8 @@ def build_panel(
             code="empty_observations",
             details={"warmup": F.warmup_of(bar_features), "rows": frame.height},
         )
+    if interval_min is not None:
+        observations = align_published_features(observations, frame, feature_ids, interval_min)
     label_frame = labels.select(
         ["instrument_id", "ts", "label", "label_available_at"]
     )
@@ -2116,6 +2161,7 @@ def _execute(
         horizon_bars=config.horizon_bars,
         graph=graph,
         dataset_hash=dataset_hash,
+        interval_min=config.interval_min,
         lots_by_instrument=_manifest_lots(manifest),
     )
     ctx.check_cancelled()

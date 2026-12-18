@@ -17,6 +17,7 @@ Causality rule: when ``cutoff`` is given every returned bar satisfies
 from __future__ import annotations
 
 import contextlib
+from threading import Lock
 import json
 from datetime import date
 from decimal import Decimal
@@ -658,6 +659,9 @@ __all__ = [
 ]
 
 
+_comparison_lock = Lock()
+
+
 @router.get("/{manifest_id}/intraday", summary="Сравнить два режима распределения на локальных свечах")
 def intraday_report(
     manifest_id: str,
@@ -668,10 +672,16 @@ def intraday_report(
     commission: float = Query(default=0.03, ge=0, le=1),
     slip: float = Query(default=0.02, ge=0, le=1),
     learned: bool = False,
+    strategy: str | None = None,
+    extended: bool = False,
 ) -> dict[str, Any]:
     import numpy as np
 
-    from ..research.scalp import signals, simulate
+    from ..research.scalp import released_prefixes, signals, simulate
+    from ..research.overlays import MODELS
+    method = strategy if strategy is not None else ("CatBoost" if learned else "rules")
+    if method not in ("rules",*MODELS):
+        raise ValidationError("Неизвестный метод",code="invalid_strategy")
     from ..timeutil import MSK
 
     manifest = _load_manifest(manifest_id)
@@ -710,33 +720,33 @@ def intraday_report(
         # A delayed bar may only generate an order after all its inputs are published.
         ready = [max(r["available_at"] for r in row) for row in tape]
         delayed = np.zeros_like(score)
-        prefix = [0]*len(tape)
-        j = -1
-        for i in range(1,len(tape)):
-            while j+1<i and ready[j+1] <= tape[i][0]["ts"]:
-                j+=1
-            if j>=0 and (i==1 or ready[j]>tape[i-1][0]["ts"]):
-                delayed[i-1]=score[j]
-                prefix[i]=j+1
+        prefix = released_prefixes(ready, [row[0]["ts"] for row in tape])
+        for i, count in enumerate(prefix):
+            if count:
+                delayed[i-1] = score[count-1]
         prefixes.append(prefix)
         sessions.append((a, delayed))
         dates.append(day.isoformat())
     if not sessions:
         raise ValidationError("Нет полных общих сессий с 10 до 18 МСК. Нужны пятиминутные свечи.", code="no_sessions")
     split = 0
-    if learned:
+    if method != "rules":
         from ..research.net_exit import net_sessions
         if len(sessions)<20:
             raise ValidationError("Для обучения нужны хотя бы 20 полных совместных сессий.", code="short_history")
         split = len(sessions)*2//3
+        if not _comparison_lock.acquire(blocking=False):
+            raise ValidationError("Дождитесь окончания предыдущего сравнения",code="comparison_busy")
         try:
             sessions = net_sessions([day for day,_ in sessions],split,minutes//5,target/100,
-                                    stop/100,commission/100,slip/100,available=prefixes)
+                                    stop/100,commission/100,slip/100,available=prefixes,strategy=method,extended=extended)
         except ImportError as exc:
-            raise ValidationError("Установите зависимости обучения CatBoost.",code="missing_model") from exc
+            raise ValidationError("Установите зависимости выбранного метода.",code="missing_model") from exc
         except ValueError as exc:
             raise ValidationError("Недостаточно разных наблюдений для оценки выхода.",code="short_history") from exc
-    return {"start":dates[split],"end":dates[-1],"train_days":split,"count":len(lots),"rows":[
+        finally:
+            _comparison_lock.release()
+    return {"strategy":method,"start":dates[split],"end":dates[-1],"train_days":split,"count":len(lots),"rows":[
         simulate(sessions,lots,minutes//5,target/100,stop/100,focus,commission/100,slip/100)
         for focus in (False,True)
     ]}

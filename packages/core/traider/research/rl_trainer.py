@@ -729,6 +729,7 @@ def run_rl_fold(
                 "fitted_on": scaler_stats["fitted_on"],
                 "n_train": int(scaler_stats["n_train"]),
             },
+            "curriculum": adapter.diagnostics.get("curriculum"),
             "training_log": list(adapter.diagnostics.get("training_log", []) or []),
         },
         "scaler": {
@@ -933,6 +934,7 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
             horizon_bars=config.horizon_bars,
             graph=graph,
             dataset_hash=dataset_hash,
+            interval_min=config.interval_min,
             lots_by_instrument=T._manifest_lots(manifest_row),
         )
         features, volumes = dense_arrays(panel)
@@ -1030,6 +1032,7 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
         )
         test_env = _env(test_window, env_config(config, panel), test_rules)
         test_metrics = rl.evaluate_policy(best["adapter"], test_env, seed=config.seed)
+        test_metrics["curriculum"] = best["adapter"].diagnostics.get("curriculum")
         test_payload = {
             "available": True,
             "equity": T._equity_view(

@@ -105,7 +105,7 @@ function badgeFor(item: NavItem): string {
       </span>
       <span v-if="!collapsed" class="rail__brand-text">
         <strong>traider<span class="rail__dot">.</span></strong>
-        <small class="u-muted">Рабочее пространство</small>
+
       </span>
     </RouterLink>
 
@@ -177,20 +177,9 @@ function badgeFor(item: NavItem): string {
   width: 32px;
   height: 32px;
   flex-shrink: 0;
-  border-radius: 10px;
-  background: linear-gradient(145deg, #e1e6f0, #8595b0);
-  color: #18202c;
-  box-shadow:
-    inset 0 1px 1px #ffffffcc,
-    0 4px 12px #0003;
-}
-
-:root[data-theme='dark'] .rail__logo {
-  background: linear-gradient(145deg, #2a3040, #1a1f29);
-  color: #dbe4f0;
-  box-shadow:
-    inset 0 1px 1px #ffffff33,
-    0 4px 12px #0006;
+  border-radius:var(--radius-md);
+  background:var(--primary);
+  color:var(--on-primary);
 }
 
 .rail__brand-text {
@@ -252,9 +241,9 @@ function badgeFor(item: NavItem): string {
   display: flex;
   align-items: center;
   gap: 9px;
-  min-height: 36px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
+  min-height: 42px;
+  padding: 10px 12px;
+  border-radius: var(--radius-pill);
   border: 1px solid transparent;
   color: var(--muted);
   text-decoration: none;
@@ -278,9 +267,7 @@ function badgeFor(item: NavItem): string {
 
 .rail__link--active {
   background: var(--selected);
-  border-color: var(--border);
-  box-shadow: inset 0 1px 0 var(--glass-rim);
-  color: var(--text);
+  color: var(--primary);
   font-weight: 600;
 }
 
