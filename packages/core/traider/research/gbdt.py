@@ -393,7 +393,14 @@ def group_ids_from_frame(frame: Any, column: str = "ts") -> np.ndarray:
 
 
 def dependency_report() -> dict[str, Any]:
-    """Availability of the optional ML extras, for preflight and the catalog."""
+    """Availability of the optional ML extras, for preflight and the catalog.
+
+    ``sklearn`` is listed explicitly: six registered models (ElasticNet, Huber,
+    Quantile, RandomForest, ExtraTrees, HistGradientBoosting) declare it in
+    ``requires``, and without this key ``report.get("sklearn")`` was always
+    ``False``. The catalog therefore advertised working models as unavailable
+    and the UI greyed them out — a dependency that was installed all along.
+    """
     return {
         "lightgbm": dependency_available("lightgbm"),
         "catboost": dependency_available("catboost"),
@@ -401,6 +408,7 @@ def dependency_report() -> dict[str, Any]:
         "torch": dependency_available("torch"),
         "stable_baselines3": dependency_available("stable_baselines3"),
         "gymnasium": dependency_available("gymnasium"),
+        "sklearn": dependency_available("sklearn"),
     }
 
 

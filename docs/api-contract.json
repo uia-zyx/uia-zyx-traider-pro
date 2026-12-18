@@ -594,6 +594,17 @@
        "description": "Момент решения: available_at <= cutoff",
        "title": "Cutoff"
       }
+     },
+     {
+      "name": "latest",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Вернуть последние `limit` баров вместо первых. Графику нужны свежие данные: пагинация от начала истории показывала 2024 год.",
+       "default": false,
+       "title": "Latest"
+      }
      }
     ],
     "requestBody": null,
@@ -663,6 +674,94 @@
     },
     "response": {
      "$ref": "#/components/schemas/FeatureComputeDto"
+    }
+   }
+  },
+  "/api/datasets/{manifest_id}/indicators": {
+   "get": {
+    "summary": "Индикаторы по барам датасета",
+    "params": [
+     {
+      "name": "manifest_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Manifest Id"
+      }
+     },
+     {
+      "name": "instrument_id",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "description": "Идентификатор инструмента",
+       "title": "Instrument Id"
+      }
+     },
+     {
+      "name": "indicators",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "description": "Список индикаторов через запятую",
+       "default": "ema_21,rsi_14,vwap_dev,atr_pct_14",
+       "title": "Indicators"
+      }
+     },
+     {
+      "name": "interval_min",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "maximum": 360,
+         "minimum": 1
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Interval Min"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 5000,
+       "minimum": 1,
+       "default": 1000,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "cutoff",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Момент решения: available_at <= cutoff",
+       "title": "Cutoff"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/DatasetIndicatorsDto"
     }
    }
   },
@@ -2048,6 +2147,18 @@
     "requestBody": null,
     "response": {
      "$ref": "#/components/schemas/FeatureCatalogDto"
+    }
+   }
+  },
+  "/api/v1/catalog/indicators": {
+   "get": {
+    "summary": "Каталог технических индикаторов",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Response Indicator Catalog Api V1 Catalog Indicators Get"
     }
    }
   },
@@ -5786,6 +5897,78 @@
    ],
    "title": "DatasetCoverageDto"
   },
+  "DatasetIndicatorsDto": {
+   "properties": {
+    "manifest_id": {
+     "type": "string",
+     "title": "Manifest Id"
+    },
+    "instrument_id": {
+     "type": "string",
+     "title": "Instrument Id"
+    },
+    "interval_min": {
+     "type": "integer",
+     "title": "Interval Min"
+    },
+    "impl_version": {
+     "type": "string",
+     "title": "Impl Version"
+    },
+    "warmup": {
+     "type": "integer",
+     "title": "Warmup"
+    },
+    "ts": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Ts"
+    },
+    "series": {
+     "items": {
+      "$ref": "#/components/schemas/IndicatorSeriesDto"
+     },
+     "type": "array",
+     "title": "Series"
+    },
+    "requested": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Requested"
+    },
+    "skipped": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Skipped",
+     "default": []
+    },
+    "message": {
+     "type": "string",
+     "title": "Message",
+     "default": ""
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "manifest_id",
+    "instrument_id",
+    "interval_min",
+    "impl_version",
+    "warmup",
+    "ts",
+    "series",
+    "requested"
+   ],
+   "title": "DatasetIndicatorsDto",
+   "description": "Индикаторы для терминала: те же формулы, что в скринере и ресёрче."
+  },
   "DatasetInstrumentDto": {
    "properties": {
     "instrument_id": {
@@ -7805,6 +7988,59 @@
     "supported"
    ],
    "title": "HorizonValidateResponse"
+  },
+  "IndicatorSeriesDto": {
+   "properties": {
+    "indicator_id": {
+     "type": "string",
+     "title": "Indicator Id"
+    },
+    "label": {
+     "type": "string",
+     "title": "Label"
+    },
+    "panel": {
+     "type": "string",
+     "title": "Panel"
+    },
+    "units": {
+     "type": "string",
+     "title": "Units"
+    },
+    "bands": {
+     "items": {
+      "type": "number"
+     },
+     "type": "array",
+     "title": "Bands",
+     "default": []
+    },
+    "values": {
+     "items": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "type": "array",
+     "title": "Values"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "indicator_id",
+    "label",
+    "panel",
+    "units",
+    "values"
+   ],
+   "title": "IndicatorSeriesDto",
+   "description": "Один индикатор в окне графика."
   },
   "InstrumentListDto": {
    "properties": {
@@ -9996,6 +10232,40 @@
       }
      ],
      "title": "Params"
+    },
+    "research_preset": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Research Preset"
+    },
+    "top_k": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Top K"
+    },
+    "risk_limits": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Risk Limits"
     }
    },
    "additionalProperties": false,
@@ -11549,6 +11819,17 @@
       }
      ],
      "title": "Events Url"
+    },
+    "horizon_table": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Horizon Table",
+     "default": {}
+    },
+    "mode": {
+     "type": "string",
+     "title": "Mode",
+     "default": "daily"
     }
    },
    "additionalProperties": false,
@@ -11694,6 +11975,44 @@
      "type": "string",
      "title": "Universe",
      "default": "history"
+    },
+    "mode": {
+     "type": "string",
+     "title": "Mode",
+     "default": "daily"
+    },
+    "horizons_min": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Horizons Min"
+    },
+    "force_session_close": {
+     "type": "boolean",
+     "title": "Force Session Close",
+     "default": true
+    },
+    "strategies": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Strategies"
     }
    },
    "additionalProperties": false,

@@ -103,6 +103,32 @@ class DatasetCoverageDto(ApiModel):
     manifest_coverage: dict[str, Any] = {}
 
 
+class IndicatorSeriesDto(ApiModel):
+    """Один индикатор в окне графика."""
+
+    indicator_id: str
+    label: str
+    panel: str
+    units: str
+    bands: list[float] = []
+    values: list[float | None]
+
+
+class DatasetIndicatorsDto(ApiModel):
+    """Индикаторы для терминала: те же формулы, что в скринере и ресёрче."""
+
+    manifest_id: str
+    instrument_id: str
+    interval_min: int
+    impl_version: str
+    warmup: int
+    ts: list[str]
+    series: list[IndicatorSeriesDto]
+    requested: list[str]
+    skipped: list[str] = []
+    message: str = ""
+
+
 @router.get(
     "/{manifest_id}/instruments",
     response_model=DatasetInstrumentsDto,
@@ -178,6 +204,13 @@ def dataset_bars(
     limit: int = Query(default=DEFAULT_BAR_LIMIT, ge=1, le=MAX_BAR_LIMIT),
     cursor: str | None = Query(default=None, description="Курсор следующей страницы"),
     cutoff: str | None = Query(default=None, description="Момент решения: available_at <= cutoff"),
+    latest: bool = Query(
+        default=False,
+        description=(
+            "Вернуть последние `limit` баров вместо первых. Графику нужны свежие "
+            "данные: пагинация от начала истории показывала 2024 год."
+        ),
+    ),
 ) -> DatasetBarsDto:
     manifest = _load_manifest(manifest_id)
     effective_interval = int(interval_min or manifest["interval_min"])
@@ -226,9 +259,16 @@ def dataset_bars(
 
     ordered = frame.sort("ts")
     total = ordered.height
-    window = ordered.slice(offset, limit)
+    if latest and not cursor:
+        # Хвост истории: «последние N баров» — то, что показывает график. Курсор
+        # при этом не используется: у хвоста нет «следующей страницы» вперёд.
+        start_index = max(0, total - limit)
+        window = ordered.slice(start_index, limit)
+        next_cursor = None
+    else:
+        window = ordered.slice(offset, limit)
+        next_cursor = str(offset + limit) if offset + limit < total else None
     items = [_bar_dto(row) for row in window.iter_rows(named=True)]
-    next_cursor = str(offset + limit) if offset + limit < total else None
     if cutoff_iso:
         message = f"Применён фильтр причинности: доступно не позже {cutoff_iso}"
     return DatasetBarsDto(
@@ -243,6 +283,132 @@ def dataset_bars(
         cutoff_applied=bool(cutoff_iso),
         start=start,
         end=end,
+        message=message,
+    )
+
+
+@router.get(
+    "/{manifest_id}/indicators",
+    response_model=DatasetIndicatorsDto,
+    summary="Индикаторы по барам датасета",
+    responses={
+        404: {"description": "Датасет не найден"},
+        422: {"description": "Некорректный интервал или неизвестный индикатор"},
+    },
+)
+def dataset_indicators(
+    manifest_id: str,
+    instrument_id: str = Query(description="Идентификатор инструмента"),
+    indicators: str = Query(
+        default="ema_21,rsi_14,vwap_dev,atr_pct_14",
+        description="Список индикаторов через запятую",
+    ),
+    interval_min: int | None = Query(default=None, ge=1, le=360),
+    limit: int = Query(default=DEFAULT_BAR_LIMIT, ge=1, le=MAX_BAR_LIMIT),
+    cutoff: str | None = Query(default=None, description="Момент решения: available_at <= cutoff"),
+) -> DatasetIndicatorsDto:
+    """Причинный расчёт индикаторов для окна графика.
+
+    Терминал и скринер обязаны видеть одинаковые числа, поэтому индикаторы
+    считаются одним модулем :mod:`traider.indicators`. Неизвестные идентификаторы
+    не «молча игнорируются»: они попадают в ``skipped`` с сообщением, чтобы UI
+    мог показать причину, а не пустой график.
+    """
+    from .. import indicators as I
+    from ..market.resample import validate_interval
+
+    manifest = _load_manifest(manifest_id)
+    effective_interval = int(interval_min or manifest["interval_min"])
+    validate_interval(effective_interval)
+    cutoff_iso = _parse_cutoff(cutoff)
+
+    requested_raw = [item.strip() for item in str(indicators or "").split(",") if item.strip()]
+    requested: list[str] = []
+    skipped: list[str] = []
+    for indicator_id in requested_raw:
+        try:
+            I.indicator_spec(indicator_id)
+        except ValidationError:
+            skipped.append(indicator_id)
+            continue
+        if indicator_id not in requested:
+            requested.append(indicator_id)
+    if not requested:
+        raise ValidationError(
+            "не выбран ни один известный индикатор",
+            code="no_indicators",
+            field_errors=[_fe("indicators", f"пропущено: {skipped or 'пусто'}")],
+        )
+
+    store = BarStore(get_settings().parquet_root)
+    frame = store.read_bars(
+        instrument_id,
+        effective_interval,
+        cutoff=cutoff_iso,
+    )
+    warmup = I.warmup_of(requested)
+    if frame.height == 0:
+        return DatasetIndicatorsDto(
+            manifest_id=manifest_id,
+            instrument_id=instrument_id,
+            interval_min=effective_interval,
+            impl_version=I.INDICATORS_IMPL_VERSION,
+            warmup=warmup,
+            ts=[],
+            series=[],
+            requested=requested,
+            skipped=skipped,
+            message=(
+                "Для инструмента нет баров за выбранный период и интервал. "
+                "Подготовьте историю: POST /api/v1/market/sync"
+            ),
+        )
+
+    # Считаем индикаторы на *всей* истории и только потом берём окно: если
+    # обрезать до расчёта, первые бары окна попадут в прогрев и вернут null.
+    computed = I.compute_indicators(frame.sort("ts"), requested, keep_context=True)
+    window = computed.tail(limit)
+    stamps = [
+        to_iso(value) if hasattr(value, "isoformat") else str(value)
+        for value in window["ts"].to_list()
+    ]
+    series: list[IndicatorSeriesDto] = []
+    for indicator_id in requested:
+        spec = I.indicator_spec(indicator_id)
+        # Только окно, но посчитанное на полной истории: значения на левой
+        # границе уже прогреты и совпадают с тем, что видит скринер.
+        values = window[indicator_id].to_list()
+        series.append(
+            IndicatorSeriesDto(
+                indicator_id=indicator_id,
+                label=spec.label,
+                panel=spec.panel,
+                units=spec.units,
+                bands=[float(value) for value in spec.bands],
+                values=[
+                    None if value is None else float(value) for value in values
+                ],
+            )
+        )
+    message = ""
+    if skipped:
+        message = f"Неизвестные индикаторы пропущены: {', '.join(skipped)}"
+    if window.height <= warmup:
+        note = (
+            f"Окно {window.height} баров меньше прогрева {warmup}: "
+            "часть значений пустая — запросите больше истории"
+        )
+        message = f"{message} {note}".strip()
+    return DatasetIndicatorsDto(
+        manifest_id=manifest_id,
+        instrument_id=instrument_id,
+        interval_min=effective_interval,
+        impl_version=I.INDICATORS_IMPL_VERSION,
+        warmup=warmup,
+        ts=stamps,
+        series=series,
+        requested=requested,
+        skipped=skipped,
         message=message,
     )
 

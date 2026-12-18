@@ -20,6 +20,7 @@ import {
   Database,
   ListChecks,
   Settings,
+  FileText,
 } from 'lucide-vue-next'
 
 interface Tab {
@@ -36,6 +37,7 @@ const PRIMARY: Tab[] = [
 ]
 
 const MORE: Tab[] = [
+  { name: 'reports', label: 'Отчёты', icon: FileText },
   { name: 'models', label: 'Модели', icon: Layers },
   { name: 'simulations', label: 'Симуляции', icon: CirclePlay },
   { name: 'accounts', label: 'Счета', icon: Wallet },

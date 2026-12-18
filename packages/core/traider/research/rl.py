@@ -52,6 +52,17 @@ RL_IMPL_VERSION = "6"
 #: buy-and-hold baseline stops meaning anything.
 DRAWDOWN_PENALTY = 0.25
 
+#: Multiplier on the *actual* round-trip cost when it enters the reward.
+#:
+#: Costs are already deducted from NAV, so they are inside ``log_return``. The
+#: problem is salience: one round trip at 14 bps is 0.0014 of log return, and the
+#: per-bar signal is ~0.0002, so the optimiser sees churn as almost free. This
+#: term re-states the same cost at a slightly louder volume (2x) without
+#: inventing a different number. A larger value was tried and made things worse:
+#: at 0.05 of *notional* it outweighed the return signal 36x and the policy
+#: stopped learning anything but "do not trade".
+TURNOVER_COST_MULTIPLIER = 2.0
+
 #: Adapters implemented here. Adding a name here without a branch in
 #: :func:`_adapter_for` would advertise a model that cannot run, so the mapping
 #: is the single source of truth for both.
@@ -319,8 +330,10 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         self._exposure_history: list[float | None] = []
         self._pending: list[tuple[int, np.ndarray]] = []
         self._turnover = Decimal("0")
+        self._step_turnover = Decimal("0")
         self._peak_nav = float(self._state.equity())
         self._drawdown_penalty = 0.0
+        self._turnover_penalty = 0.0
         self._decisions_made = 0
         self.action_space = _box(0.0, 1.0, (self.config.n_actions,))
         self.observation_space = _box(
@@ -428,7 +441,9 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         self._exposure_history = []
         self._pending = []
         self._turnover = Decimal("0")
+        self._step_turnover = Decimal("0")
         self._drawdown_penalty = 0.0
+        self._turnover_penalty = 0.0
         self._decisions_made = 0
         self.gate.reset()
         self._mark(self._step)
@@ -490,7 +505,21 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         # so recovering from a trough is never punished (spec §3).
         penalty = DRAWDOWN_PENALTY * max(0.0, (-drawdown) - (-previous_drawdown))
         self._drawdown_penalty += penalty
-        reward = log_return - penalty
+        # Turnover is charged at the reward scale, not only in the ledger. A 14 bps
+        # round trip is 0.0014 of log return while one bar's signal is ~0.0002, so
+        # an agent optimising net NAV alone learns to churn: the run that
+        # motivated this turned over 238x equity and paid 83k in fees on 1M
+        # capital. The ledger is unchanged; the reward restates the *same* cost
+        # with a small multiplier so the optimiser can see it.
+        step_turnover = float(self._step_turnover) / max(1.0, float(self.config.initial_cash))
+        round_trip = max(
+            1e-6,
+            (float(self.config.commission_bps) + float(self.config.slippage_bps) * 2) / 10_000.0,
+        )
+        turnover_penalty = TURNOVER_COST_MULTIPLIER * step_turnover * round_trip
+        self._turnover_penalty += turnover_penalty
+        reward = log_return - penalty - turnover_penalty
+        self._step_turnover = Decimal("0")
         self._nav_history.append(nav_after)
         # Exposure is measured, not assumed: the report's «средняя доля в рынке»
         # was always «—» for RL because the episode recorded only NAV.
@@ -557,6 +586,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
                 )
                 if fill is not None:
                     self._turnover += fill.notional
+                    self._step_turnover += fill.notional
 
     # -- reporting --------------------------------------------------------
     def metrics(self) -> dict[str, Any]:
@@ -595,6 +625,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
             "skipped_count": len(self._state.skipped),
             "decisions": int(self._decisions_made),
             "drawdown_penalty": round(float(self._drawdown_penalty), 8),
+            "turnover_penalty": round(float(self._turnover_penalty), 8),
             "trading_rules": self.gate.to_dict(),
         }
 
@@ -699,7 +730,7 @@ class PolicyAdapter:
         total_timesteps: int = 2000,
         seed: int = 42,
         eval_env: PortfolioEnv | None = None,
-        eval_freq: int = 8192,
+        eval_freq: int | None = None,
         patience: int = 4,
         **kwargs: Any,
     ) -> PolicyAdapter:
@@ -715,6 +746,14 @@ class PolicyAdapter:
             # ``best_model_save_path=None`` and no patience, so the run always
             # trained to the end and saved the last (not the best) policy while
             # the report claimed early stopping (audit R5).
+            #
+            # ``eval_freq`` used to default to 8192 while a preset budget was
+            # 4096: the callback was never called, so validation was never
+            # measured and ``best_checkpoint_restored`` was always False. A
+            # frequency that fits the budget several times over makes the
+            # evaluation real instead of decorative.
+            if eval_freq is None:
+                eval_freq = _default_eval_freq(total_timesteps)
             callback = _make_eval_callback(
                 self.algorithm_id,
                 eval_env,
@@ -775,6 +814,11 @@ class PolicyAdapter:
                     else 0
                 ),
                 "params": {key: value for key, value in merged.items() if key != "callback"},
+                # One row per validation pass: timestep, net return, drawdown,
+                # turnover, trades and whether it improved. This is the training
+                # log, kept on the artifact so a red run can be explained after
+                # the fact instead of guessed at.
+                "training_log": list(getattr(callback, "traider_log", []) or []),
             }
         )
         return self
@@ -823,6 +867,17 @@ class PolicyAdapter:
 
 #: Kept as an alias so older imports (tests, docs) keep working.
 PPOAdapter = PolicyAdapter
+
+
+def _default_eval_freq(total_timesteps: int) -> int:
+    """Evaluation cadence that actually fires inside the training budget.
+
+    With the old fixed ``8192`` a 4096-step run never reached its first
+    validation check: no early stopping, no best-weights restore, and the
+    diagnostics honestly reported ``evaluations=0``. Six checks per budget keeps
+    the callback useful without making validation the dominant cost.
+    """
+    return max(256, int(total_timesteps) // 6)
 
 
 def _sb3_algorithm(algorithm_id: str) -> tuple[Any, dict[str, Any]]:
@@ -910,8 +965,14 @@ def _make_eval_callback(
             self._traider_evaluations = 0
             self._since_improvement = 0
             self._archive_dir = tempfile.mkdtemp(prefix="traider-rl-best-")
+            # Full training log: one record per validation pass. A run that ends
+            # in the red used to leave no trace of *how* it got there, so
+            # "the model is broken" and "the model learned to churn" looked the
+            # same from the outside. Each record carries the same metrics the
+            # report shows, at the step they were measured.
+            self.traider_log: list[dict[str, Any]] = []
 
-        def _evaluate(self) -> float:
+        def _evaluate(self) -> dict[str, Any]:
             observation, _info = eval_env.reset(seed=int(seed))
             terminated = truncated = False
             while not (terminated or truncated):
@@ -922,15 +983,38 @@ def _make_eval_callback(
             # policy that earns the same with a deeper trough is not better.
             net = float(metrics.get("net_pnl_pct", 0.0) or 0.0)
             drawdown = abs(float(metrics.get("max_drawdown", 0.0) or 0.0))
-            return net - 0.25 * drawdown
+            return {
+                "score": net - 0.25 * drawdown,
+                "net_pnl_pct": net,
+                "max_drawdown": float(metrics.get("max_drawdown", 0.0) or 0.0),
+                "turnover": float(metrics.get("turnover", 0.0) or 0.0),
+                "trade_count": int(metrics.get("trade_count", 0) or 0),
+                "decisions": int(metrics.get("decisions", 0) or 0),
+                "fees_paid": metrics.get("fees_paid"),
+            }
 
         def _on_step(self) -> bool:
             if self.n_calls % max(1, int(eval_freq)) != 0:
                 return True
             self._traider_evaluations += 1
-            score = self._evaluate()
-            if self._traider_best_score is None or score > self._traider_best_score:
-                self._traider_best_score = float(score)
+            result = self._evaluate()
+            score = float(result["score"])
+            improved = self._traider_best_score is None or score > self._traider_best_score
+            self.traider_log.append(
+                {
+                    "evaluation": self._traider_evaluations,
+                    "timesteps": int(self.num_timesteps),
+                    **{key: value for key, value in result.items() if key != "score"},
+                    "score": round(score, 6),
+                    "best_score": round(
+                        float(score if improved else (self._traider_best_score or score)), 6
+                    ),
+                    "improved": bool(improved),
+                    "since_improvement": 0 if improved else self._since_improvement + 1,
+                }
+            )
+            if improved:
+                self._traider_best_score = score
                 self._since_improvement = 0
                 path = Path(self._archive_dir) / "best.zip"
                 self.model.save(str(path))

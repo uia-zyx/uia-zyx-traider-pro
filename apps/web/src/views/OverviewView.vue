@@ -77,6 +77,8 @@ const SCREENER_PRESET_LABELS: Record<string, string> = {
   balanced: 'Сбалансированный',
   volatile: 'Высокая волатильность',
   liquid: 'Ликвидные',
+  intraday: 'Внутридневной',
+  scalp: 'Скальпинг',
 }
 
 function presetLabel(value: string | null | undefined): string {

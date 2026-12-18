@@ -1,0 +1,812 @@
+{
+  "interval_min": 15,
+  "horizons": [
+    30,
+    60
+  ],
+  "presets": [
+    "intraday"
+  ],
+  "capital": 1000000.0,
+  "instruments": [
+    {
+      "instrument_id": "inst_02de2ae10a3aa25b28b3",
+      "secid": "ROSN",
+      "bars": 44546
+    },
+    {
+      "instrument_id": "inst_1ee4320bdbe9d33a6897",
+      "secid": "VTBR",
+      "bars": 44812
+    },
+    {
+      "instrument_id": "inst_249e34841ba787bd90df",
+      "secid": "IRAO",
+      "bars": 40124
+    },
+    {
+      "instrument_id": "inst_3a71e1058845b1526431",
+      "secid": "GMKN",
+      "bars": 38831
+    }
+  ],
+  "splits": {
+    "train": [
+      "2024-05-02T07:00:00+00:00",
+      "2026-02-04T08:15:00+00:00"
+    ],
+    "validation": [
+      "2026-02-04T08:30:00+00:00",
+      "2026-06-18T13:00:00+00:00"
+    ],
+    "test": [
+      "2026-06-18T13:15:00+00:00",
+      "2026-12-16T20:30:00+00:00"
+    ]
+  },
+  "fee_profile": {
+    "profile_id": "symmetric",
+    "buy_bps": "5.0",
+    "sell_bps": "5.0",
+    "slippage_buy_bps": "2.0",
+    "slippage_sell_bps": "2.0",
+    "status": "assumption"
+  },
+  "results": {
+    "intraday": {
+      "preset": "intraday",
+      "rules": {
+        "breakout": {
+          "30": {
+            "train": {
+              "trades": 3216,
+              "expectancy": -0.0015798048672551268,
+              "win_rate": 0.28638059701492535,
+              "max_drawdown": 0.99396966753922,
+              "turnover": 1553129743.0115001,
+              "mean_bars_held": 2.39863184079602,
+              "net_total": -0.99396966753922
+            },
+            "validation": {
+              "trades": 752,
+              "expectancy": -0.001527387310594899,
+              "win_rate": 0.25398936170212766,
+              "max_drawdown": 0.6882215998665597,
+              "turnover": 349303314.1015,
+              "mean_bars_held": 2.3643617021276597,
+              "net_total": -0.6844211474559252
+            },
+            "test": {
+              "trades": 977,
+              "expectancy": -0.0015586949571300076,
+              "win_rate": 0.3029682702149437,
+              "max_drawdown": 0.7859510921383029,
+              "turnover": 457823244.975,
+              "mean_bars_held": 2.4196519959058342,
+              "net_total": -0.7847710054952673
+            },
+            "all": {
+              "trades": 4945,
+              "expectancy": -0.001567662827861652,
+              "win_rate": 0.284732052578362,
+              "max_drawdown": 0.9995904094523985,
+              "turnover": 2360256302.088,
+              "mean_bars_held": 2.3975733063700706,
+              "net_total": -0.9995904094523985
+            }
+          },
+          "60": {
+            "train": {
+              "trades": 3012,
+              "expectancy": -0.0015993956648374928,
+              "win_rate": 0.3061088977423639,
+              "max_drawdown": 0.9921924194178194,
+              "turnover": 1451045562.005,
+              "mean_bars_held": 3.306108897742364,
+              "net_total": -0.9921924194178194
+            },
+            "validation": {
+              "trades": 713,
+              "expectancy": -0.001718912711022811,
+              "win_rate": 0.2762973352033661,
+              "max_drawdown": 0.7080185014046805,
+              "turnover": 333441270.851,
+              "mean_bars_held": 3.2159887798036464,
+              "net_total": -0.7080185014046805
+            },
+            "test": {
+              "trades": 930,
+              "expectancy": -0.001834272080483651,
+              "win_rate": 0.3021505376344086,
+              "max_drawdown": 0.8231257765202938,
+              "turnover": 436336476.863,
+              "mean_bars_held": 3.3096774193548386,
+              "net_total": -0.8212295912495575
+            },
+            "all": {
+              "trades": 4655,
+              "expectancy": -0.0016646267540922854,
+              "win_rate": 0.3007518796992481,
+              "max_drawdown": 0.9995935350432672,
+              "turnover": 2220823309.719,
+              "mean_bars_held": 3.293018259935553,
+              "net_total": -0.9995924626269692
+            }
+          }
+        },
+        "momentum": {
+          "30": {
+            "train": {
+              "trades": 12273,
+              "expectancy": -0.0015020644936476057,
+              "win_rate": 0.27303837692495725,
+              "max_drawdown": 0.9999999910509733,
+              "turnover": 4451597734.0275,
+              "mean_bars_held": 2.6017273690214293,
+              "net_total": -0.9999999910509733
+            },
+            "validation": {
+              "trades": 2950,
+              "expectancy": -0.0016594921178184983,
+              "win_rate": 0.22508474576271187,
+              "max_drawdown": 0.9926476153501262,
+              "turnover": 1055515760.384,
+              "mean_bars_held": 2.582372881355932,
+              "net_total": -0.9926439293399516
+            },
+            "test": {
+              "trades": 3993,
+              "expectancy": -0.001638656827277759,
+              "win_rate": 0.2787377911344853,
+              "max_drawdown": 0.9986246091225978,
+              "turnover": 1316246149.281,
+              "mean_bars_held": 2.617831204608064,
+              "net_total": -0.9986226275156916
+            },
+            "all": {
+              "trades": 19216,
+              "expectancy": -0.0015546157363354354,
+              "win_rate": 0.2668609492089925,
+              "max_drawdown": 0.9999999999999093,
+              "turnover": 6823359643.6925,
+              "mean_bars_held": 2.6021024146544547,
+              "net_total": -0.9999999999999093
+            }
+          },
+          "60": {
+            "train": {
+              "trades": 10120,
+              "expectancy": -0.0014792587476650109,
+              "win_rate": 0.30958498023715414,
+              "max_drawdown": 0.99999971553112,
+              "turnover": 3681616161.1385,
+              "mean_bars_held": 3.7371541501976284,
+              "net_total": -0.99999971553112
+            },
+            "validation": {
+              "trades": 2476,
+              "expectancy": -0.00173620710725839,
+              "win_rate": 0.26090468497576735,
+              "max_drawdown": 0.9866548247252799,
+              "turnover": 888893508.911,
+              "mean_bars_held": 3.6611470113085622,
+              "net_total": -0.9866548247252799
+            },
+            "test": {
+              "trades": 3349,
+              "expectancy": -0.0017298606773390969,
+              "win_rate": 0.29919378919080325,
+              "max_drawdown": 0.9970983378465225,
+              "turnover": 1118374120.112,
+              "mean_bars_held": 3.7390265750970437,
+              "net_total": -0.997098319564703
+            },
+            "all": {
+              "trades": 15945,
+              "expectancy": -0.0015717937116557113,
+              "win_rate": 0.2998432110379429,
+              "max_drawdown": 0.9999999999889844,
+              "turnover": 5688883790.1615,
+              "mean_bars_held": 3.725744747569771,
+              "net_total": -0.9999999999889844
+            }
+          }
+        },
+        "mean_reversion": {
+          "30": {
+            "train": {
+              "trades": 6241,
+              "expectancy": -0.001396644047198472,
+              "win_rate": 0.32863323185386956,
+              "max_drawdown": 0.9998447541889388,
+              "turnover": 2801586677.7585,
+              "mean_bars_held": 2.4571382791219354,
+              "net_total": -0.9998447106327538
+            },
+            "validation": {
+              "trades": 1554,
+              "expectancy": -0.0015010116421768011,
+              "win_rate": 0.29214929214929214,
+              "max_drawdown": 0.9049690199995498,
+              "turnover": 678206378.608,
+              "mean_bars_held": 2.4806949806949805,
+              "net_total": -0.9039393637654944
+            },
+            "test": {
+              "trades": 1922,
+              "expectancy": -0.001233679657225272,
+              "win_rate": 0.37877211238293446,
+              "max_drawdown": 0.9105417354590184,
+              "turnover": 821009588.2205,
+              "mean_bars_held": 2.4771071800208118,
+              "net_total": -0.9086667592949736
+            },
+            "all": {
+              "trades": 9717,
+              "expectancy": -0.001381101151764473,
+              "win_rate": 0.33271585880415766,
+              "max_drawdown": 0.9999986511472906,
+              "turnover": 4300802644.587,
+              "mean_bars_held": 2.464855408047751,
+              "net_total": -0.9999986375642003
+            }
+          },
+          "60": {
+            "train": {
+              "trades": 5658,
+              "expectancy": -0.0014480537740509467,
+              "win_rate": 0.33739837398373984,
+              "max_drawdown": 0.99973982267261,
+              "turnover": 2564773743.4445,
+              "mean_bars_held": 3.4717214563449983,
+              "net_total": -0.9997396432372434
+            },
+            "validation": {
+              "trades": 1421,
+              "expectancy": -0.0015014640332295106,
+              "win_rate": 0.32371569317382126,
+              "max_drawdown": 0.8840977796047897,
+              "turnover": 627364086.859,
+              "mean_bars_held": 3.4792399718508094,
+              "net_total": -0.8829554788105498
+            },
+            "test": {
+              "trades": 1746,
+              "expectancy": -0.0014205346448029057,
+              "win_rate": 0.36884306987399773,
+              "max_drawdown": 0.9195461637636957,
+              "turnover": 748265488.467,
+              "mean_bars_held": 3.461626575028637,
+              "net_total": -0.9185539758133487
+            },
+            "all": {
+              "trades": 8825,
+              "expectancy": -0.0014512093070396899,
+              "win_rate": 0.34141643059490084,
+              "max_drawdown": 0.9999975358730967,
+              "turnover": 3940403318.7705,
+              "mean_bars_held": 3.4709348441926346,
+              "net_total": -0.9999975180682131
+            }
+          }
+        },
+        "vwap_reversion": {
+          "30": {
+            "train": {
+              "trades": 11960,
+              "expectancy": -0.001414766807035984,
+              "win_rate": 0.3211538461538462,
+              "max_drawdown": 0.9999999596430822,
+              "turnover": 4577268564.0615,
+              "mean_bars_held": 2.613294314381271,
+              "net_total": -0.9999999596430822
+            },
+            "validation": {
+              "trades": 3029,
+              "expectancy": -0.001516706112768992,
+              "win_rate": 0.2783096731594586,
+              "max_drawdown": 0.9903021339350331,
+              "turnover": 1224211393.598,
+              "mean_bars_held": 2.641795972268075,
+              "net_total": -0.9900758978683476
+            },
+            "test": {
+              "trades": 4328,
+              "expectancy": -0.0014569692035399195,
+              "win_rate": 0.3361829944547135,
+              "max_drawdown": 0.9982631485049626,
+              "turnover": 1569408628.8355,
+              "mean_bars_held": 2.65134011090573,
+              "net_total": -0.9982599204314594
+            },
+            "all": {
+              "trades": 19317,
+              "expectancy": -0.0014402068924081596,
+              "win_rate": 0.31780297147590203,
+              "max_drawdown": 0.9999999999993043,
+              "turnover": 7370888586.495,
+              "mean_bars_held": 2.6262877258373454,
+              "net_total": -0.9999999999993031
+            }
+          },
+          "60": {
+            "train": {
+              "trades": 9644,
+              "expectancy": -0.0014555275023835524,
+              "win_rate": 0.33990045624222315,
+              "max_drawdown": 0.9999992867312107,
+              "turnover": 3803656667.9025,
+              "mean_bars_held": 3.777063459145583,
+              "net_total": -0.9999992834168372
+            },
+            "validation": {
+              "trades": 2433,
+              "expectancy": -0.001677182114951022,
+              "win_rate": 0.3033292231812577,
+              "max_drawdown": 0.9835953580525864,
+              "turnover": 1008655475.2415,
+              "mean_bars_held": 3.8310727496917387,
+              "net_total": -0.9834404362869206
+            },
+            "test": {
+              "trades": 3454,
+              "expectancy": -0.001423447978292211,
+              "win_rate": 0.3584250144759699,
+              "max_drawdown": 0.9930912205689354,
+              "turnover": 1302129652.496,
+              "mean_bars_held": 3.859293572669369,
+              "net_total": -0.9930720693146837
+            },
+            "all": {
+              "trades": 15531,
+              "expectancy": -0.001483116388879281,
+              "win_rate": 0.3382911596162514,
+              "max_drawdown": 0.9999999999177911,
+              "turnover": 6114441795.64,
+              "mean_bars_held": 3.8038117313759576,
+              "net_total": -0.9999999999177911
+            }
+          }
+        },
+        "orb": {
+          "30": {
+            "train": {
+              "trades": 5492,
+              "expectancy": -0.0014702240767223037,
+              "win_rate": 0.3020757465404224,
+              "max_drawdown": 0.9997045428833887,
+              "turnover": 2613163223.4515,
+              "mean_bars_held": 2.546067006554989,
+              "net_total": -0.9997045428833887
+            },
+            "validation": {
+              "trades": 1292,
+              "expectancy": -0.001675164604193124,
+              "win_rate": 0.2561919504643963,
+              "max_drawdown": 0.8887842460596582,
+              "turnover": 640960023.917,
+              "mean_bars_held": 2.5557275541795668,
+              "net_total": -0.8862654775640857
+            },
+            "test": {
+              "trades": 1924,
+              "expectancy": -0.001703510103731728,
+              "win_rate": 0.30145530145530147,
+              "max_drawdown": 0.963747453197576,
+              "turnover": 880309252.12,
+              "mean_bars_held": 2.586278586278586,
+              "net_total": -0.9632745209801246
+            },
+            "all": {
+              "trades": 8708,
+              "expectancy": -0.001552174636834664,
+              "win_rate": 0.2951309141019752,
+              "max_drawdown": 0.9999987658889734,
+              "turnover": 4134432499.4885,
+              "mean_bars_held": 2.55638493339458,
+              "net_total": -0.9999987658889734
+            }
+          },
+          "60": {
+            "train": {
+              "trades": 4683,
+              "expectancy": -0.0014315340052471158,
+              "win_rate": 0.32500533845825325,
+              "max_drawdown": 0.9988438306018586,
+              "turnover": 2218896387.8955,
+              "mean_bars_held": 3.605594704249413,
+              "net_total": -0.9988438306018586
+            },
+            "validation": {
+              "trades": 1107,
+              "expectancy": -0.0017191415443524518,
+              "win_rate": 0.2863595302619693,
+              "max_drawdown": 0.8527991861734175,
+              "turnover": 542602272.193,
+              "mean_bars_held": 3.5654923215898826,
+              "net_total": -0.8523788559994498
+            },
+            "test": {
+              "trades": 1641,
+              "expectancy": -0.0018573363949685691,
+              "win_rate": 0.3241925655088361,
+              "max_drawdown": 0.9563459615112364,
+              "turnover": 748502929.3355,
+              "mean_bars_held": 3.6447288238878732,
+              "net_total": -0.9539341872928484
+            },
+            "all": {
+              "trades": 7431,
+              "expectancy": -0.0015684096972566047,
+              "win_rate": 0.31906876598035255,
+              "max_drawdown": 0.9999921377151492,
+              "turnover": 3510001589.424,
+              "mean_bars_held": 3.608262683353519,
+              "net_total": -0.9999921377151492
+            }
+          }
+        },
+        "vwap_reclaim": {
+          "30": {
+            "train": {
+              "trades": 1238,
+              "expectancy": -0.0013285052535543193,
+              "win_rate": 0.3392568659127625,
+              "max_drawdown": 0.8097305626633753,
+              "turnover": 625876396.1735,
+              "mean_bars_held": 2.4531502423263327,
+              "net_total": -0.8097305626633753
+            },
+            "validation": {
+              "trades": 319,
+              "expectancy": -0.001955025470872567,
+              "win_rate": 0.25705329153605017,
+              "max_drawdown": 0.4696466307148124,
+              "turnover": 159731645.2975,
+              "mean_bars_held": 2.605015673981191,
+              "net_total": -0.46542081598573004
+            },
+            "test": {
+              "trades": 588,
+              "expectancy": -0.0019124596110635472,
+              "win_rate": 0.32142857142857145,
+              "max_drawdown": 0.6845360220699342,
+              "turnover": 274398286.986,
+              "mean_bars_held": 2.503401360544218,
+              "net_total": -0.6792464454264235
+            },
+            "all": {
+              "trades": 2145,
+              "expectancy": -0.001581757053806043,
+              "win_rate": 0.32214452214452216,
+              "max_drawdown": 0.9673748471120356,
+              "turnover": 1060006328.457,
+              "mean_bars_held": 2.4895104895104896,
+              "net_total": -0.9673748471120356
+            }
+          },
+          "60": {
+            "train": {
+              "trades": 1232,
+              "expectancy": -0.0014643075891437292,
+              "win_rate": 0.33766233766233766,
+              "max_drawdown": 0.8383813319715229,
+              "turnover": 624084063.1535,
+              "mean_bars_held": 3.5016233766233764,
+              "net_total": -0.8383813319715229
+            },
+            "validation": {
+              "trades": 318,
+              "expectancy": -0.0020902745122320116,
+              "win_rate": 0.25471698113207547,
+              "max_drawdown": 0.489213468364176,
+              "turnover": 158731842.7975,
+              "mean_bars_held": 3.7641509433962264,
+              "net_total": -0.4873711203577048
+            },
+            "test": {
+              "trades": 582,
+              "expectancy": -0.0023135307465275076,
+              "win_rate": 0.30412371134020616,
+              "max_drawdown": 0.7480715750026677,
+              "turnover": 272522357.352,
+              "mean_bars_held": 3.527491408934708,
+              "net_total": -0.7437752544214626
+            },
+            "all": {
+              "trades": 2132,
+              "expectancy": -0.0017894977200721685,
+              "win_rate": 0.31613508442776733,
+              "max_drawdown": 0.9787716781791531,
+              "turnover": 1055338263.303,
+              "mean_bars_held": 3.547842401500938,
+              "net_total": -0.9787716781791531
+            }
+          }
+        },
+        "momentum_ignition": {
+          "30": {
+            "train": {
+              "trades": 11212,
+              "expectancy": -0.0013679629188272627,
+              "win_rate": 0.32714948269711025,
+              "max_drawdown": 0.9999998038514605,
+              "turnover": 4742202396.1345,
+              "mean_bars_held": 2.5904388155547626,
+              "net_total": -0.9999998025917727
+            },
+            "validation": {
+              "trades": 2841,
+              "expectancy": -0.001431756796040728,
+              "win_rate": 0.2953185498064062,
+              "max_drawdown": 0.9833626878640818,
+              "turnover": 1230664898.3375,
+              "mean_bars_held": 2.6180922210489266,
+              "net_total": -0.9831987150359335
+            },
+            "test": {
+              "trades": 3533,
+              "expectancy": -0.001275434236627975,
+              "win_rate": 0.3682422870082083,
+              "max_drawdown": 0.9894724492367951,
+              "turnover": 1475649270.2155,
+              "mean_bars_held": 2.63458816869516,
+              "net_total": -0.9894326094916949
+            },
+            "all": {
+              "trades": 17586,
+              "expectancy": -0.0013596798852183335,
+              "win_rate": 0.3302627089730467,
+              "max_drawdown": 0.9999999999651472,
+              "turnover": 7448516564.6875,
+              "mean_bars_held": 2.603775730694871,
+              "net_total": -0.999999999964951
+            }
+          },
+          "60": {
+            "train": {
+              "trades": 9560,
+              "expectancy": -0.0013502776704711666,
+              "win_rate": 0.34822175732217575,
+              "max_drawdown": 0.999997804229416,
+              "turnover": 4060853696.4205,
+              "mean_bars_held": 3.7588912133891212,
+              "net_total": -0.9999977866000161
+            },
+            "validation": {
+              "trades": 2420,
+              "expectancy": -0.0015040310720132915,
+              "win_rate": 0.3256198347107438,
+              "max_drawdown": 0.9745204320736564,
+              "turnover": 1046874674.6395,
+              "mean_bars_held": 3.8045454545454547,
+              "net_total": -0.9742798087388586
+            },
+            "test": {
+              "trades": 2981,
+              "expectancy": -0.00131429119262509,
+              "win_rate": 0.3713518953371352,
+              "max_drawdown": 0.9815607117367399,
+              "turnover": 1257306886.566,
+              "mean_bars_held": 3.8423347869842335,
+              "net_total": -0.9811156143552423
+            },
+            "all": {
+              "trades": 14961,
+              "expectancy": -0.0013679775261808643,
+              "win_rate": 0.34917452041975805,
+              "max_drawdown": 0.9999999989318844,
+              "turnover": 6365035257.626,
+              "mean_bars_held": 3.7829022124189557,
+              "net_total": -0.9999999989249295
+            }
+          }
+        },
+        "squeeze_expansion": {
+          "30": {
+            "train": {
+              "trades": 13625,
+              "expectancy": -0.0015100022296033442,
+              "win_rate": 0.2784587155963303,
+              "max_drawdown": 0.99999999895923,
+              "turnover": 5105738403.0855,
+              "mean_bars_held": 2.547889908256881,
+              "net_total": -0.99999999895923
+            },
+            "validation": {
+              "trades": 3509,
+              "expectancy": -0.001594658992621866,
+              "win_rate": 0.22969506982046167,
+              "max_drawdown": 0.9963600160009478,
+              "turnover": 1280448259.92,
+              "mean_bars_held": 2.56055856369336,
+              "net_total": -0.9963600160009478
+            },
+            "test": {
+              "trades": 4327,
+              "expectancy": -0.0016303143792615374,
+              "win_rate": 0.2856482551421308,
+              "max_drawdown": 0.9991903986205203,
+              "turnover": 1510554147.734,
+              "mean_bars_held": 2.573145366304599,
+              "net_total": -0.9991789160447236
+            },
+            "all": {
+              "trades": 21461,
+              "expectancy": -0.0015481016309827297,
+              "win_rate": 0.2719351381575882,
+              "max_drawdown": 0.9999999999999969,
+              "turnover": 7896740810.7395,
+              "mean_bars_held": 2.5550533525930756,
+              "net_total": -0.9999999999999969
+            }
+          },
+          "60": {
+            "train": {
+              "trades": 12191,
+              "expectancy": -0.0015922215390551814,
+              "win_rate": 0.3044048888524321,
+              "max_drawdown": 0.999999996723439,
+              "turnover": 4575035556.501,
+              "mean_bars_held": 3.6360429825280947,
+              "net_total": -0.999999996723439
+            },
+            "validation": {
+              "trades": 3109,
+              "expectancy": -0.0016344381353402694,
+              "win_rate": 0.2624638147314249,
+              "max_drawdown": 0.99392967140377,
+              "turnover": 1126061616.7965,
+              "mean_bars_held": 3.6725635252492763,
+              "net_total": -0.99392967140377
+            },
+            "test": {
+              "trades": 3841,
+              "expectancy": -0.001780628383898708,
+              "win_rate": 0.2999218953397553,
+              "max_drawdown": 0.9990039677158249,
+              "turnover": 1338833872.459,
+              "mean_bars_held": 3.663629263212705,
+              "net_total": -0.9989893640713292
+            },
+            "all": {
+              "trades": 19141,
+              "expectancy": -0.0016368859812940573,
+              "win_rate": 0.29669296275011753,
+              "max_drawdown": 0.9999999999999799,
+              "turnover": 7039931045.7565,
+              "mean_bars_held": 3.647510579384567,
+              "net_total": -0.9999999999999799
+            }
+          }
+        }
+      },
+      "portfolio": {
+        "breakout": {
+          "final_equity": 183923.89,
+          "net_pnl": -816076.11,
+          "net_pct": -81.6076,
+          "max_drawdown_pct": 81.6076,
+          "moments": 3902,
+          "allocation_modes": {
+            "diversified": 3902
+          }
+        },
+        "momentum": {
+          "final_equity": 3995.0,
+          "net_pnl": -996005.0,
+          "net_pct": -99.6005,
+          "max_drawdown_pct": 99.6005,
+          "moments": 14116,
+          "allocation_modes": {
+            "diversified": 11385,
+            "flat": 2731
+          }
+        },
+        "mean_reversion": {
+          "final_equity": 41189.54,
+          "net_pnl": -958810.46,
+          "net_pct": -95.881,
+          "max_drawdown_pct": 95.8914,
+          "moments": 7371,
+          "allocation_modes": {
+            "diversified": 7370,
+            "flat": 1
+          }
+        },
+        "vwap_reversion": {
+          "final_equity": 3998.57,
+          "net_pnl": -996001.43,
+          "net_pct": -99.6001,
+          "max_drawdown_pct": 99.6001,
+          "moments": 14091,
+          "allocation_modes": {
+            "diversified": 11754,
+            "flat": 2337
+          }
+        },
+        "orb": {
+          "final_equity": 42816.82,
+          "net_pnl": -957183.18,
+          "net_pct": -95.7183,
+          "max_drawdown_pct": 95.7186,
+          "moments": 7006,
+          "allocation_modes": {
+            "diversified": 7006
+          }
+        },
+        "vwap_reclaim": {
+          "final_equity": 489823.51,
+          "net_pnl": -510176.49,
+          "net_pct": -51.0176,
+          "max_drawdown_pct": 51.0657,
+          "moments": 1661,
+          "allocation_modes": {
+            "diversified": 1661
+          }
+        },
+        "momentum_ignition": {
+          "final_equity": 3992.12,
+          "net_pnl": -996007.88,
+          "net_pct": -99.6008,
+          "max_drawdown_pct": 99.6008,
+          "moments": 13128,
+          "allocation_modes": {
+            "diversified": 12592,
+            "flat": 536
+          }
+        },
+        "squeeze_expansion": {
+          "final_equity": 3999.78,
+          "net_pnl": -996000.22,
+          "net_pct": -99.6,
+          "max_drawdown_pct": 99.6,
+          "moments": 14682,
+          "allocation_modes": {
+            "diversified": 10719,
+            "flat": 3963
+          }
+        }
+      },
+      "selected": {
+        "strategy": "momentum_ignition",
+        "horizon_min": 30,
+        "validation": {
+          "trades": 2841,
+          "expectancy": -0.001431756796040728,
+          "win_rate": 0.2953185498064062,
+          "max_drawdown": 0.9833626878640818,
+          "turnover": 1230664898.3375,
+          "mean_bars_held": 2.6180922210489266,
+          "net_total": -0.9831987150359335
+        },
+        "test": {
+          "trades": 3533,
+          "expectancy": -0.001275434236627975,
+          "win_rate": 0.3682422870082083,
+          "max_drawdown": 0.9894724492367951,
+          "turnover": 1475649270.2155,
+          "mean_bars_held": 2.63458816869516,
+          "net_total": -0.9894326094916949
+        },
+        "note": "Выбрано только по validation; test приведён справочно"
+      }
+    }
+  },
+  "notes": [
+    "Отбор правил и удержаний выполняется только на validation; test показан, но не участвует в выборе",
+    "Позиции не переносятся через ночь: внутридневной режим закрывается последним баром сессии",
+    "Издержки — сценарий FeeProfile, а не подтверждённый тариф БКС",
+    "Историческая принадлежность бумаг индексу не восстановима: survivorship bias учтён в выводах"
+  ],
+  "verdict": {
+    "best_portfolio": {
+      "label": "intraday/vwap_reclaim",
+      "net_pct": -51.0176
+    },
+    "lines": [
+      "Лучший портфельный результат: intraday/vwap_reclaim — -51.02%",
+      "Цель «×10 чистыми» правками кода не достигается: это итог исследования, а не настройка. Ниже — фактический результат на выбранных данных."
+    ]
+  }
+}

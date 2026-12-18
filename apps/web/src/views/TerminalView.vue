@@ -43,6 +43,8 @@ import OrderTicket from '@/components/domain/OrderTicket.vue'
 import AccountSelect from '@/components/domain/AccountSelect.vue'
 import InstrumentSelect from '@/components/domain/InstrumentSelect.vue'
 import CandleChart from '@/components/charts/CandleChart.vue'
+import IndicatorPanels from '@/components/charts/IndicatorPanels.vue'
+import IndicatorPicker from '@/components/domain/IndicatorPicker.vue'
 import StatusIndicator from '@/components/ui/StatusIndicator.vue'
 import FreshnessIndicator from '@/components/ui/FreshnessIndicator.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -54,17 +56,21 @@ import DonutChart from '@/components/charts/DonutChart.vue'
 import {
   useAccountOrders,
   useBars,
+  useIndicatorCatalog,
+  useIndicators,
   useInstruments,
   usePortfolio,
 } from '@/api/queries'
 import { useCancelOrder, useKillSwitch } from '@/api/mutations'
 import { useContextStore } from '@/stores/context'
+import { usePreferencesStore } from '@/stores/preferences'
 import { useTasksStore } from '@/stores/tasks'
 import { formatDateTime, formatMoney, formatNumber } from '@/lib/format'
 import type { Order, Position } from '@/api/types'
 
 const context = useContextStore()
 const tasks = useTasksStore()
+const preferences = usePreferencesStore()
 const confirm = useConfirm()
 
 /* ------------------------------------------------------------------ data */
@@ -123,6 +129,66 @@ const ticketVisible = ref(false)
 const barsList = computed(() => bars.data.value?.bars ?? [])
 const lastBar = computed(() => barsList.value.at(-1) ?? null)
 const lastClose = computed(() => lastBar.value?.close ?? null)
+
+/* ---------------------------------------------------------- indicators -- */
+
+/**
+ * Which indicators the terminal draws. Persisted in the preferences store as
+ * identifiers only (no money, no secrets), so the panel reopens as the user left
+ * it and a shared link cannot carry a price.
+ */
+const DEFAULT_INDICATORS = ['ema_price_21', 'ema_price_50', 'vwap_price', 'rsi_14', 'macd_hist_pct']
+
+const indicatorIds = ref<string[]>(
+  preferences.terminalIndicators.length
+    ? [...preferences.terminalIndicators]
+    : [...DEFAULT_INDICATORS],
+)
+
+watch(
+  indicatorIds,
+  (value) => {
+    preferences.setTerminalIndicators(value)
+  },
+  { deep: true },
+)
+
+const indicatorCatalog = useIndicatorCatalog()
+const indicatorSeries = useIndicators(
+  manifestId,
+  instrumentId,
+  computed(() => context.intervalMin),
+  indicatorIds,
+)
+
+/** Overlays drawn on the price scale; safe when the request has not resolved. */
+const chartOverlays = computed(() => {
+  const payload = indicatorSeries.data.value
+  if (!payload) return []
+  return payload.series
+    .filter((series) => series.panel === 'overlay')
+    .map((series) => ({
+      indicator_id: series.indicator_id,
+      label: series.label,
+      ts: payload.ts,
+      values: series.values,
+    }))
+})
+
+const oscillatorSeries = computed(() => indicatorSeries.data.value?.series ?? [])
+const oscillatorPanels = computed(() =>
+  oscillatorSeries.value.filter((series) => series.panel !== 'overlay'),
+)
+
+const indicatorNotice = computed(() => {
+  if (!indicatorIds.value.length) return ''
+  if (indicatorSeries.isError.value) {
+    return indicatorSeries.error.value?.message ?? 'Индикаторы недоступны.'
+  }
+  const payload = indicatorSeries.data.value
+  if (!payload) return ''
+  return payload.message ?? ''
+})
 
 const chartUnavailableReason = computed(() => {
   if (!manifestId.value) return 'Набор данных не выбран. Откройте «Данные» и загрузите свечи MOEX.'
@@ -499,7 +565,8 @@ function onReconcile(): void {
             :bars="barsList"
             :symbol="context.symbol ?? ''"
             :height="chartExpanded ? 620 : 380"
-            :moving-average="20"
+            :moving-average="0"
+            :overlays="chartOverlays"
           />
           <EmptyState
             v-else
@@ -507,10 +574,39 @@ function onReconcile(): void {
             :description="chartUnavailableReason"
           />
         </div>
+
+        <p v-if="indicatorNotice" class="terminal__indicator-note u-muted">
+          {{ indicatorNotice }}
+        </p>
+        <!--
+          Осцилляторы прячутся под disclosure-блок: иначе на ноутбучной высоте
+          они выдавливают свечи, и график перестаёт быть графиком. Свёрнутое
+          состояние — не «нет данных», поэтому счётчик панелей виден в summary.
+        -->
+        <details v-if="oscillatorSeries.length" class="terminal__oscillators">
+          <summary class="terminal__oscillators-summary">
+            Осцилляторы ({{ oscillatorPanels.length }})
+          </summary>
+          <IndicatorPanels :series="oscillatorSeries" :height="chartExpanded ? 96 : 72" />
+        </details>
       </section>
 
       <!-- ticket (desktop) -->
       <div class="terminal__ticket">
+        <IndicatorPicker
+          v-if="chartExpanded"
+          class="terminal__indicators"
+          :catalog="indicatorCatalog.data.value ?? null"
+          :loading="indicatorCatalog.isPending.value"
+          :error="
+            indicatorCatalog.isError.value
+              ? (indicatorCatalog.error.value?.message ?? 'Каталог индикаторов недоступен.')
+              : null
+          "
+          :selected="indicatorIds"
+          @update:selected="indicatorIds = $event"
+          @retry="indicatorCatalog.refetch()"
+        />
         <OrderTicket @submitted="onSubmitted" @reconcile="onReconcile" />
       </div>
     </div>
@@ -810,7 +906,14 @@ function onReconcile(): void {
   min-width: 0;
   gap: var(--space-2);
   padding: var(--space-2);
-  overflow: hidden;
+  /*
+   * Прокрутка вместо обрезки. Раньше здесь стоял `overflow: hidden`, и на
+   * ноутбучной высоте график (320px) клипался до 162px: свечи превращались в
+   * полоску, а пользователь видел «нет данных». Лучше прокрутить экран, чем
+   * показать обрезанный график.
+   */
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .terminal__head {
@@ -896,7 +999,7 @@ function onReconcile(): void {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr) 320px;
   gap: var(--space-2);
-  min-height: 0;
+  min-height: 360px;
   flex: 1 1 auto;
   align-items: stretch;
 }
@@ -1016,12 +1119,29 @@ function onReconcile(): void {
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
-  min-height: 0;
+  min-height: 320px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: var(--space-2);
   overflow: hidden;
+}
+
+/*
+ * График масштабируется по доступной высоте, а не по фиксированным 380px.
+ * Раньше панель была 380px в контейнере 162px: свечи обрезались до полоски, и
+ * это выглядело как «нет данных», хотя данные были.
+ */
+.terminal__chart-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.terminal__chart-body > * {
+  min-height: 0;
 }
 
 .terminal__chart-head {
@@ -1065,6 +1185,39 @@ function onReconcile(): void {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
+}
+
+.terminal__indicators {
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.terminal__indicator-note {
+  margin: 0;
+  padding: 0 var(--space-1);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.terminal__oscillators {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-1);
+}
+
+.terminal__oscillators-summary {
+  cursor: pointer;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+  padding: 2px var(--space-1);
+}
+
+.terminal__oscillators-summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .terminal__fills-note {

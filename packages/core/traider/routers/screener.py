@@ -58,6 +58,11 @@ class ScreenerRunRequest(StrictRequest):
     as_of: str | None = None
     auto_prepare: bool = True
     universe: str = "history"
+    #: ``daily`` (по умолчанию) или ``intraday`` — сетка удержаний 15…360 минут.
+    mode: str = "daily"
+    horizons_min: list[int] | None = None
+    force_session_close: bool = True
+    strategies: list[str] | None = None
 
 
 class ScreenerRunDto(ApiModel):
@@ -79,6 +84,9 @@ class ScreenerRunDto(ApiModel):
     finished_at: str | None = None
     survivorship_bias: bool = True
     events_url: str | None = None
+    #: Матрица «правило × удержание» (внутридневной режим).
+    horizon_table: dict[str, Any] = {}
+    mode: str = "daily"
 
 
 class ScreenerRunListDto(ApiModel):
@@ -123,6 +131,9 @@ async def start_run(
         "as_of": parsed.as_of_iso,
         "auto_prepare": parsed.auto_prepare,
         "universe": parsed.universe,
+        "mode": parsed.mode,
+        "force_session_close": parsed.force_session_close,
+        "strategies": list(parsed.strategies),
         "trigger": "manual",
     }
     request_id = getattr(request.state, "request_id", "")
@@ -240,6 +251,8 @@ def _dto(row: dict[str, Any]) -> ScreenerRunDto:
         finished_at=row.get("finished_at"),
         survivorship_bias=bool(row.get("survivorship_bias", True)),
         events_url=events_url,
+        horizon_table=row.get("horizon_table") or {},
+        mode=str(params.get("mode") or "daily"),
     )
 
 

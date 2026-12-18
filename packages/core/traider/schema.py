@@ -458,6 +458,12 @@ MODELS_MIGRATIONS: list[list[str]] = [
         )
         """,
     ],
+    # 2 — сводная матрица «правило × удержание» сохраняется вместе с прогоном:
+    # её нельзя восстановить из кандидатов, если кандидатов позже отфильтровали.
+    [
+        "ALTER TABLE screener_runs ADD COLUMN horizon_table TEXT NOT NULL DEFAULT '{}'",
+        "ALTER TABLE screener_runs ADD COLUMN mode TEXT NOT NULL DEFAULT 'daily'",
+    ],
 ]
 
 OMS_MIGRATIONS: list[list[str]] = [

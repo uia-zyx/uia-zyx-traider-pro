@@ -725,6 +725,7 @@ def run_rl_fold(
                 "fitted_on": scaler_stats["fitted_on"],
                 "n_train": int(scaler_stats["n_train"]),
             },
+            "training_log": list(adapter.diagnostics.get("training_log", []) or []),
         },
         "scaler": {
             "mean": [float(value) for value in scaler_stats["mean"]],

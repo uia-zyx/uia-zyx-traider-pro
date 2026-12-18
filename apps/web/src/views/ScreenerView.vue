@@ -13,6 +13,7 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
+import SelectButton from 'primevue/selectbutton'
 import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import DataTable from 'primevue/datatable'
@@ -39,6 +40,7 @@ import GlassToolbar from '@/components/ui/GlassToolbar.vue'
 import BarChart from '@/components/charts/BarChart.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import JobProgress from '@/components/domain/JobProgress.vue'
+import HorizonMatrix from '@/components/domain/HorizonMatrix.vue'
 import RetryPanel from '@/components/ui/RetryPanel.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
 import StatusIndicator from '@/components/ui/StatusIndicator.vue'
@@ -78,7 +80,7 @@ const tasks = useTasksStore()
 
 /* --------------------------------------------------------------- options */
 
-const PRESETS: Array<{ label: string; value: ScreenerPreset; hint: string }> = [
+const PRESETS: Array<{ label: string; value: string; hint: string }> = [
   { label: 'Сбалансированный', value: 'balanced', hint: 'Умеренный риск, широкий отбор' },
   {
     label: 'Высокая волатильность',
@@ -86,6 +88,28 @@ const PRESETS: Array<{ label: string; value: ScreenerPreset; hint: string }> = [
     hint: 'Более широкие движения, выше риск',
   },
   { label: 'Ликвидные', value: 'liquid', hint: 'Только высоколиквидные бумаги' },
+  {
+    label: 'Внутридневной',
+    value: 'intraday',
+    hint: 'Удержание в пределах сессии, ниже участие в объёме',
+  },
+  {
+    label: 'Скальп',
+    value: 'scalp',
+    hint: 'Короткие входы 15–60 минут, самое строгое участие в объёме',
+  },
+]
+
+/** Holding grid for intraday mode: 15 minutes .. one trading session. */
+const INTRADAY_HORIZONS: Array<{ label: string; value: number }> = [
+  { label: '15 мин', value: 15 },
+  { label: '30 мин', value: 30 },
+  { label: '1 час', value: 60 },
+  { label: '2 часа', value: 120 },
+  { label: '3 часа', value: 180 },
+  { label: '4 часа', value: 240 },
+  { label: '5 часов', value: 300 },
+  { label: '6 часов', value: 360 },
 ]
 
 const HORIZONS = ([1, 3, 5, 10, 20, 30] as ScreenerHorizon[]).map((value) => ({
@@ -131,6 +155,68 @@ const preset = ref<ScreenerPreset>('balanced')
 const interval = ref<number>(60)
 const horizon = ref<ScreenerHorizon>(5)
 const topN = ref<number | null>(20)
+
+/* --------------------------------------------------- режим и удержание */
+
+/**
+ * `daily` — прежний режим (горизонт в днях). `intraday` — удержание внутри
+ * сессии: сетка 15…360 минут, позиция принудительно закрывается до конца дня.
+ */
+const runMode = ref<'daily' | 'intraday'>('daily')
+const intradayHorizon = ref<number>(60)
+
+const MODE_OPTIONS: Array<{ label: string; value: 'daily' | 'intraday' }> = [
+  { label: 'Дневной', value: 'daily' },
+  { label: 'Внутридневной', value: 'intraday' },
+]
+
+/** Universe: stored history, whole catalogue by turnover, or the third echelon. */
+const universe = ref<'history' | 'all' | 'echelon3'>('history')
+const UNIVERSES: Array<{ label: string; value: 'history' | 'all' | 'echelon3'; hint: string }> = [
+  {
+    label: 'С накопленной историей',
+    value: 'history',
+    hint: 'Только инструменты, по которым уже есть бары: быстрый и предсказуемый прогон',
+  },
+  {
+    label: 'Весь рынок по обороту',
+    value: 'all',
+    hint: 'Топ-50 бумаг по обороту MOEX за сегодня (требует сети)',
+  },
+  {
+    label: 'Третий эшелон',
+    value: 'echelon3',
+    hint: 'Торгуемые бумаги вне верхушки по обороту: больше волатильности, меньше ликвидности',
+  },
+]
+
+/**
+ * Rule filter. Empty means "every rule"; picking a subset is how a user narrows
+ * the search without inventing new thresholds in the browser.
+ */
+const ALL_STRATEGIES = [
+  { label: 'Пробой диапазона', value: 'breakout' },
+  { label: 'Импульс', value: 'momentum' },
+  { label: 'Возврат к средней', value: 'mean_reversion' },
+  { label: 'Возврат к VWAP', value: 'vwap_reversion' },
+  { label: 'Пробой открытия (ORB)', value: 'orb' },
+  { label: 'Возврат над VWAP', value: 'vwap_reclaim' },
+  { label: 'Поджиг импульса', value: 'momentum_ignition' },
+  { label: 'Откат к EMA в тренде', value: 'pullback_trend' },
+  { label: 'Расширение после сжатия', value: 'squeeze_expansion' },
+]
+const pickedStrategies = ref<string[]>([])
+
+const effectivePreset = computed(() =>
+  runMode.value === 'intraday' && preset.value === 'balanced' ? 'intraday' : preset.value,
+)
+
+function toggleStrategy(value: string): void {
+  const next = new Set(pickedStrategies.value)
+  if (next.has(value)) next.delete(value)
+  else next.add(value)
+  pickedStrategies.value = [...next]
+}
 
 /* ----------------------------------------------------- API stock search */
 /**
@@ -270,6 +356,33 @@ const candidates = computed<ScreenerCandidate[]>(() => activeRun.data.value?.res
 const runSummary = computed(() => activeRun.data.value ?? null)
 
 /**
+ * Rule × holding matrix of the newest run.
+ *
+ * It exists only for intraday runs: a daily run has one horizon per candidate,
+ * so a matrix there would be a table with a single column pretending to be a
+ * comparison.
+ */
+const horizonTable = computed(() => {
+  const table = runSummary.value?.horizon_table
+  if (!table || typeof table !== 'object') return null
+  return table as Record<string, Record<string, Record<string, unknown>>>
+})
+
+const horizonMatrixCaption = computed(() => {
+  const run = runSummary.value
+  if (!run) return ''
+  const minutes = Object.keys(horizonTable.value ?? {}).length
+  const rules = Object.values(horizonTable.value ?? {}).reduce(
+    (count, perRule) => count + Object.keys(perRule).length,
+    0,
+  )
+  return (
+    `Проверено пар «правило × удержание»: ${rules} на ${minutes} правилах. ` +
+    `Решение принимается по проверочной выборке, контрольная показана справочно.`
+  )
+})
+
+/**
  * Freshness thresholds for a historical screener run. A candidate's last bar
  * is compared with the run's decision moment (`as_of`), not with the wall
  * clock: a month-old run must not mark every row as stale. The tolerance
@@ -332,41 +445,62 @@ const excluded = ref(new Set<string>())
  * history and picks the top candidates (автоотбор); with them it ranks only the
  * stocks the user picked.
  */
-function launchRun(instrumentIds?: string[], universe: 'history' | 'all' = 'history'): void {
+function launchRun(
+  instrumentIds?: string[],
+  target: 'history' | 'all' | 'echelon3' = 'history',
+): void {
   startError.value = null
   const requested = topN.value ?? 20
   const candidatesCount = Math.max(1, Math.min(200, Math.round(requested)))
   const positionsCount = Math.max(1, Math.min(50, Math.min(5, candidatesCount)))
   const ids = instrumentIds?.filter(Boolean) ?? []
   const chosen = ids.length > 0
-  const wholeMarket = !chosen && universe === 'all'
+  const intraday = runMode.value === 'intraday'
+  // Внутридневной прогон проверяет всю сетку 15…360: отчёт показывает, какое
+  // удержание сработало, вместо того чтобы угадывать его заранее.
+  const horizonsMin = INTRADAY_HORIZONS.map((item) => item.value)
   startRun.mutate(
     {
-      preset: preset.value,
+      preset: effectivePreset.value,
       interval_min: interval.value,
-      horizon_min: horizon.value * 520,
-      horizon_days: horizon.value,
-      horizons_days: [horizon.value],
+      ...(intraday
+        ? {
+            mode: 'intraday' as const,
+            horizon_min: intradayHorizon.value,
+            horizons_min: horizonsMin,
+            force_session_close: true,
+            horizon_days: null,
+          }
+        : {
+            mode: 'daily' as const,
+            horizon_min: horizon.value * 520,
+            horizon_days: horizon.value,
+            horizons_days: [horizon.value],
+          }),
       positions: positionsCount,
       candidates: candidatesCount,
-      ...(chosen ? { instrument_ids: ids } : {}),
-      ...(wholeMarket ? { universe: 'all' as const } : {}),
+      ...(chosen ? { instrument_ids: ids } : { universe: target }),
+      ...(pickedStrategies.value.length ? { strategies: pickedStrategies.value } : {}),
     },
     {
       onSuccess: (result) => {
         activeRunId.value = result.run_id
         excluded.value = new Set()
+        const scope =
+          target === 'all'
+            ? 'Сканируем весь MOEX'
+            : target === 'echelon3'
+              ? 'Сканируем третий эшелон'
+              : 'Автоотбор запущен'
         tasks.notifyInfo(
-          chosen
-            ? 'Проверяем выбранные акции'
-            : wholeMarket
-              ? 'Сканируем весь MOEX'
-              : 'Автоотбор запущен',
+          chosen ? 'Проверяем выбранные акции' : scope,
           chosen
             ? `Проверяется инструментов: ${ids.length}. Таблица появится, когда отбор завершится.`
-            : wholeMarket
+            : target === 'all'
               ? 'Сервер берёт самые ликвидные бумаги по данным MOEX, догрузит историю и выберет лучших кандидатов.'
-              : 'Сервер сам обновит данные и выберет лучших кандидатов.',
+              : target === 'echelon3'
+                ? 'Сервер берёт торгуемые бумаги вне верхушки по обороту: волатильность выше, ликвидность ниже.'
+                : 'Сервер сам обновит данные и выберет лучших кандидатов.',
         )
         void runs.refetch()
       },
@@ -379,11 +513,11 @@ function launchRun(instrumentIds?: string[], universe: 'history' | 'all' = 'hist
 
 function scanPicked(): void {
   if (pickedInstruments.value.length === 0) return
-  launchRun(pickedInstruments.value)
+  launchRun(pickedInstruments.value, universe.value)
 }
 
 function scanWholeMarket(): void {
-  launchRun(undefined, 'all')
+  launchRun(undefined, universe.value === 'history' ? 'all' : universe.value)
 }
 
 /* ----------------------------------------------------------- row details */
@@ -699,6 +833,20 @@ const launchBlockReason = computed(() => {
 
           <div class="screener__toolbar-controls">
             <div class="screener__control">
+              <span class="screener__label">Режим</span>
+              <SelectButton
+                v-model="runMode"
+                :options="MODE_OPTIONS"
+                option-label="label"
+                option-value="value"
+                :allow-empty="false"
+                :disabled="isRunning"
+                aria-label="Режим удержания"
+                class="screener__modes"
+              />
+            </div>
+
+            <div class="screener__control">
               <label class="screener__label" for="screener-preset">Пресет</label>
               <Select
                 id="screener-preset"
@@ -724,7 +872,20 @@ const launchBlockReason = computed(() => {
               />
             </div>
 
-            <div class="screener__control">
+            <div v-if="runMode === 'intraday'" class="screener__control">
+              <label class="screener__label" for="screener-intraday-horizon">Удержание</label>
+              <Select
+                id="screener-intraday-horizon"
+                v-model="intradayHorizon"
+                :options="INTRADAY_HORIZONS"
+                option-label="label"
+                option-value="value"
+                :disabled="isRunning"
+                class="screener__select screener__select--sm"
+              />
+            </div>
+
+            <div v-else class="screener__control">
               <label class="screener__label" for="screener-horizon">Горизонт</label>
               <Select
                 id="screener-horizon"
@@ -734,6 +895,19 @@ const launchBlockReason = computed(() => {
                 option-value="value"
                 :disabled="isRunning"
                 class="screener__select screener__select--sm"
+              />
+            </div>
+
+            <div class="screener__control">
+              <label class="screener__label" for="screener-universe">Вселенная</label>
+              <Select
+                id="screener-universe"
+                v-model="universe"
+                :options="UNIVERSES"
+                option-label="label"
+                option-value="value"
+                :disabled="isRunning"
+                class="screener__select"
               />
             </div>
 
@@ -764,6 +938,33 @@ const launchBlockReason = computed(() => {
               </Button>
             </div>
           </div>
+
+          <details class="screener__rules">
+            <summary class="screener__rules-summary">
+              Правила:
+              {{ pickedStrategies.length ? pickedStrategies.length : 'все' }}
+              <span class="u-muted">({{ ALL_STRATEGIES.length }})</span>
+            </summary>
+            <div class="screener__rules-list">
+              <label v-for="rule in ALL_STRATEGIES" :key="rule.value" class="screener__rule">
+                <input
+                  type="checkbox"
+                  :checked="pickedStrategies.includes(rule.value)"
+                  :disabled="isRunning"
+                  @change="toggleStrategy(rule.value)"
+                />
+                <span>{{ rule.label }}</span>
+              </label>
+              <Button
+                label="Все правила"
+                severity="secondary"
+                text
+                size="small"
+                :disabled="isRunning || pickedStrategies.length === 0"
+                @click="pickedStrategies = []"
+              />
+            </div>
+          </details>
         </div>
       </template>
     </GlassToolbar>
@@ -850,6 +1051,13 @@ const launchBlockReason = computed(() => {
     </GlassPanel>
 
     <!-- ------------------------------------------------------------ table -->
+    <GlassPanel
+      v-if="horizonTable && Object.keys(horizonTable).length"
+      label="Удержание и правило"
+    >
+      <HorizonMatrix :table="horizonTable" :caption="horizonMatrixCaption" />
+    </GlassPanel>
+
     <GlassPanel v-if="expectancyBars.length > 0" label="Ожидание по кандидатам">
       <BarChart
         :items="expectancyBars"

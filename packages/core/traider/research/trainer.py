@@ -721,6 +721,29 @@ def fit_model(
         model = _rule_model(algorithm_id, panel, merged_params)
         model.fit(features, full_labels, indices=train_indices)
         return model, {"kind": "rule", "params": model.params()}
+    # The sklearn adapters are checked *before* the ``gbdt`` family branch:
+    # HistGradientBoosting is a gradient booster by nature, but its
+    # implementation lives in sklearn, so routing it to the LightGBM/CatBoost
+    # path raised "не является GBDT-адаптером" for a model that works.
+    if algorithm_id in B.SKLEARN_ALGORITHMS:
+        # Леса и sklearn-бустинг сплитуют по порядку, линейные модели учатся на
+        # той же масштабированной матрице, на которой предсказывают.
+        family = B.SKLEARN_ALGORITHMS[algorithm_id]
+        model = B.SklearnModel(
+            algorithm_id=algorithm_id,
+            family=family,
+            hyperparams=merged_params,
+        )
+        fit_matrix = panel.matrix if family in {"forest", "gbdt"} else features
+        model.fit(
+            fit_matrix,
+            full_labels,
+            indices=train_indices,
+            feature_ids=panel.feature_ids,
+        )
+        diagnostics = dict(model.diagnostics)
+        diagnostics["scaler"] = "identity" if family in {"forest", "gbdt"} else "fold"
+        return model, diagnostics
     if spec.family == "gbdt":
         from . import gbdt
 

@@ -15,7 +15,7 @@ declare module 'vue-router' {
     /** Longer description for the header subtitle. */
     subtitle?: string
     /** Sidebar / bottom-nav identity; omitted for non-navigational routes. */
-    nav?: 'overview' | 'screener' | 'lab' | 'models' | 'simulations' | 'deployments' | 'terminal' | 'accounts' | 'data' | 'jobs' | 'settings'
+    nav?: 'overview' | 'screener' | 'lab' | 'models' | 'simulations' | 'deployments' | 'terminal' | 'accounts' | 'data' | 'jobs' | 'settings' | 'reports'
     /** Icon name resolved by the shell (see `AppSidebar`). */
     icon?: string
     /** Hide the page header (the Terminal docks its own toolbar). */
@@ -95,6 +95,17 @@ const routes: RouteRecordRaw[] = [
       nav: 'terminal',
       icon: 'ChartCandlestick',
       bare: true,
+    },
+  },
+  {
+    path: '/reports',
+    name: 'reports',
+    component: () => import('@/views/ReportsView.vue'),
+    meta: {
+      title: 'Отчёты',
+      subtitle: 'Результаты прогонов и выгрузка',
+      nav: 'reports',
+      icon: 'FileText',
     },
   },
   {

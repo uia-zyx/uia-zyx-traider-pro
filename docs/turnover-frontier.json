@@ -1,0 +1,82 @@
+[
+  {
+    "rebalance_bars": 4,
+    "commission_bps": 0.0,
+    "turnover": 270.830491,
+    "net_pnl_pct": -0.062765,
+    "max_drawdown": -0.187977,
+    "trade_count": 3254
+  },
+  {
+    "rebalance_bars": 4,
+    "commission_bps": 5.0,
+    "turnover": 253.892416,
+    "net_pnl_pct": -0.181858,
+    "max_drawdown": -0.253094,
+    "trade_count": 3250
+  },
+  {
+    "rebalance_bars": 8,
+    "commission_bps": 0.0,
+    "turnover": 141.483738,
+    "net_pnl_pct": -0.0363,
+    "max_drawdown": -0.182262,
+    "trade_count": 1675
+  },
+  {
+    "rebalance_bars": 8,
+    "commission_bps": 5.0,
+    "turnover": 136.776192,
+    "net_pnl_pct": -0.10013,
+    "max_drawdown": -0.209524,
+    "trade_count": 1673
+  },
+  {
+    "rebalance_bars": 20,
+    "commission_bps": 0.0,
+    "turnover": 92.411496,
+    "net_pnl_pct": -0.025708,
+    "max_drawdown": -0.190869,
+    "trade_count": 1089
+  },
+  {
+    "rebalance_bars": 20,
+    "commission_bps": 5.0,
+    "turnover": 90.186865,
+    "net_pnl_pct": -0.069517,
+    "max_drawdown": -0.200633,
+    "trade_count": 1089
+  },
+  {
+    "rebalance_bars": 40,
+    "commission_bps": 0.0,
+    "turnover": 41.037131,
+    "net_pnl_pct": -0.048543,
+    "max_drawdown": -0.205062,
+    "trade_count": 482
+  },
+  {
+    "rebalance_bars": 40,
+    "commission_bps": 5.0,
+    "turnover": 40.493822,
+    "net_pnl_pct": -0.06792,
+    "max_drawdown": -0.209968,
+    "trade_count": 482
+  },
+  {
+    "rebalance_bars": 80,
+    "commission_bps": 0.0,
+    "turnover": 22.398744,
+    "net_pnl_pct": -0.022414,
+    "max_drawdown": -0.191057,
+    "trade_count": 263
+  },
+  {
+    "rebalance_bars": 80,
+    "commission_bps": 5.0,
+    "turnover": 22.246279,
+    "net_pnl_pct": -0.033163,
+    "max_drawdown": -0.193832,
+    "trade_count": 262
+  }
+]

@@ -25,6 +25,9 @@ from typing import Literal
 
 import polars as pl
 
+from ..indicators import compute_indicators
+from ..indicators import warmup_of as indicators_warmup
+
 FactorColumn = Literal[
     "log_ret_1",
     "log_ret_n",
@@ -42,7 +45,8 @@ FactorColumn = Literal[
     "range_low_prev",
 ]
 
-FACTOR_COLUMNS: tuple[str, ...] = (
+#: Базовый (исторический) набор: на него опираются отчёты и старые прогоны.
+BASE_FACTOR_COLUMNS: tuple[str, ...] = (
     "log_ret_1",
     "log_ret_n",
     "roc_n",
@@ -59,6 +63,53 @@ FACTOR_COLUMNS: tuple[str, ...] = (
     "range_low_prev",
 )
 
+#: Индикаторы из :mod:`traider.indicators`, которые попадают в кадр факторов.
+#: Одна формула на скринер и терминал — иначе «сигнал на графике» и «сигнал в
+#: скринере» расходятся.
+INDICATOR_FACTOR_COLUMNS: tuple[str, ...] = (
+    "ema_8",
+    "ema_12",
+    "ema_21",
+    "ema_26",
+    "ema_50",
+    "ema_stack",
+    "trend_slope_20",
+    "efficiency_ratio_20",
+    "donchian_pos_20",
+    "donchian_pos_55",
+    "dist_high_20",
+    "macd_pct",
+    "macd_signal_pct",
+    "macd_hist_pct",
+    "rsi_7",
+    "rsi_14",
+    "stoch_k_14_3",
+    "stoch_d_14_3",
+    "roc_10",
+    "autocorr_1_20",
+    "atr_pct_14",
+    "bb_pct_b_20",
+    "bb_width_20",
+    "bb_z_20",
+    "keltner_pos_20",
+    "parkinson_vol_20",
+    "garman_klass_vol_20",
+    "range_expansion_10",
+    "gap_pct",
+    "rel_volume_20",
+    "rel_volume_tod",
+    "vwap_z_20",
+    "obv_slope_20",
+    "cmf_20",
+    "mfi_14",
+    "force_index_13",
+)
+
+FACTOR_COLUMNS: tuple[str, ...] = (*BASE_FACTOR_COLUMNS, *INDICATOR_FACTOR_COLUMNS)
+
+#: Набор индикаторов по умолчанию для кадра факторов.
+DEFAULT_FACTOR_INDICATORS: tuple[str, ...] = INDICATOR_FACTOR_COLUMNS
+
 _REQUIRED_INPUT = ("ts", "open", "high", "low", "close", "volume", "value")
 
 
@@ -74,6 +125,11 @@ class FactorParams:
     volume_window: int = 20
     turnover_window: int = 20
     breakout_window: int = 20
+    #: Дополнительные индикаторы из :mod:`traider.indicators`. По умолчанию
+    #: включены: скринер и ресёрч должны видеть один и тот же набор. Отключение
+    #: оставлено для воспроизведения старых прогонов.
+    include_indicators: bool = True
+    indicator_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         for name in (
@@ -93,7 +149,7 @@ class FactorParams:
     @property
     def warmup_bars(self) -> int:
         """Bars that must precede the first usable factor row."""
-        return max(
+        base = max(
             self.return_window,
             self.momentum_window,
             self.zscore_window,
@@ -103,6 +159,9 @@ class FactorParams:
             self.turnover_window,
             self.breakout_window,
         ) + 1
+        if not self.include_indicators:
+            return base
+        return max(base, indicators_warmup(self.indicator_ids or INDICATOR_FACTOR_COLUMNS))
 
 
 def compute_factors(frame: pl.DataFrame, params: FactorParams | None = None) -> pl.DataFrame:
@@ -181,6 +240,15 @@ def compute_factors(frame: pl.DataFrame, params: FactorParams | None = None) -> 
         .shift(1)
         .alias("range_low_prev"),
     )
+    # Единый реестр индикаторов: те же формулы, что рисует терминал. Набор
+    # отключается параметром, потому что старые прогоны и отчёты проверялись
+    # на базовых 14 колонках.
+    if cfg.include_indicators:
+        enriched = compute_indicators(
+            enriched,
+            cfg.indicator_ids or DEFAULT_FACTOR_INDICATORS,
+            keep_context=True,
+        )
     return enriched
 
 
