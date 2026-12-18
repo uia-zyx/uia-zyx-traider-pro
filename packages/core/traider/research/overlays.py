@@ -2,6 +2,19 @@
 
 import numpy as np
 
+ENSEMBLES = ("CatBoostMean", "CatBoostConsensus")
+ENSEMBLE_SEEDS = (17, 23, 41, 53, 71)
+
+
+def aggregate(predictions, method):
+    """Combine net exit forecasts in basis points. Dispersion is not a confidence interval."""
+    p = np.asarray(predictions)
+    if method not in ENSEMBLES or p.shape[0] != len(ENSEMBLE_SEEDS) or not np.isfinite(p).all():
+        raise ValueError("invalid ensemble")
+    mean = p.mean(axis=0)
+    return mean if method == "CatBoostMean" else mean - p.std(axis=0)
+
+
 RL = ("PPO", "SAC", "TD3", "A2C", "DQN")
 MODELS = (
     "CatBoost",

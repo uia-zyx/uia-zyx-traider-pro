@@ -860,7 +860,7 @@
         "type": "string"
        },
        "minItems": 1,
-       "maxItems": 24,
+       "maxItems": 30,
        "title": "Instrument Id"
       }
      },

@@ -15,7 +15,7 @@ from traider.research.scalp import exit_price
 HOURS = (1, 3, 6)
 
 
-def load(root):
+def load(root, end="2026-09"):
     hashes = {}
 
     def rows(name):
@@ -30,7 +30,7 @@ def load(root):
         data = {}
         for r in rows(name):
             ts = r["datetime_msk"]
-            if "2025-08" <= ts < "2026-09" and r["session"] == "REGULAR" and 10 <= int(ts[11:13]) < 18:
+            if "2025-08" <= ts < end and r["session"] == "REGULAR" and 10 <= int(ts[11:13]) < 18:
                 key = ts[:10], int(ts[11:13])
                 if key in data:
                     raise ValueError("duplicate")
@@ -70,19 +70,23 @@ def inputs(a, entry=2):
     return torch.tensor(f.transpose(0, 2, 1, 3).clip(-6, 6), dtype=torch.float32), torch.tensor(valid)
 
 
-def trade(tape, hours, slip=0.0002):
+def trade(tape, hours, slip=0.0002, take=0.05, stop=0.01):
+    return timed_trade(tape, hours, slip, take, stop)[:4]
+
+
+def timed_trade(tape, hours, slip=0.0002, take=0.05, stop=0.01):
     if not np.isfinite(tape[0, 0]):
-        return 0, 0, 0, "missing"
+        return 0, 0, 0, "missing", 1
     entry = tape[0, 0]
-    for bar in tape[:hours]:
+    for elapsed, bar in enumerate(tape[:hours], 1):
         if not np.isfinite(bar).all():
             raise ValueError("unpriced open position")
-        px, reason = exit_price(bar, entry, 0.05, 0.01)
+        px, reason = exit_price(bar, entry, take, stop)
         if reason != "hold":
             break
     paid = entry * (1 + slip)
     net = px * (1 - slip) * 0.9997 - paid
-    return paid, net, entry * slip + px * (1 - (1 - slip) * 0.9997), reason
+    return paid, net, entry * slip + px * (1 - (1 - slip) * 0.9997), reason, elapsed
 
 
 def run(root, expected=False, seeds=(17, 23, 41)):

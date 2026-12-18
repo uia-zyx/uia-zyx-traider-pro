@@ -76,7 +76,7 @@ def net_sessions(
     extended=False,
 ):
     """The feature prefix ends before the actual (possibly delayed) entry."""
-    from .overlays import base_model, overlay
+    from .overlays import ENSEMBLE_SEEDS, ENSEMBLES, aggregate, base_model, overlay
 
     if not 0 < split < len(days):
         raise ValueError("invalid split")
@@ -106,14 +106,19 @@ def net_sessions(
     if not queries or not labels or np.ptp(np.concatenate(labels)) == 0:
         raise ValueError("insufficient variation")
     x, y, q = np.vstack(samples), np.concatenate(labels), np.vstack(queries)
-    model = base_model(seed).fit(x, y)
-    base = model.predict(q, thread_count=1)
-    adjusted, sizing = overlay(strategy, x, y, q, base, np.asarray(days_seen), seed, steps)
+    if strategy in ENSEMBLES:
+        forecasts = [base_model(s).fit(x, y).predict(q, thread_count=1) for s in ENSEMBLE_SEEDS]
+        adjusted = aggregate(forecasts, strategy)
+        sizing = np.ones_like(adjusted)
+    else:
+        model = base_model(seed).fit(x, y)
+        base = model.predict(q, thread_count=1)
+        adjusted, sizing = overlay(strategy, x, y, q, base, np.asarray(days_seen), seed, steps)
     for (d, i), pred, size in zip(
         slots, adjusted.reshape(len(slots), -1), sizing.reshape(len(slots), -1), strict=True
     ):
         sessions[d][1][i] = np.where((pred > 2) & (size > 0), 3 + 2 * (pred - 2) / 13, 0)
-        if strategy != "CatBoost":
+        if strategy not in ("CatBoost", *ENSEMBLES):
             if len(sessions[d]) == 2:
                 sessions[d] = (*sessions[d], np.zeros_like(sessions[d][1]))
             sessions[d][2][i] = size

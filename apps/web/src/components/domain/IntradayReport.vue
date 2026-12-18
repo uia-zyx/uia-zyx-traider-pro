@@ -13,6 +13,8 @@ const engine=ref('rules')
 const extended=ref(false)
 const learned=computed(()=>engine.value!=='rules')
 const notes:Record<string,string>={
+ CatBoostMean:'Усредняет оценки пяти запусков CatBoost. Обучение займёт больше времени.',
+ CatBoostConsensus:'Вычитает из средней оценки разброс пяти прогнозов. При разногласиях входов может стать меньше.',
  PPO:'Управляет размером и порогом входа. Для самостоятельного выбора акций откройте Лабораторию.',
  SAC:'Плавно меняет долю капитала с учётом риска потери.',
  TD3:'Меняет долю капитала и ужесточает критерий входа.',
@@ -51,13 +53,15 @@ async function run(){
     <select v-model="engine" aria-label="Источник сигнала">
       <option value="rules">Пять условий</option>
       <option value="CatBoost">CatBoost · итог сделки</option>
+      <option value="CatBoostMean">CatBoost · среднее пяти моделей</option>
+      <option value="CatBoostConsensus">CatBoost · с поправкой на разброс</option>
       <optgroup label="Оценка выхода и управление позицией">
         <option v-for="name in engines" :key="name" :value="name">{{ 'CatBoost + ' + name }}</option>
       </optgroup>
     </select>
    </label>
-   <label class="universe">Бумаги · {{ ids.length }} из 24
-    <MultiSelect v-model="ids" :options="items" filter option-label="symbol" option-value="instrument_id" :selection-limit="24" :max-selected-labels="2" selected-items-label="Выбрано {0}" placeholder="Выберите бумаги" aria-label="Бумаги для проверки"/>
+   <label class="universe">Бумаги · {{ ids.length }} из 30
+    <MultiSelect v-model="ids" :options="items" filter option-label="symbol" option-value="instrument_id" :selection-limit="30" :max-selected-labels="2" selected-items-label="Выбрано {0}" placeholder="Выберите бумаги" aria-label="Бумаги для проверки"/>
    </label>
    <label>Удержание, мин<input v-model.number="minutes" type="number" min="5" max="360" step="5" required></label>
    <label>Цель, %<input v-model.number="target" type="number" min="0.5" max="5" step="0.05" required></label>
@@ -84,7 +88,7 @@ async function run(){
      <strong>{{ i?'Один лидер до 100%':'До 25% на бумагу' }}</strong>
      <b :class="{loss:row.net<0,profit:row.net>0}">{{ row.trades?formatNumber(row.net,2)+' ₽ · '+formatNumber(row.pct,3)+'%':'Нет сделок' }}</b>
      <p>Расходы {{ formatNumber(row.costs,2) }} ₽ · Просадка {{ formatNumber(row.drawdown,2) }}%</p>
-     <p>Прибыльных {{ row.wins }} из {{ row.trades }} <span v-if="row.concentrated">· С концентрацией {{ row.concentrated }}</span></p>
+     <p>Прибыльных {{ row.wins }} из {{ row.trades }}<span v-if="row.trades"> · {{ formatNumber(100 * row.wins / row.trades, 1) }}%</span> <span v-if="row.concentrated">· С концентрацией {{ row.concentrated }}</span></p>
      <p>По цели {{ row.exits.target??0 }} · По стопу {{ row.exits.stop??0 }} · По времени {{ row.exits.time??0 }}</p>
     </article>
    </div>

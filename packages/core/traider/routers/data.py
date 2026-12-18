@@ -665,7 +665,7 @@ _comparison_lock = Lock()
 @router.get("/{manifest_id}/intraday", summary="Сравнить два режима распределения на локальных свечах")
 def intraday_report(
     manifest_id: str,
-    instrument_id: list[str] = Query(min_length=1, max_length=24),
+    instrument_id: list[str] = Query(min_length=1, max_length=30),
     minutes: int = Query(default=30, ge=5, le=360, multiple_of=5),
     target: float = Query(default=0.5, ge=0.5, le=5),
     stop: float = Query(default=0.4, ge=0.05, le=5),
@@ -678,9 +678,9 @@ def intraday_report(
     import numpy as np
 
     from ..research.scalp import released_prefixes, signals, simulate
-    from ..research.overlays import MODELS
+    from ..research.overlays import ENSEMBLES, MODELS
     method = strategy if strategy is not None else ("CatBoost" if learned else "rules")
-    if method not in ("rules",*MODELS):
+    if method not in ("rules", *MODELS, *ENSEMBLES):
         raise ValidationError("Неизвестный метод",code="invalid_strategy")
     from ..timeutil import MSK
 

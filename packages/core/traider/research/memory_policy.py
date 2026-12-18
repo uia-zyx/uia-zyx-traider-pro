@@ -19,7 +19,7 @@ class WindowActor(nn.Module):
         self.reserve = nn.Linear(width, 1)
         self.value = nn.Linear(width, 1)
 
-    def forward(self, x, valid):
+    def encode(self, x, valid):
         b, n, t, f = x.shape
         z = x.masked_fill(~valid[:, :, None, None], 0).reshape(b * n, t, f)
         h = self.last(z[:, -1:])
@@ -29,7 +29,11 @@ class WindowActor(nn.Module):
             h = h + self.query(h, history, history, need_weights=False)[0] + history[:, -1:]
         tokens = torch.cat((h.reshape(b, n, -1), self.cash.expand(b, -1, -1)), 1)
         pad = torch.cat((~valid, torch.zeros_like(valid[:, :1])), 1)
-        out = self.cross(tokens, src_key_padding_mask=pad)
+        return self.cross(tokens, src_key_padding_mask=pad)
+
+    def forward(self, x, valid):
+        n = valid.shape[1]
+        out = self.encode(x, valid)
         logits = self.actor(out[:, :n]).masked_fill(~valid[:, :, None], -1e9).flatten(1)
         return torch.cat((logits, self.reserve(out[:, -1])), 1), self.value(out[:, -1]).squeeze(1)
 
