@@ -61,6 +61,16 @@ class Settings:
 
     @property
     def web_dist(self) -> Path:
+        """Where the built SPA lives.
+
+        ``TRAIDER_WEB_DIST`` overrides the default so the release container can
+        mount the locally built ``dist/`` instead of serving a copy baked into
+        the image. Without the override nothing changes: the path stays inside
+        the package, which is what a self-contained image expects.
+        """
+        override = os.environ.get("TRAIDER_WEB_DIST", "").strip()
+        if override:
+            return Path(override).expanduser().resolve()
         return Path(__file__).resolve().parent / "web" / "dist"
 
     @property

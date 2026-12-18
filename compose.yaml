@@ -75,6 +75,12 @@ services:
       - ./dist:/output
 
   # Release profile: SPA + API on one port, no Vite. Never run next to `api`.
+  #
+  # The container mounts the working tree and the locally built ``dist/``
+  # instead of serving the copy baked into the image. Rebuilding a backend file
+  # or the web bundle then only needs a restart, not a new image: without these
+  # mounts the container kept answering from the layer built hours earlier,
+  # which looks exactly like "my changes are not applied".
   release:
     profiles: [release]
     image: traider-pro:local
@@ -85,9 +91,15 @@ services:
     environment:
       TRAIDER_DATA_DIR: /var/lib/traider
       TRAIDER_ENV: production
+      # Serve the mounted build, not the baked-in one.
+      TRAIDER_WEB_DIST: /src/dist
     ports: ['127.0.0.1:8000:8000']
     volumes:
       - traider-data:/var/lib/traider
+      # The whole working tree, not the copy baked into the image: a change to
+      # any backend module or to the built SPA is picked up by a restart. This
+      # mirrors the `api` service, which has always run from the mounted tree.
+      - .:/src:ro
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 15s

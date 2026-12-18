@@ -21,7 +21,7 @@ from ..config import get_settings
 
 router = APIRouter(tags=["spa"], include_in_schema=False)
 
-_INDEX_CACHE: dict[Path, str] = {}
+_INDEX_CACHE: dict[Path, tuple[float, str]] = {}
 
 
 def _dist() -> Path:
@@ -32,11 +32,15 @@ def _index_html(root: Path) -> str | None:
     index = root / "index.html"
     if not index.exists():
         return None
+    mtime = index.stat().st_mtime
     cached = _INDEX_CACHE.get(index)
-    if cached is not None:
-        return cached
+    # The key is the path, the value carries the modification time. Caching by
+    # path alone served the previous shell after a local rebuild, which looks
+    # exactly like "my changes are not applied".
+    if cached is not None and cached[0] == mtime:
+        return cached[1]
     html = index.read_text(encoding="utf-8")
-    _INDEX_CACHE[index] = html
+    _INDEX_CACHE[index] = (mtime, html)
     return html
 
 
@@ -78,7 +82,21 @@ def spa(spa_path: str, request: Request) -> Response:
                 status_code=403,
             )
         if requested.is_file():
-            return FileResponse(requested)
+            # Vite fingerprints every asset name, so a hashed file is safe to
+            # cache forever while a plain one is not. Sending the same headers
+            # for both is how a rebuilt asset keeps serving from the browser
+            # cache after the code changed.
+            immutable = "/assets/" in f"/{spa_path.replace(chr(92), '/')}"
+            return FileResponse(
+                requested,
+                headers={
+                    "Cache-Control": (
+                        "public, max-age=31536000, immutable"
+                        if immutable
+                        else "no-cache"
+                    )
+                },
+            )
 
     return HTMLResponse(index_html, headers={"Cache-Control": "no-cache"})
 
