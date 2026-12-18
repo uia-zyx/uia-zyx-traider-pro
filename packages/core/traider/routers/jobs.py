@@ -20,7 +20,7 @@ import json
 from typing import Any
 
 from fastapi import APIRouter, Header, Query, Request, Response
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse, FileResponse
 
 from ..dto import ApiModel, StrictRequest
 from ..errors import NotImplementedFeatureError, ValidationError
@@ -194,11 +194,24 @@ def job_snapshot(job_id: str) -> dict[str, Any]:
     return get_job_manager().snapshot(job_id)
 
 
+@router.get("/{job_id}/training-trace", summary="Скачать журнал обучения")
+def training_trace(job_id: str) -> FileResponse:
+    from ..research.audit import path_for
+    from ..errors import NotFoundError
+
+    state = get_job_manager().get(job_id)
+    path = path_for(job_id)
+    if not state["terminal"] or not path.is_file():
+        raise NotFoundError("Журнал обучения ещё не доступен", code="no_training_trace")
+    return FileResponse(path,media_type="application/x-ndjson",filename=path.name,headers={"Cache-Control":"no-store"})
+
+
 @router.get("/{job_id}/logs", summary="Хвост журнала задачи")
 def job_logs(job_id: str, limit: int = Query(default=200, ge=1, le=1000)) -> dict[str, Any]:
     manager = get_job_manager()
     manager.get(job_id)  # 404 when unknown
-    return {"job_id": job_id, "logs": manager.log_tail(job_id, limit=limit)}
+    from ..research.audit import path_for
+    return {"job_id": job_id, "has_training_trace": path_for(job_id).is_file(), "logs": manager.log_tail(job_id, limit=limit)}
 
 
 @router.get(
@@ -304,4 +317,6 @@ def delete_job(job_id: str) -> Response:
     db = get_databases().jobs
     with db.transaction() as tx:
         tx.execute("DELETE FROM jobs WHERE job_id=?", (job_id,))
+    from ..research.audit import path_for
+    path_for(job_id).unlink(missing_ok=True)
     return Response(status_code=204, headers={"X-Deleted-At": utc_now_iso()})

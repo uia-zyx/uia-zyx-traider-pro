@@ -35,8 +35,6 @@ import {
   TriangleAlert,
   ListChecks,
 } from 'lucide-vue-next'
-import AccountSelect from './AccountSelect.vue'
-import InstrumentSelect from './InstrumentSelect.vue'
 import MoneyText from '@/components/ui/MoneyText.vue'
 import { usePreviewOrder, useSubmitOrder } from '@/api/mutations'
 import { usePortfolio } from '@/api/queries'
@@ -217,6 +215,14 @@ function resetSubmissionIdentity(): void {
 watch(currentFingerprint, () => {
   if (!previewMatchesForm.value) resetPreview()
 })
+
+watch(() => [context.instrumentId,context.manifestId] as const, (next,old) => {
+  if (next[0]===old[0] && next[1]===old[1]) return
+  limitPrice.value=null
+  referencePrice.value=null
+  quantity.value=1
+  resetPreview()
+}, {flush:'sync'})
 
 /* Switching accounts must not carry a preview or submission identity across. */
 watch(
@@ -447,13 +453,11 @@ const TYPE_OPTIONS: Array<{ label: string; value: OrderType }> = [
 <template>
   <section class="ticket" aria-label="Заявка">
     <header class="ticket__head">
-      <h2 class="ticket__title">Заявка</h2>
+      <h2 class="ticket__title">Заявка · {{ context.symbol || "—" }}</h2>
       <Tag value="виртуально" severity="secondary" />
     </header>
 
-    <AccountSelect compact label="Счёт" />
 
-    <InstrumentSelect compact label="Инструмент" />
 
     <div class="ticket__row">
       <label class="ticket__label" for="ticket-side">Направление</label>
@@ -495,7 +499,7 @@ const TYPE_OPTIONS: Array<{ label: string; value: OrderType }> = [
         class="ticket__control"
       />
       <p id="ticket-quantity-hint" class="ticket__hint u-muted">
-        Лот и округление проверит сервер: фактический лот появится в результате проверки.
+        Размер лота уточняется при проверке.
       </p>
     </div>
 
@@ -509,12 +513,12 @@ const TYPE_OPTIONS: Array<{ label: string; value: OrderType }> = [
         :min="0"
         :min-fraction-digits="2"
         :max-fraction-digits="4"
-        :invalid="!priceFieldValid"
+        :invalid="limitPrice !== null && !priceFieldValid"
         aria-describedby="ticket-price-hint"
         class="ticket__control"
       />
       <p id="ticket-price-hint" class="ticket__hint u-muted">
-        Лимитная цена: по ней считаются риск, комиссия и стоимость заявки.
+        Цена за одну акцию.
       </p>
     </div>
 
@@ -530,7 +534,7 @@ const TYPE_OPTIONS: Array<{ label: string; value: OrderType }> = [
         :min="0"
         :min-fraction-digits="2"
         :max-fraction-digits="4"
-        :invalid="!priceFieldValid"
+        :invalid="referencePrice !== null && !priceFieldValid"
         aria-describedby="ticket-reference-price-hint"
         class="ticket__control"
       />
@@ -915,5 +919,11 @@ const TYPE_OPTIONS: Array<{ label: string; value: OrderType }> = [
   .ticket__actions {
     grid-template-columns: 1fr;
   }
+}
+@media (min-width: 1100px) {
+  .ticket {gap: 5px}
+  .ticket__field :deep(.p-inputtext), .ticket__field :deep(.p-togglebutton), .ticket__field :deep(.p-select-label) {padding-block: 7px;min-height:34px}
+  .ticket__field :deep(.p-select), .ticket__field :deep(.p-inputnumber) {min-height:34px}
+  .ticket__hint {margin:0}
 }
 </style>

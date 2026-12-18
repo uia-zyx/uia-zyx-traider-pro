@@ -35,7 +35,7 @@ from ..db import get_databases
 from ..errors import TraiderError, ValidationError
 from ..ids import experiment_id as new_experiment_id
 from ..ids import model_id as new_model_id
-from ..jobs import JobContext, register_handler
+from ..jobs import JobCancelled, JobContext, register_handler
 from ..timeutil import utc_now_iso
 from . import backtest as BT
 from . import features as F
@@ -908,7 +908,9 @@ def _persist_model(
 def run_rl_training(ctx: JobContext) -> dict[str, Any]:
     """Job handler for kind ``rl_train``."""
     started = time.monotonic()
+    from . import audit
     config = config_from_request(dict(getattr(ctx, "request", {}) or {}))
+    audit.record("config",algorithm=config.algorithm,seed=config.seed,steps=config.total_timesteps,seeds=config.seeds)
     experiment_id = new_experiment_id()
     dataset_hash = ""
     spec = get_algorithm(config.algorithm)
@@ -937,6 +939,7 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
             interval_min=config.interval_min,
             lots_by_instrument=T._manifest_lots(manifest_row),
         )
+        audit.record("dataset",dataset_hash=dataset_hash,features=panel.feature_ids,instruments=panel.instrument_ids,steps=len(panel.steps))
         features, volumes = dense_arrays(panel)
         ctx.check_cancelled()
 
@@ -966,6 +969,7 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
                         f"{config.algorithm}: фолд {fold.fold_index}, seed {seed}"
                     ),
                 )
+                audit.record("fold_start",algorithm=config.algorithm,fold=fold.fold_index,seed=seed)
                 outcomes.append(
                     run_rl_fold(
                         config,
@@ -976,6 +980,7 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
                         seed=seed,
                     )
                 )
+                audit.summary("fold",outcomes[-1]["metrics"],algorithm=config.algorithm,fold=fold.fold_index,seed=seed)
                 done += 1
         cv = aggregate(outcomes)
         # Selection happens on **seed aggregates**, never on a single fold×seed
@@ -1031,7 +1036,9 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
             turnover_daily_cap=float(config.turnover_daily_cap),
         )
         test_env = _env(test_window, env_config(config, panel), test_rules)
-        test_metrics = rl.evaluate_policy(best["adapter"], test_env, seed=config.seed)
+        audit.record("test_start",algorithm=config.algorithm,seed=winning_seed,representative_fold=best["fold"],bar_times=panel.steps[test_window.start:test_window.end+1])
+        test_metrics = rl.evaluate_policy(best["adapter"], test_env, seed=winning_seed)
+        audit.summary("test",test_metrics,algorithm=config.algorithm,seed=winning_seed)
         test_metrics["curriculum"] = best["adapter"].diagnostics.get("curriculum")
         test_payload = {
             "available": True,
@@ -1141,6 +1148,8 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
             benchmarks={},
             warnings=[*warnings, exc.message],
         )
+        raise
+    except JobCancelled:
         raise
     except Exception as exc:  # noqa: BLE001 - handler reports, never leaks
         _persist_experiment(

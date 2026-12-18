@@ -146,13 +146,11 @@ def dataset_instruments(
     store = BarStore(get_settings().parquet_root)
     market_db = get_databases().market
 
-    derived = _instruments_from_store(store, interval_min)
     declared = _manifest_instrument_ids(manifest)
+    derived = _indexed_instruments(store, market_db, interval_min, declared)
     ordered_ids = declared or sorted(derived)
     missing_from_store = [instrument_id for instrument_id in ordered_ids if instrument_id not in derived]
     effective_ids = [instrument_id for instrument_id in ordered_ids if instrument_id in derived]
-    if not effective_ids:
-        effective_ids = sorted(derived)
 
     catalogue = _instrument_catalog(market_db, effective_ids)
     offset = _offset(cursor)
@@ -205,6 +203,7 @@ def dataset_bars(
     limit: int = Query(default=DEFAULT_BAR_LIMIT, ge=1, le=MAX_BAR_LIMIT),
     cursor: str | None = Query(default=None, description="Курсор следующей страницы"),
     cutoff: str | None = Query(default=None, description="Момент решения: available_at <= cutoff"),
+    recent_only: bool = False,
     latest: bool = Query(
         default=False,
         description=(
@@ -230,13 +229,13 @@ def dataset_bars(
         )
 
     store = BarStore(get_settings().parquet_root)
-    frame = store.read_bars(
-        instrument_id,
-        effective_interval,
-        start_day=start_day,
-        end_day=end_day,
-        cutoff=cutoff_iso,
-    )
+    fast = recent_only and latest and not cursor and not cutoff_iso and not start_day and not end_day
+    if fast:
+        frame = store.read_recent(instrument_id, effective_interval, limit)
+    else:
+        frame = store.read_bars(
+            instrument_id, effective_interval, start_day=start_day, end_day=end_day, cutoff=cutoff_iso
+        )
     offset = _offset(cursor)
     message = ""
     if frame.height == 0:
@@ -279,7 +278,7 @@ def dataset_bars(
         items=items,
         next_cursor=next_cursor,
         returned=len(items),
-        total=total,
+        total=None if fast else total,
         cutoff=cutoff_iso,
         cutoff_applied=bool(cutoff_iso),
         start=start,
@@ -495,7 +494,25 @@ def _manifest_instrument_ids(manifest: dict[str, Any]) -> list[str]:
     return [identifier for identifier in dict.fromkeys(ids) if identifier]
 
 
-def _instruments_from_store(store: BarStore, interval_min: int) -> dict[str, dict[str, Any]]:
+def _indexed_instruments(store, db, interval_min, declared):
+    # Coverage is updated during market sync. Do not decode every historical
+    # parquet partition to populate the instrument dropdown.
+    records = db.query_all(
+        "SELECT instrument_id, SUM(bar_count) bars, MIN(first_ts) first_ts, MAX(last_ts) last_ts "
+        "FROM bar_coverage WHERE interval_min=? AND bar_count>0 GROUP BY instrument_id",
+        (interval_min,),
+    )
+    base = store.root / "bars" / f"interval={interval_min}"
+    allowed = set(declared) if declared else {p.name.split("=", 1)[1] for p in base.glob("instrument_id=*")}
+    indexed = {r["instrument_id"]: dict(r) for r in records if r["instrument_id"] in allowed
+               and (base / f"instrument_id={r['instrument_id']}").is_dir()}
+    missing = allowed - indexed.keys()
+    if missing:
+        indexed.update(_instruments_from_store(store, interval_min, missing))
+    return indexed
+
+
+def _instruments_from_store(store: BarStore, interval_min: int, only: set[str] | None = None) -> dict[str, dict[str, Any]]:
     """Distinct instruments present in the store for this interval, with stats."""
     base = store.root / "bars" / f"interval={int(interval_min)}"
     result: dict[str, dict[str, Any]] = {}
@@ -503,6 +520,8 @@ def _instruments_from_store(store: BarStore, interval_min: int) -> dict[str, dic
         return result
     for directory in sorted(base.glob("instrument_id=*")):
         instrument_id = directory.name.split("=", 1)[1]
+        if only is not None and instrument_id not in only:
+            continue
         partitions = sorted(directory.glob("date=*/part.parquet"))
         if not partitions:
             continue

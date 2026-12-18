@@ -1625,6 +1625,14 @@ def evaluate_test(
     step_mask = np.zeros(panel.prices.shape[0], dtype=bool)
     test_steps = sorted({int(panel.step_index[index]) for index in test_indices})
     step_mask[test_steps] = True
+    from . import audit
+    audit.record("test_start",algorithm=algorithm_id,seed=config.seed)
+    if audit.active():
+        for idx in test_indices:
+            step=int(panel.step_index[idx])
+            col=int(panel.step_instrument[idx])
+            audit.record("signal",step=step,bar_at=panel.steps[step],instrument=panel.instrument_ids[col],
+                         score=scores[idx],filtered=filtered[idx],target=weights[step,col])
     result = simulate(panel, weights, config=config, step_mask=step_mask)
     metrics = dict(result.metrics)
     rank_ic = rank_ic_by_moment(
@@ -1651,6 +1659,7 @@ def evaluate_test(
             "frozen_rules": True,
         }
     )
+    audit.summary("test",metrics,algorithm=algorithm_id)
     payload: dict[str, Any] = {
         "available": True,
         "metrics": metrics,
@@ -2108,20 +2117,46 @@ def run_training(ctx: JobContext) -> dict[str, Any]:
 
     Returns the full result payload that the API exposes via the job record.
     """
+    request = dict(getattr(ctx, "request", {}) or {})
+    config = config_from_request(request)
+    if len(config.algorithms) == 1:
+        return _train_one(ctx,config)
+    # Each fitted model needs its own folds, search parameters and test report.
+    results = []
+    for algorithm in config.algorithms:
+        ctx.check_cancelled()
+        results.append(_train_one(ctx,config_from_request({**request,"algorithms":[algorithm]})))
+    primary = dict(results[0])
+    primary["algorithms"] = config.algorithms
+    primary["models"] = [m for r in results for m in r["models"]]
+    primary["comparison"] = [
+        {"algorithm":a,"experiment_id":r["experiment_id"],"cv":r["cv"].get("net_pnl_pct_mean"),
+         "test":(r.get("test") or {}).get("metrics",{}).get("net_pnl_pct")}
+        for a,r in zip(config.algorithms,results,strict=True)]
+    primary["duration_seconds"] = sum(r["duration_seconds"] for r in results)
+    return primary
+
+
+def _train_one(ctx,config):
+    from ..jobs import JobCancelled
     started = time.monotonic()
-    config = config_from_request(dict(getattr(ctx, "request", {}) or {}))
     run = ExperimentRun(
         experiment_id=new_experiment_id(),
         run_id=new_run_id(),
         job_id=str(getattr(ctx, "job_id", "") or ""),
         config=config,
     )
+    from . import audit
+    audit.record("config",algorithms=config.algorithms,seed=config.seed,horizon=config.horizon_bars)
     persist_experiment(run, status="running")
     try:
         result = _execute(ctx, run, config)
         run.duration_seconds = round(time.monotonic() - started, 3)
         result["duration_seconds"] = run.duration_seconds
         return result
+    except JobCancelled:
+        _mark_failed(run, "Отменено", status="cancelled")
+        raise
     except TraiderError as exc:
         _mark_failed(run, exc.message, status="failed")
         raise
@@ -2187,6 +2222,8 @@ def _execute(
     # folds and scored on the same validation windows, so the winner is chosen by
     # measured CV rather than by position in the list. Ties are broken by the
     # declared order, which keeps the outcome reproducible.
+    from . import audit
+    audit.record("dataset",dataset_hash=dataset_hash,features=panel.feature_ids,instruments=panel.instrument_ids,steps=len(panel.steps))
     candidates = search_trials(
         algorithm_id, max_trials=config.max_trials, explicit=config.model_params or None
     )
@@ -2202,6 +2239,7 @@ def _execute(
         folds: list[FoldOutcome] = []
         validation_steps: list[int] = []
         for fold in fold_set.folds:
+            audit.record("fold_start",algorithm=algorithm_id,trial=trial_number,fold=fold.fold_index,seed=config.seed)
             outcome = run_fold(
                 algorithm_id,
                 panel=panel,
@@ -2211,6 +2249,7 @@ def _execute(
                 graph_hash=run.graph_hash,
                 params=params,
             )
+            audit.summary("fold",outcome.metrics,algorithm=algorithm_id,trial=trial_number,fold=fold.fold_index)
             folds.append(outcome)
             validation_steps.extend(
                 int(panel.step_index[index]) for index in fold.validation_indices

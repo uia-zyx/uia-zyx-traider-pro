@@ -618,6 +618,16 @@
       }
      },
      {
+      "name": "recent_only",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Recent Only"
+      }
+     },
+     {
       "name": "latest",
       "in": "query",
       "required": false,
@@ -3218,6 +3228,24 @@
      "additionalProperties": true,
      "title": "Response Job Snapshot Api V1 Jobs  Job Id  Snapshot Get"
     }
+   }
+  },
+  "/api/v1/jobs/{job_id}/training-trace": {
+   "get": {
+    "summary": "Скачать журнал обучения",
+    "params": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": null
    }
   },
   "/api/v1/market/discovery": {

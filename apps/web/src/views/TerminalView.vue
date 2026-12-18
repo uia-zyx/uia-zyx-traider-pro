@@ -83,7 +83,7 @@ const instrumentId = computed(() => context.instrumentId)
 const portfolio = usePortfolio(accountId)
 const orders = useAccountOrders(accountId, { refetchInterval: 10_000 })
 const instruments = useInstruments(manifestId)
-const bars = useBars(manifestId, instrumentId, computed(() => context.intervalMin))
+const bars = useBars(manifestId, instrumentId, computed(() => context.intervalMin), true)
 
 /**
  * Default to a real instrument once the dataset list arrives, and drop an id
@@ -158,7 +158,7 @@ watch(
 
 const indicatorCatalog = useIndicatorCatalog()
 const indicatorSeries = useIndicators(
-  manifestId,
+  computed(() => barsList.value.length ? manifestId.value : null),
   instrumentId,
   computed(() => context.intervalMin),
   indicatorIds,
@@ -432,7 +432,7 @@ function onReconcile(): void {
     <!-- --------------------------------------------------------- toolbar -->
     <div class="terminal__toolbar" role="toolbar" aria-label="Панель терминала">
       <div class="terminal__toolbar-left">
-        <AccountSelect include-broker compact label="Счёт" />
+        <AccountSelect compact label="Счёт" />
         <InstrumentSelect compact label="Инструмент" />
         <div class="terminal__interval">
           <span class="terminal__interval-label">Интервал</span>
@@ -579,12 +579,13 @@ function onReconcile(): void {
             title="Свечи недоступны"
             @retry="bars.refetch()"
           />
-          <SkeletonBlock v-else-if="bars.isPending.value" :lines="8" />
+          <SkeletonBlock v-else-if="manifestId && (instrumentId ? bars.isPending.value : instruments.isPending.value)" :lines="4" />
           <CandleChart
             v-else-if="barsList.length > 0"
             :bars="barsList"
             :symbol="context.symbol ?? ''"
-            :height="chartExpanded ? 620 : 380"
+            :visible-bars="120"
+            :height="chartExpanded ? 620 : 420"
             :moving-average="0"
             :overlays="chartOverlays"
           />
@@ -676,7 +677,7 @@ function onReconcile(): void {
                     <MoneyText :value="data.book_value ?? null" size="sm" :tone="false" />
                   </template>
                 </Column>
-                <Column field="realized_pnl" header="Реализованный P&amp;L">
+                <Column field="realized_pnl" header="Закрытый результат">
                   <template #body="{ data }">
                     <MoneyText :value="data.realized_pnl ?? null" size="sm" signed />
                   </template>
@@ -862,7 +863,7 @@ function onReconcile(): void {
                   <MoneyText :value="portfolioPositionsValue" size="md" :tone="false" />
                 </div>
                 <div class="terminal__equity-item">
-                  <span class="u-muted">Реализованный P&amp;L</span>
+                  <span class="u-muted">Закрытый результат</span>
                   <MoneyText :value="portfolioRealizedPnl" size="md" signed />
                 </div>
               </div>
@@ -1012,9 +1013,9 @@ function onReconcile(): void {
   align-items: stretch;
 }
 
-.terminal__panes--expanded {
-  grid-template-columns: 200px minmax(0, 1fr) 320px;
-}
+.terminal__panes.terminal__panes--expanded {grid-template-columns: minmax(0,1fr)}
+.terminal__panes--expanded .terminal__watchlist,.terminal__panes--expanded .terminal__ticket{display:none}
+.terminal__panes--expanded .terminal__chart-body{min-height:65vh}
 
 .terminal__watchlist {
   max-height: 620px;
@@ -1142,8 +1143,8 @@ function onReconcile(): void {
  * это выглядело как «нет данных», хотя данные были.
  */
 .terminal__chart-body {
-  flex: none;
-  min-height: 0;
+  flex: 1 1 auto;
+  min-height: clamp(320px,44vh,540px);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -1176,14 +1177,6 @@ function onReconcile(): void {
   font-size: var(--font-12);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-}
-
-.terminal__chart-body {
-  flex: none;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
 }
 
 .terminal__ticket {
@@ -1386,5 +1379,10 @@ function onReconcile(): void {
   .terminal__equity-figures {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+@media(min-width: 1200px) {
+  .terminal__toolbar {gap:6px}
+  .terminal__toolbar-left {gap:7px}
+  .terminal__interval :deep(.p-togglebutton){padding-inline:9px;min-width:38px}
 }
 </style>

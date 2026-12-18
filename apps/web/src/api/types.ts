@@ -247,6 +247,7 @@ export interface JobLogEntry {
 }
 
 export interface JobLogs {
+  has_training_trace?: boolean
   items: JobLogEntry[]
   next_cursor?: string | null
   total?: number

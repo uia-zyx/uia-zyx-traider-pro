@@ -551,6 +551,10 @@ const logLevelClass = (level: string | undefined): string => {
 
         <!-- log -->
         <GlassPanel v-if="currentJob" label="Журнал задачи">
+          <a v-if="currentJob.terminal && selectedLogs.data.value?.has_training_trace"
+             :href="'/api/v1/jobs/'+encodeURIComponent(currentJob.job_id)+'/training-trace'" download>
+            Скачать решения, сделки и параметры обучения · JSONL
+          </a>
           <RetryPanel
             v-if="selectedLogs.isError.value"
             :error="selectedLogs.error.value"

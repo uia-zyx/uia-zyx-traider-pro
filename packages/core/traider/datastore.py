@@ -174,6 +174,32 @@ class BarStore:
         return None
 
     # -- read --------------------------------------------------------------
+    def read_recent(self, instrument_id: str, interval_min: int, limit: int) -> pl.DataFrame:
+        """Latest bars only. Partitions are disjoint Moscow session dates."""
+        if limit < 1:
+            raise ValueError("positive bar limit required")
+        root = self.root / "bars" / f"interval={int(interval_min)}" / f"instrument_id={instrument_id}"
+        paths = sorted(root.glob("date=*/part.parquet"), reverse=True)
+        chunks = []
+        remaining = limit
+        batch = min(64, max(1, limit * interval_min // 480))
+        for i in range(0, len(paths), batch):
+            group = paths[i:i + batch]
+            try:
+                frames = [pl.read_parquet(group)]
+            except Exception:
+                frames = []
+                for path in group:
+                    with contextlib.suppress(Exception):
+                        frames.append(pl.read_parquet(path))
+            chunks.extend(frames)
+            remaining -= sum(frame.height for frame in frames)
+            if remaining <= 0:
+                break
+        if not chunks:
+            return empty_bars()
+        return pl.concat(chunks, how="vertical_relaxed").sort("ts").tail(limit)
+
     def read_bars(
         self,
         instrument_id: str,

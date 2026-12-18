@@ -36,6 +36,7 @@ const props = withDefaults(
     showVolume?: boolean
     /** Optional moving average window (in bars); 0 disables it. */
     movingAverage?: number
+    visibleBars?: number
     height?: number
     /** Show a crosshair readout above the chart. */
     showLegend?: boolean
@@ -336,20 +337,24 @@ function pushData(): void {
   )
 
   if (volumeSeries) {
+    const up = token('--positive') + '55'
+    const down = token('--negative') + '55'
     volumeSeries.setData(
       data
         .filter((bar) => bar.volume !== null)
         .map<HistogramData<UTCTimestamp>>((bar) => ({
           time: bar.time,
           value: bar.volume ?? 0,
-          color: bar.close >= bar.open ? `${token('--positive')}55` : `${token('--negative')}55`,
+          color: bar.close >= bar.open ? up : down,
         })),
     )
   }
 
   if (maSeries) maSeries.setData(movingAverageData.value)
 
-  if (data.length > 0) chart?.timeScale().fitContent()
+  if (data.length > 160 && props.visibleBars) {
+    chart?.timeScale().setVisibleLogicalRange({from:Math.max(0,data.length-props.visibleBars),to:data.length+3})
+  } else if (data.length > 0) chart?.timeScale().fitContent()
 }
 
 /** Refresh overlay data without rebuilding the chart (common case). */

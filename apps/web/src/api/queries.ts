@@ -368,10 +368,11 @@ export function useBars(
   manifestId: Ref<string | null>,
   instrumentId: Ref<string | null>,
   intervalMin: Ref<number>,
+  recentOnly = false,
 ) {
   return useQuery<BarsResponse, ApiError>({
     queryKey: computed(() =>
-      queryKeys.bars(manifestId.value ?? 'none', instrumentId.value ?? 'none', intervalMin.value),
+      [...queryKeys.bars(manifestId.value ?? 'none', instrumentId.value ?? 'none', intervalMin.value), recentOnly],
     ),
     queryFn: async ({ signal }) => {
       const payload = await apiGet<{
@@ -393,6 +394,7 @@ export function useBars(
           // График показывает *последние* бары: пагинация от начала истории
           // выводила 2024 год вместо текущей сессии.
           latest: true,
+          recent_only: recentOnly || undefined,
         },
       })
       const bars: Bar[] = (payload.items ?? []).map((item) => ({
@@ -568,17 +570,18 @@ export function useJobLogs(jobId: Ref<string | null>) {
     queryKey: computed(() => queryKeys.jobLogs(jobId.value ?? 'none')),
     queryFn: async ({ signal }) => {
       const payload = await apiGet<
-        | { job_id?: string; logs?: JobLogs['items']; items?: JobLogs['items'] }
+        | { has_training_trace?: boolean; job_id?: string; logs?: JobLogs['items']; items?: JobLogs['items'] }
         | JobLogs['items']
       >(`/api/v1/jobs/${encodeURIComponent(jobId.value ?? '')}/logs`, {
         signal,
         params: { limit: 400 },
       })
       const items = Array.isArray(payload) ? payload : (payload.logs ?? payload.items ?? [])
-      return { items }
+      return { items, has_training_trace: !Array.isArray(payload) && payload.has_training_trace }
     },
     enabled: computed(() => Boolean(jobId.value)),
     staleTime: 3_000,
+    refetchInterval: 5000,
     retry: 1,
   })
 }

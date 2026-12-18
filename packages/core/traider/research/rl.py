@@ -44,7 +44,7 @@ from .gbdt import dependency_report
 from .registry import get_algorithm
 from .trading_rules import TradingGate, TradingRules, session_of
 
-RL_IMPL_VERSION = "8"
+RL_IMPL_VERSION = "9"
 
 #: Weight of the drawdown increase in the reward (spec §3: log NAV change minus
 #: ``0.25`` of the *increase* in drawdown). Without it a policy is free to earn
@@ -514,10 +514,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         # capital. The ledger is unchanged; the reward restates the *same* cost
         # with a small multiplier so the optimiser can see it.
         step_turnover = float(self._step_turnover) / max(1.0, float(self.config.initial_cash))
-        round_trip = max(
-            1e-6,
-            (float(self.config.commission_bps) + float(self.config.slippage_bps) * 2) / 10_000.0,
-        )
+        round_trip = float(self._state.costs.round_trip_cost)
         turnover_penalty = 0.0 if self.config.active_research else TURNOVER_COST_MULTIPLIER * step_turnover * round_trip
         self._turnover_penalty += turnover_penalty
         reward = log_return - penalty - turnover_penalty
@@ -945,6 +942,15 @@ def _sb3_algorithm(algorithm_id: str) -> tuple[Any, dict[str, Any]]:
     )
 
 
+def adjusted_rate(initial: float, current: float, stale: int, improved: bool) -> float:
+    """Bound adaptation to [1/8, 1] of the user-specified initial rate."""
+    if improved and current < initial:
+        return min(initial, current * 1.1)
+    if stale >= 2 and stale % 2 == 0:
+        return max(initial / 8, current / 2)
+    return current
+
+
 def _make_eval_callback(
     algorithm_id: str,
     eval_env: PortfolioEnv,
@@ -974,6 +980,7 @@ def _make_eval_callback(
             self._traider_best_score: float | None = None
             self._traider_evaluations = 0
             self._since_improvement = 0
+            self._last_rate_step = -1
             self._archive_dir = tempfile.mkdtemp(prefix="traider-rl-best-")
             # Full training log: one record per validation pass. A run that ends
             # in the red used to leave no trace of *how* it got there, so
@@ -1013,8 +1020,25 @@ def _make_eval_callback(
             result = self._evaluate()
             score = float(result["score"])
             improved = self._traider_best_score is None or score > self._traider_best_score
+            from . import audit
+            correction = {}
+            # SB3 re-applies lr_schedule on each optimizer update. Adjust the
+            # schedule, not just the transient optimizer parameter group.
+            if (algorithm_id == "PPO" and self.num_timesteps > self._last_rate_step
+                    and isinstance(getattr(self.model, "learning_rate", None), (float, int))
+                    and self.num_timesteps < getattr(self.model, "_total_timesteps", 0)):
+                self._last_rate_step = self.num_timesteps
+                initial = float(self.model.learning_rate)
+                rate = float(self.model.lr_schedule(1.0))
+                updated = adjusted_rate(initial, rate, 0 if improved else self._since_improvement+1, improved)
+                if rate != updated:
+                    from stable_baselines3.common.utils import ConstantSchedule
+                    self.model.lr_schedule = ConstantSchedule(updated)
+                correction = {"learning_rate": rate, "next_learning_rate":updated,
+                              "adjustment":"plateau" if updated<rate else "recovery" if updated>rate else "unchanged"}
             self.traider_log.append(
                 {
+                    **correction,
                     "evaluation": self._traider_evaluations,
                     "timesteps": int(self.num_timesteps),
                     **{key: value for key, value in result.items() if key != "score"},
@@ -1026,6 +1050,7 @@ def _make_eval_callback(
                     "since_improvement": 0 if improved else self._since_improvement + 1,
                 }
             )
+            audit.record("checkpoint",algorithm=algorithm_id,seed=seed,**self.traider_log[-1])
             if improved:
                 self._traider_best_score = score
                 self._since_improvement = 0
@@ -1099,11 +1124,28 @@ def evaluate_policy(
     deterministic: bool = True,
 ) -> dict[str, Any]:
     """Roll the policy through one environment window and return its metrics."""
+    from . import audit
     observation, _info = env.reset(seed=seed)
+    tracing = audit.active()
+    if tracing:
+        audit.record("rollout_start",algorithm=adapter.algorithm_id,seed=seed,instruments=env._instrument_ids())
     terminated = truncated = False
     while not (terminated or truncated):
         action = adapter.predict(observation, deterministic=deterministic)
+        if tracing:
+            step=env._step
+            before=env._decisions_made
+            target=env.action_to_targets(action)
         observation, _reward, terminated, truncated, _step_info = env.step(action)
+        if tracing:
+            audit.record("rl_step",decision_step=step,action=action,projected=target,
+                         decision=env._decisions_made>before,info=_step_info)
+    if tracing:
+        for fill in env.history():
+            audit.record("fill",fill=fill)
+        for skip in env.skipped_events():
+            audit.record("skip",detail=skip)
+        audit.record("rollout_end",rules=env.gate.to_dict())
     metrics = env.metrics()
     metrics["fills"] = env.history()[:200]
     return metrics

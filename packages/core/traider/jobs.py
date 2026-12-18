@@ -137,6 +137,8 @@ class JobContext:
                 "UPDATE jobs SET progress=?, stage=?, message=?, heartbeat_at=? WHERE job_id=?",
                 (clamped, stage, message, utc_now_iso(), self.job_id),
             )
+        from .research.audit import record
+        record("stage",stage=stage,progress=clamped)
         self._last_progress = clamped
 
     def log(self, message: str, *, level: str = "info") -> None:
@@ -407,9 +409,11 @@ class JobManager:
         self._append_event(job, "started", {"kind": kind})
         try:
             handler = get_handler(kind)
-            result = handler(ctx) or {}
-            if ctx.cancellation_requested():
-                raise JobCancelled()
+            from .research.audit import trace
+            with trace(ctx):
+                result = handler(ctx) or {}
+                if ctx.cancellation_requested():
+                    raise JobCancelled()
         except JobCancelled:
             finished = utc_now_iso()
             with self.db.transaction() as tx:

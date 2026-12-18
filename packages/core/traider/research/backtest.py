@@ -236,6 +236,10 @@ def simulate_portfolio(
         raw = float(volumes[row, instrument_list.index(name)])
         return raw if np.isfinite(raw) and raw > 0 else 0.0
 
+    from . import audit
+    tracing=audit.active()
+    if tracing:
+        audit.record("simulation",instruments=instrument_list,steps=n_steps,latency=latency)
     for step in range(n_steps):
         protected: set[str] = set()
         # -- mark to market with the quotes the market actually published ----
@@ -324,6 +328,8 @@ def simulate_portfolio(
                                    targets=dict(zip(instrument_list, weights[step])))
             pending[step + latency] = {k: v for k, v in admitted.items() if abs(v - held[k]) > 1e-12}
 
+        if tracing and mask[step]:
+            audit.record("decision",step=step,target=weights[step],scheduled=pending.get(step+latency) if gate else None)
         # -- end-of-step equity ---------------------------------------------
         step_equity = float(state.equity())
         equity_curve.append(step_equity)
@@ -383,6 +389,12 @@ def simulate_portfolio(
         "latency_steps": latency,
         "execution_impl_version": EXECUTION_IMPL_VERSION,
     }
+    if tracing:
+        for fill in fills:
+            audit.record("fill",fill=fill.to_dict())
+        for skipped in state.skipped:
+            audit.record("skip",detail=skipped)
+        audit.record("simulation_end",trades=len(fills),skips=len(state.skipped))
     return BacktestResult(
         equity=[
             {
