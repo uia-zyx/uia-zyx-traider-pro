@@ -34,6 +34,7 @@ import {
   Search,
   Download,
 } from 'lucide-vue-next'
+import ActivityBoard from '@/components/domain/ActivityBoard.vue'
 import CandleChart from '@/components/charts/CandleChart.vue'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
 import GlassToolbar from '@/components/ui/GlassToolbar.vue'
@@ -179,9 +180,9 @@ const UNIVERSES: Array<{ label: string; value: 'history' | 'all' | 'echelon3'; h
     hint: 'Только инструменты, по которым уже есть бары: быстрый и предсказуемый прогон',
   },
   {
-    label: 'Весь рынок по обороту',
+    label: 'Топ-50 по обороту',
     value: 'all',
-    hint: 'Топ-50 бумаг по обороту MOEX за сегодня (требует сети)',
+    hint: 'Оборот последней доступной сессии, для текущего дня — данные биржи',
   },
   {
     label: 'Третий эшелон',
@@ -258,6 +259,13 @@ function togglePick(instrument: MarketInstrument): void {
   }
   pickedInstruments.value = [...pickedInstruments.value, id]
   pickedLabelById.value = { ...pickedLabelById.value, [id]: labelOfInstrument(instrument) }
+}
+
+function pickActivity(id:string,ticker:string){
+  pickedInstruments.value=pickedInstruments.value.includes(id)
+    ? pickedInstruments.value.filter(key=>key!==id)
+    : [...pickedInstruments.value,id]
+  pickedLabelById.value[id]=ticker
 }
 
 function toggleCandidatePick(candidate: ScreenerCandidate): void {
@@ -683,7 +691,7 @@ const launchBlockReason = computed(() => {
       </div>
     </div>
 
-    <!-- ------------------------------------------------------- API search -->
+    <ActivityBoard v-if="context.manifestId" :manifest="context.manifestId" :picked="pickedInstruments" @pick="pickActivity" />
     <GlassPanel label="Поиск акций MOEX">
       <div class="screener__search-row">
         <div class="screener__search-field">
@@ -720,7 +728,8 @@ const launchBlockReason = computed(() => {
           </Button>
 
           <Button
-            label="Сканировать весь MOEX"
+            class="scan-primary"
+            :label="universe==='echelon3'?'Сканировать третий эшелон':'Топ-50 по обороту'"
             :loading="startRun.isPending.value"
             :disabled="!canLaunch"
             @click="scanWholeMarket"
@@ -731,7 +740,7 @@ const launchBlockReason = computed(() => {
       </div>
 
       <p v-if="!canAddToData" id="screener-add-data-reason" class="u-muted screener__search-note">
-        «Сканировать весь MOEX» берёт самые ликвидные бумаги по данным биржи, догружает историю
+        «Топ-50 по обороту» использует доступные на дату отбора данные, догружает историю
         и выбирает лучших кандидатов. Для своего списка отметьте акции и нажмите
         «Просканировать выбранные».
       </p>
@@ -995,8 +1004,8 @@ const launchBlockReason = computed(() => {
       <EmptyState
         v-else-if="!runSummary"
         title="Прогонов ещё не было"
-        description="Нажмите «Сканировать весь MOEX»: сервер сам найдёт ликвидные бумаги, подготовит данные и выберет лучших кандидатов."
-        action-label="Сканировать весь MOEX"
+        description="Нажмите «Топ-50 по обороту»: сервер сам найдёт ликвидные бумаги, подготовит данные и выберет лучших кандидатов."
+        action-:label="universe==='echelon3'?'Сканировать третий эшелон':'Топ-50 по обороту'"
         :loading="startRun.isPending.value"
         @action="scanWholeMarket"
       />
@@ -1376,6 +1385,7 @@ const launchBlockReason = computed(() => {
 </template>
 
 <style scoped>
+.scan-primary {color:var(--on-primary) !important}
 .screener__search-row {
   display: flex;
   align-items: flex-end;

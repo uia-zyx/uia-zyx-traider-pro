@@ -474,6 +474,28 @@
     "response": null
    }
   },
+  "/api/datasets/{manifest_id}/activity": {
+   "get": {
+    "summary": "Сравнить активность всех бумаг набора за 21 бар",
+    "params": [
+     {
+      "name": "manifest_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Manifest Id"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "type": "object",
+     "additionalProperties": true,
+     "title": "Response Dataset Activity Api Datasets  Manifest Id  Activity Get"
+    }
+   }
+  },
   "/api/datasets/{manifest_id}/bars": {
    "get": {
     "summary": "Бары датасета с фильтром причинности",

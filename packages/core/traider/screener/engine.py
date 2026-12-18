@@ -580,7 +580,11 @@ def execute_screener(
     # ``instrument_ids`` list (the dataset's instruments) is always honoured.
     if not request.instrument_ids:
         if request.universe in {"all", "echelon3"}:
-            instruments = _whole_market_universe(instruments, echelon3=request.universe == "echelon3")
+            if request.as_of or as_of.astimezone(MSK).date() < utc_now().astimezone(MSK).date():
+                instruments = _historical_universe(instruments, store, as_of, request.interval_min,
+                                                   echelon3=request.universe == "echelon3")
+            else:
+                instruments = _whole_market_universe(instruments, echelon3=request.universe == "echelon3")
         else:
             with_history = _instruments_with_any_bars(market_db, instruments)
             if with_history:
@@ -981,6 +985,31 @@ def _instruments_with_any_bars(
     if not available:
         return []
     return [item for item in instruments if str(item["instrument_id"]) in available]
+
+
+def _historical_universe(instruments, store, as_of, interval_min, *, echelon3=False):
+    """Use only the last common published session, never today's ISS snapshot."""
+    day = as_of.astimezone(MSK).date()
+    totals = {}
+    for item in instruments:
+        frame = store.read_bars(item["instrument_id"], interval_min, start_day=day-timedelta(days=7),
+                                end_day=day, cutoff=to_iso(as_of))
+        for row in frame.iter_rows(named=True):
+            if row["ts"] + timedelta(minutes=interval_min) > as_of:
+                continue
+            key = row["ts"].astimezone(MSK).date()
+            symbol = item["instrument_id"]
+            value = float(row.get("value") or float(row["close"]) * float(row["volume"]))
+            if math.isfinite(value) and value > 0:
+                amounts = totals.setdefault(key, {})
+                amounts[symbol] = amounts.get(symbol, 0.) + value
+    if not totals:
+        return []
+    amounts = totals[max(totals)]
+    ranked = sorted((i for i in instruments if i["instrument_id"] in amounts),
+                    key=lambda i: -amounts[i["instrument_id"]])
+    skip = max(ECHELON3_SKIP_TOP, int(len(ranked)*ECHELON3_SKIP_SHARE)) if echelon3 else 0
+    return ranked[skip:skip+WHOLE_MARKET_LIMIT]
 
 
 def _whole_market_universe(

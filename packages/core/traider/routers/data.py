@@ -750,3 +750,36 @@ def intraday_report(
         simulate(sessions,lots,minutes//5,target/100,stop/100,focus,commission/100,slip/100)
         for focus in (False,True)
     ]}
+
+
+@router.get("/{manifest_id}/activity", summary="Сравнить активность всех бумаг набора за 21 бар")
+def dataset_activity(manifest_id: str) -> dict[str, Any]:
+    from datetime import timedelta
+
+    from ..screener.activity import activity
+
+    manifest = _load_manifest(manifest_id)
+    interval = int(manifest["interval_min"])
+    store = BarStore(get_settings().parquet_root)
+    ids = _manifest_instrument_ids(manifest) or sorted(_instruments_from_store(store, interval))
+    catalog = _instrument_catalog(get_databases().market, ids)
+    now = utc_now()
+    # Manifest bounds are bar starts. Publication is checked separately.
+    end = from_iso(manifest["end_at"]) if manifest.get("end_at") else now
+    start = from_iso(manifest["start_at"]) if manifest.get("start_at") else None
+    tapes = {}
+    for key in ids:
+        frame = store.read_bars(key, interval, cutoff=to_iso(now))
+        if frame.height:
+            frame = frame.filter(frame["ts"] <= end)
+        tapes[key] = {
+            to_iso(row["ts"] + timedelta(minutes=interval)): [
+                row[k] for k in ("open", "high", "low", "close", "volume")
+            ]
+            for row in frame.sort("ts").tail(21).iter_rows(named=True)
+            if (not start or row["ts"] >= start) and row["ts"] + timedelta(minutes=interval) <= now
+        }
+    result = activity(tapes)
+    for row in result["rows"]:
+        row["ticker"] = catalog.get(row["instrument_id"], {}).get("secid") or row["instrument_id"]
+    return {**result, "interval": interval}
