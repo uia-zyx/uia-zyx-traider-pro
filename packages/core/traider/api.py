@@ -108,6 +108,7 @@ def _start_runtime(app: FastAPI) -> None:
 def _mount_routers(app: FastAPI) -> None:
     from .routers import (
         accounts,
+        ai_news,
         arena,
         catalog,
         data,
@@ -146,6 +147,7 @@ def _mount_routers(app: FastAPI) -> None:
         models,
         fee_profiles_router,
         accounts,
+        ai_news,
         portfolio,
         deployments,
         arena,

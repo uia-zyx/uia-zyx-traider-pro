@@ -70,6 +70,7 @@ class JobKind:
 
 
 JOB_KINDS: dict[str, JobKind] = {
+    "ai_news_scan": JobKind("ai_news_scan", Weight.LIGHT, "AI-агенты: новости и виртуальные заявки"),
     "market_discovery": JobKind(
         "market_discovery", Weight.LIGHT, "Обновить рынок: список инструментов MOEX"
     ),

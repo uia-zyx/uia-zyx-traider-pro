@@ -57,6 +57,7 @@ const GROUPS: NavGroup[] = [
   {
     title: 'Исследования',
     items: [
+      { name: 'ai-agents', label: 'AI-агенты', icon: Bot, hint: 'Новости и виртуальная торговля' },
       { name: 'screener', label: 'Скринер', icon: Funnel, hint: 'Отбор акций MOEX' },
       { name: 'reports', label: 'Отчёты', icon: FileText, hint: 'Результаты и выгрузка' },
       { name: 'lab', label: 'Лаборатория', icon: FlaskConical, hint: 'Обучение моделей' },

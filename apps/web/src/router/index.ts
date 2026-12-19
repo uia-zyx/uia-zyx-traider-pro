@@ -15,7 +15,7 @@ declare module 'vue-router' {
     /** Longer description for the header subtitle. */
     subtitle?: string
     /** Sidebar / bottom-nav identity; omitted for non-navigational routes. */
-    nav?: 'overview' | 'screener' | 'lab' | 'models' | 'simulations' | 'deployments' | 'terminal' | 'accounts' | 'data' | 'jobs' | 'settings' | 'reports'
+    nav?: 'ai-agents' | 'overview' | 'screener' | 'lab' | 'models' | 'simulations' | 'deployments' | 'terminal' | 'accounts' | 'data' | 'jobs' | 'settings' | 'reports'
     /** Icon name resolved by the shell (see `AppSidebar`). */
     icon?: string
     /** Hide the page header (the Terminal docks its own toolbar). */
@@ -29,6 +29,12 @@ const routes: RouteRecordRaw[] = [
     name: 'overview',
     component: () => import('@/views/OverviewView.vue'),
     meta: { title: 'Обзор', subtitle: 'Состояние рынка, задач и моделей', nav: 'overview', icon: 'House' },
+  },
+  {
+    path: '/ai-agents',
+    name: 'ai-agents',
+    component: () => import('@/views/AiAgentsView.vue'),
+    meta: { title: 'AI-агенты', subtitle: 'Новости и виртуальные заявки', nav: 'ai-agents', icon: 'Bot' },
   },
   {
     path: '/screener',

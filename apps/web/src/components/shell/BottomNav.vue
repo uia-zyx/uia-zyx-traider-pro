@@ -37,6 +37,7 @@ const PRIMARY: Tab[] = [
 ]
 
 const MORE: Tab[] = [
+  { name: 'ai-agents', label: 'AI-агенты', icon: Bot },
   { name: 'reports', label: 'Отчёты', icon: FileText },
   { name: 'models', label: 'Модели', icon: Layers },
   { name: 'simulations', label: 'Симуляции', icon: CirclePlay },

@@ -32,7 +32,12 @@ def market_schedules() -> list[ScheduleSpec]:
         job = get_job_manager().submit("data_sync", plan, priority=60)
         return {"job_id": job["job_id"]}
 
+    from .services.ai_news import scheduled, scheduled_settle
     return [
+        ScheduleSpec(name="ai_news_settle", interval=timedelta(minutes=5), callback=scheduled_settle,
+                     description="Исполнение виртуальных заявок AI"),
+        ScheduleSpec(name="ai_news_scan", interval=timedelta(hours=1), callback=scheduled,
+                     description="Мониторинг AI (по настройке пользователя)"),
         ScheduleSpec(
             name="market_discovery",
             interval=timedelta(minutes=30),

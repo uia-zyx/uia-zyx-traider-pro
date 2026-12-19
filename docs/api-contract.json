@@ -1883,6 +1883,44 @@
     }
    }
   },
+  "/api/v1/ai/scan": {
+   "post": {
+    "summary": "Запустить команду анализа",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Response Scan Api V1 Ai Scan Post"
+    }
+   }
+  },
+  "/api/v1/ai/settings": {
+   "post": {
+    "summary": "Настроить мониторинг и виртуальные заявки",
+    "params": [],
+    "requestBody": {
+     "$ref": "#/components/schemas/AiNewsConfig"
+    },
+    "response": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Response Settings Api V1 Ai Settings Post"
+    }
+   }
+  },
+  "/api/v1/ai/status": {
+   "get": {
+    "summary": "Состояние команды AI",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Response Status Api V1 Ai Status Get"
+    }
+   }
+  },
   "/api/v1/bcs/capabilities": {
    "get": {
     "summary": "Возможности провайдера БКС (честный отчёт)",
@@ -4311,6 +4349,43 @@
     "broker_ref"
    ],
    "title": "AckRequest"
+  },
+  "AiNewsConfig": {
+   "properties": {
+    "monitoring": {
+     "type": "boolean",
+     "title": "Monitoring",
+     "default": false
+    },
+    "paper": {
+     "type": "boolean",
+     "title": "Paper",
+     "default": false
+    },
+    "all_market": {
+     "type": "boolean",
+     "title": "All Market",
+     "default": false
+    },
+    "tickers": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "maxItems": 50,
+     "title": "Tickers"
+    },
+    "max_order_rub": {
+     "type": "integer",
+     "maximum": 100000.0,
+     "minimum": 1000.0,
+     "title": "Max Order Rub",
+     "default": 25000
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "title": "AiNewsConfig"
   },
   "AlgorithmCatalogDto": {
    "properties": {
@@ -10277,6 +10352,31 @@
      "type": "array",
      "title": "Algorithms"
     },
+    "auto_training": {
+     "type": "boolean",
+     "title": "Auto Training",
+     "default": false
+    },
+    "budget": {
+     "type": "string",
+     "enum": [
+      "quick",
+      "standard",
+      "deep"
+     ],
+     "title": "Budget",
+     "default": "standard"
+    },
+    "device": {
+     "type": "string",
+     "enum": [
+      "auto",
+      "cpu",
+      "cuda"
+     ],
+     "title": "Device",
+     "default": "auto"
+    },
     "preset": {
      "type": "string",
      "title": "Preset",
@@ -10470,6 +10570,28 @@
       }
      ],
      "title": "Risk Limits"
+    },
+    "rebalance_bars": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Rebalance Bars"
+    },
+    "min_weight_band": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Min Weight Band"
     }
    },
    "additionalProperties": false,
