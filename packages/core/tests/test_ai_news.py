@@ -47,13 +47,20 @@ def test_analysis_only_no_orders(data_dir,monkeypatch):
     ai.save_config(ai.AiNewsConfig(tickers=["SBER"]))
     monkeypatch.setattr(ai,"market_rows",lambda _: [{"secid":"SBER","name":"Сбер","instrument_id":"i"}])
     monkeypatch.setattr(ai,"utc_now",lambda: NOW)
-    responses=iter([response("Событие",URLS),response(json.dumps({"decisions":[decision().model_dump()]}))])
+    d=decision().model_dump()
+    responses=iter([response("Событие",URLS),
+      *[response(json.dumps({"summary":"Мнение","decisions":[d]})) for _ in range(3)],
+      response(json.dumps({"summary":"План","decisions":[dict(d,target_weight=.1)]})),
+      response(json.dumps({"summary":"Риск","decisions":[d]}))])
+    monkeypatch.setattr(ai,"_bars",lambda _: [])
     monkeypatch.setattr(ai,"_request",lambda _: next(responses))
     monkeypatch.setattr(ai,"make_order",lambda *_: pytest.fail("paper disabled"))
-    result=ai.scan(SimpleNamespace(progress=lambda *a,**k:None,check_cancelled=lambda:None))
+    result=ai.scan(SimpleNamespace(progress=lambda *a,**k:None,check_cancelled=lambda:None,emit=lambda *a,**k:None))
     assert result["decisions"][0]["approved"]
     assert result["decisions"][0]["execution"]["status"]=="analysis"
     assert result["sources"]==SOURCES
+    assert len(result["discussion"])==6
+    assert len(result["decisions"][0]["votes"])==5
 
 def test_refusal():
     with pytest.raises(ProviderUnavailableError):
@@ -83,3 +90,24 @@ def test_paper_order_and_fill(client,monkeypatch):
     assert fills and fills[0]["status"]=="filled"
     assert ai.scheduled_settle()["fills"]==[]
     assert db.oms.scalar("SELECT simulated FROM fills WHERE order_id=?",(result["order_id"],))==1
+
+def test_council_dissent_and_risk_veto():
+    from traider.services.ai_council import Plan, consensus
+    d=decision()
+    plan=Plan(**d.model_dump(),target_weight=.4)
+    members={"technical":[d],"catalyst":[d],"critic":[decision(action="hold")],"portfolio":[plan],"risk":[d]}
+    allowed,_,votes=consensus(plan,members,SOURCES,{"SBER"},NOW)
+    assert allowed and votes[2]["action"]=="hold"
+    members["risk"]=[decision(action="hold")]
+    assert not consensus(plan,members,SOURCES,{"SBER"},NOW)[0]
+    members["risk"]=[d]
+    members["catalyst"]=[decision(confidence=.2)]
+    assert not consensus(plan,members,SOURCES,{"SBER"},NOW)[0]
+
+def test_council_portfolio_privacy():
+    from traider.services.ai_council import compact_portfolio
+    snapshot={"cash":"750000","book_equity":"1000000","buying_power":"740000","positions":[
+        {"ticker":"SBER","weight":.25,"ai_quantity":10,"mixed":False,"book_value":"250000"}]}
+    compact=compact_portfolio(snapshot)
+    assert compact["positions"][0]["weight"]==.25
+    assert "750000" not in str(compact) and "250000" not in str(compact)

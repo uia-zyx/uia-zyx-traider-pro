@@ -19,6 +19,11 @@ export function jobKindLabel(kind: string | null | undefined): string {
 /** Live stage names emitted by the backend handlers. */
 const STAGE_LABELS: Record<string, string> = {
   news: 'Поиск новостей',
+  technical: 'Технический анализ',
+  catalyst: 'Катализаторы',
+  critic: 'Контраргументы',
+  portfolio: 'Распределение портфеля',
+  execution: 'Проверка заявок',
   analysis: 'Анализ событий',
   risk: 'Проверка риска',
   queued: 'В очереди',
