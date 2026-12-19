@@ -216,6 +216,9 @@ def validate_deployment(
         if row is None:
             check("model", False, f"модель {model_id} не найдена")
         else:
+            from ..research.registry import RETIRED_ALGORITHMS
+            if row["algorithm"] in RETIRED_ALGORITHMS:
+                check("algorithm",False,RETIRED_ALGORITHMS[row["algorithm"]])
             report.model = {
                 "model_id": str(row["model_id"]),
                 "name": str(row["name"]),
@@ -679,6 +682,9 @@ def submit_decisions(
             "развёртывание не привязано к счёту: намерения создать некуда",
             code="deployment_without_account",
         )
+    from ..research.registry import require_active_algorithm
+    model=get_databases().models.query_one("SELECT algorithm FROM models WHERE model_id=?",(deployment.model_id,))
+    if model:require_active_algorithm(model["algorithm"])
     if not decisions:
         raise ValidationError("батч решений пуст", code="empty_decisions")
     if len(decisions) > 200:

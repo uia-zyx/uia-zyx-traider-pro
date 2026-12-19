@@ -5,7 +5,7 @@ import { Button, InputText, InputNumber } from '@/components/design'
 import { ElCheckbox, ElProgress, ElTag } from 'element-plus'
 import { apiGet, apiPost } from '@/api/client'
 
-interface Config { monitoring:boolean; paper:boolean; all_market:boolean; tickers:string[]; max_order_rub:number }
+interface Config { account:"paper"|"bcs"; monitoring:boolean; paper:boolean; all_market:boolean; tickers:string[]; max_order_rub:number }
 interface Agent {id:string;name:string;role:string;description:string}
 interface Opinion {ticker:string;action:string;confidence:number;reason:string;event_at:string;evidence:string[];target_weight?:number}
 interface Message {agent:string;summary:string;opinions:Opinion[];at:string}
@@ -13,13 +13,13 @@ interface Vote {agent:string;action:string|null;confidence:number|null;reason:st
 interface Decision extends Opinion {approved:boolean;consensus_reason?:string;votes?:Vote[];execution:{status:string;reason?:string;order_id?:string}}
 interface Result {news:string;sources:{title:string;url:string}[];decisions:Decision[];tickers:string[];total_tickers:number;discussion?:Message[]}
 interface Job {job_id:string;status:string;progress:number;stage?:string;message:string;created_at:string;error?:{message?:string};result?:Result|null}
-interface Position {ticker:string|null;quantity:number;ai_quantity:number;book_value:string;weight:number|null;mixed:boolean}
+interface Position {ticker:string|null;quantity:number;ai_quantity:number;book_value:string|null;term?:string;weight:number|null;mixed:boolean}
 interface Order {order_id:string;ticker:string|null;side:string;quantity:number;filled_quantity:number;price:string;status:string}
 interface Fill {fill_id:string;ticker:string|null;side:string;quantity:number;price:string;fee:string;executed_at:string}
-interface Portfolio {available:boolean;cash:string|null;buying_power:string|null;book_equity:string|null;positions:Position[];orders:Order[];fills:Fill[]}
-interface State {config:Config;provider:{configured:boolean;model:string;endpoint:string};agents:Agent[];jobs:Job[];latest:Result|null;discussion:Message[];current_job_id:string|null;portfolio:Portfolio}
+interface Portfolio {available:boolean;reason?:string;as_of?:string;cash:string|null;buying_power:string|null;book_equity:string|null;positions:Position[];orders:Order[];fills:Fill[]}
+interface State {config:Config;bcs:{configured:boolean;live_trading:boolean};provider:{configured:boolean;model:string;endpoint:string};agents:Agent[];jobs:Job[];latest:Result|null;discussion:Message[];current_job_id:string|null;portfolio:Portfolio}
 const state=ref<State|null>(null)
-const form=ref<Config>({monitoring:false,paper:false,all_market:true,tickers:[],max_order_rub:25000})
+const form=ref<Config>({account:"paper",monitoring:false,paper:false,all_market:true,tickers:[],max_order_rub:25000})
 const tickerText=ref(''), busy=ref(false), error=ref(''), initialized=ref(false), confirmed=ref(false)
 const settingsOpen=ref(false), selectedAgent=ref('all'), selectedRun=ref(''), rightTab=ref<'positions'|'orders'|'fills'>('positions')
 let timer:ReturnType<typeof setInterval>|undefined
@@ -41,7 +41,8 @@ const percent=(v:number|null|undefined)=>v==null?'—':new Intl.NumberFormat('ru
 const timestamp=(v:string)=>{const d=new Date(v);return Number.isNaN(d.getTime())?'—':d.toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}
 const sourceUrl=(s:string)=>/^https?:\/\//i.test(s)?s:undefined
 const cashWeight=computed(()=>{const p=state.value?.portfolio;return p?.cash!=null&&Number(p.book_equity)>0?Number(p.cash)/Number(p.book_equity):null})
-const mode=computed(()=>state.value?.config.paper?'Виртуальная торговля':state.value?.config.monitoring?'Автомониторинг':'По запросу')
+const isBcs=computed(()=>state.value?.config.account==="bcs")
+const mode=computed(()=>isBcs.value?'БКС · анализ':state.value?.config.paper?'Виртуальная торговля':state.value?.config.monitoring?'Автомониторинг':'По запросу')
 const priorResults=computed(()=>!selectedRun.value&&state.value?.jobs[0]?.status!=='succeeded'&&result.value)
 async function refresh(force=false) {
   try {
@@ -69,6 +70,21 @@ async function scan(){
   }catch(e){error.value=e instanceof Error?e.message:'Не удалось запустить анализ'}
   finally{busy.value=false}
 }
+async function switchAccount(account:"paper"|"bcs") {
+ if(!state.value||state.value.config.account===account||active.value)return
+ busy.value=true;error.value=''
+ try {
+   await apiPost('/api/v1/ai/settings',{...state.value.config,account,paper:false,monitoring:false})
+   selectedRun.value='';selectedAgent.value='all';rightTab.value='positions';await refresh(true)
+ }catch(e){error.value=e instanceof Error?e.message:'Не удалось переключить счёт'}
+ finally{busy.value=false}
+}
+async function refreshBcs(){
+ busy.value=true;error.value=''
+ try{await apiPost('/api/v1/ai/bcs/refresh',{});await refresh()}
+ catch(e){error.value=e instanceof Error?e.message:'Не удалось обновить БКС';await refresh()}
+ finally{busy.value=false}
+}
 async function stop() {
   form.value={...state.value!.config,paper:false,monitoring:false};tickerText.value=form.value.tickers.join(', ');confirmed.value=false;await save()
 }
@@ -79,17 +95,22 @@ onUnmounted(()=>{if(timer)clearInterval(timer)})
 <template>
   <div class="workspace council">
     <header class="council-head">
-      <div class="head-title"><div class="head-icon"><Users :size="23"/></div><div><h1>Торговый совет</h1><p class="u-muted">6 AI-агентов · MOEX · Счёт 1</p></div></div>
+      <div class="head-title"><div class="head-icon"><Users :size="23"/></div><div><h1>Торговый совет</h1><p class="u-muted">6 AI-агентов · MOEX · {{isBcs?'БКС':'Счёт 1'}}</p></div></div>
       <div class="head-actions">
         <ElTag effect="plain" :type="state?.config.paper?'success':'info'">{{mode}}</ElTag>
         <Button severity="secondary" :disabled="busy" @click="settingsOpen=!settingsOpen"><SlidersHorizontal :size="16"/> Настройки</Button>
-        <Button :disabled="busy||!!active||!state?.provider.configured" @click="scan"><Play :size="16"/> Запустить совет</Button>
+        <Button :disabled="busy||!!active||!state?.provider.configured||(isBcs&&!state?.bcs.configured)" @click="scan"><Play :size="16"/> Запустить совет</Button>
         <Button v-if="state?.config.monitoring||state?.config.paper" severity="danger" outlined :disabled="busy" @click="stop"><CircleStop :size="16"/> Стоп</Button>
       </div>
     </header>
     <div v-if="error" class="notice negative" role="alert">{{error}}</div>
     <div v-if="!state" class="pane loading"><Activity :size="20"/> Загрузка состояния…</div>
     <template v-else>
+      <div class="account-switch" role="group" aria-label="Счёт для AI-совета">
+        <button :disabled="busy||!!active" :aria-pressed="!isBcs" @click="switchAccount('paper')"><Wallet :size="17"/> Счёт 1 <small>Виртуальная торговля</small></button>
+        <button :disabled="busy||!!active" :aria-pressed="isBcs" @click="switchAccount('bcs')"><BriefcaseBusiness :size="17"/> БКС <small>Анализ портфеля</small></button>
+      </div>
+      <div v-if="isBcs" class="notice"><ShieldCheck :size="18"/><div><strong>{{state.portfolio.available?'Портфель БКС получен':'БКС: '+(state.portfolio.reason||'не подключён')}}</strong><p>Только чтение и предложения совета. Реальные сделки не отправляются.</p></div><Button severity="secondary" :disabled="busy||!state.bcs.configured" @click="refreshBcs">Обновить БКС</Button></div>
       <div v-if="!state.provider.configured" class="notice"><Bot :size="18"/><div><strong>Подключите модель</strong><p>Задайте OPENAI_API_KEY на сервере. До подключения совет не выполняет запросы и не создаёт заявки.</p></div></div>
       <section v-if="settingsOpen" class="pane settings">
         <div class="pane-head"><h2><SlidersHorizontal :size="17"/> Настройки совета</h2><span class="u-muted">{{state.provider.model}}</span></div>
@@ -99,19 +120,19 @@ onUnmounted(()=>{if(timer)clearInterval(timer)})
             <label v-if="!form.all_market">Тикеры<InputText v-model="tickerText" placeholder="SBER, GAZP, LKOH"/></label>
             <ElCheckbox v-model="form.monitoring" @change="(on)=>{if(!on){form.paper=false;confirmed=false}}">Мониторинг каждый час</ElCheckbox>
           </div>
-          <div class="setting-col">
+          <div v-if="!isBcs" class="setting-col">
             <ElCheckbox v-model="form.paper" :disabled="!form.monitoring">Виртуальные заявки</ElCheckbox>
             <label>Лимит заявки, ₽<InputNumber v-model="form.max_order_rub" :min="1000" :max="100000" :step="1000" :allow-empty="false"/></label>
             <ElCheckbox v-if="form.paper" v-model="confirmed">Подтверждаю виртуальные сделки</ElCheckbox>
           </div>
-          <div class="setting-col policy"><strong>Правила исполнения</strong><span>3 заявки за цикл · до 6 бумаг</span><span>Риск-менеджер и OMS проверяют сделки. Реальный БКС недоступен.</span></div>
+          <div class="setting-col policy"><strong>Правила исполнения</strong><span>{{isBcs?'Только предложения по сделкам':'3 заявки за цикл · до 6 бумаг'}}</span><span>Риск-менеджер проверяет решения. Заявки исполняются только на виртуальном счёте.</span></div>
         </div>
         <div class="settings-actions"><Button :disabled="busy" @click="save">Сохранить</Button><Button severity="secondary" @click="settingsOpen=false">Закрыть</Button></div>
       </section>
       <div class="council-metrics">
-        <div class="metric"><span><Wallet :size="15"/> Капитал по учёту</span><strong>{{money(state.portfolio.book_equity)}}</strong><small>Без рыночной переоценки</small></div>
-        <div class="metric"><span><BriefcaseBusiness :size="15"/> Доступно для покупок</span><strong>{{money(state.portfolio.buying_power)}}</strong><small>С учётом резервов</small></div>
-        <div class="metric"><span><Activity :size="15"/> Позиции</span><strong>{{state.portfolio.positions.length}}</strong><small>На виртуальном счёте</small></div>
+        <div class="metric"><span><Wallet :size="15"/> {{isBcs?'Капитал':'Капитал по учёту'}}</span><strong>{{money(state.portfolio.book_equity)}}</strong><small>{{isBcs?'Общий капитал не получен':'Без рыночной переоценки'}}</small></div>
+        <div class="metric"><span><BriefcaseBusiness :size="15"/> Доступно для покупок</span><strong>{{money(state.portfolio.buying_power)}}</strong><small>{{isBcs?'Лимиты не получены':'С учётом резервов'}}</small></div>
+        <div class="metric"><span><Activity :size="15"/> Позиции</span><strong>{{state.portfolio.positions.length}}</strong><small>{{isBcs?'Из портфеля БКС':'На виртуальном счёте'}}</small></div>
         <div class="metric"><span><Users :size="15"/> Совет</span><strong>{{messages.length}} / 6</strong><small>{{active?.message||(messages.length?'Цикл завершён':'Ожидает запуска')}}</small></div>
       </div>
       <div class="council-grid">
@@ -121,7 +142,7 @@ onUnmounted(()=>{if(timer)clearInterval(timer)})
             <span :class="['avatar',a.id]"><component :is="iconFor(a.id)" :size="23"/></span>
             <span class="agent-text"><strong>{{a.name}}</strong><span>{{a.role}}</span><span :class="['agent-status',{'speaking':agentStatus(a.id)==='Работает','done':agentStatus(a.id)==='Ответил'}]"><i/>{{agentStatus(a.id)}}</span></span>
           </button>
-          <div class="team-foot"><ShieldCheck :size="16"/> Решения выполняются только на Счёте 1</div>
+          <div class="team-foot"><ShieldCheck :size="16"/> {{isBcs?'БКС — только анализ':'Решения выполняются только на Счёте 1'}}</div>
         </aside>
         <section class="pane discussion" aria-label="Дискуссия агентов">
           <div class="pane-head"><h2><MessageSquare :size="18"/> Дискуссия</h2><span class="u-muted">{{selectedRun?'Архив':active?'В процессе':'Текущий цикл'}}</span></div>
@@ -161,12 +182,12 @@ onUnmounted(()=>{if(timer)clearInterval(timer)})
           </section>
           <section class="pane portfolio">
             <div class="pane-head"><h2><Wallet :size="17"/> Портфель</h2><RouterLink :to="{name:'accounts'}" class="text-btn" title="Открыть счёт"><ArrowUpRight :size="17"/></RouterLink></div>
-            <div class="weight-line"><span>Деньги</span><strong>{{percent(cashWeight)}}</strong></div>
+            <div v-if="!isBcs" class="weight-line"><span>Деньги</span><strong>{{percent(cashWeight)}}</strong></div>
             <ElProgress v-if="cashWeight!==null" :percentage="Math.min(100,Math.max(0,cashWeight*100))" :show-text="false"/>
-            <div class="portfolio-tabs"><button v-for="t in [{id:'positions',label:'Позиции'},{id:'orders',label:'Заявки'},{id:'fills',label:'Сделки'}] as const" :key="t.id" :aria-pressed="rightTab===t.id" @click="rightTab=t.id">{{t.label}}</button></div>
+            <div class="portfolio-tabs"><button v-for="t in (isBcs?[{id:'positions',label:'Позиции'}]:[{id:'positions',label:'Позиции'},{id:'orders',label:'Заявки'},{id:'fills',label:'Сделки'}]) as {id:'positions'|'orders'|'fills';label:string}[]" :key="t.id" :aria-pressed="rightTab===t.id" @click="rightTab=t.id">{{t.label}}</button></div>
             <template v-if="rightTab==='positions'">
-              <div v-if="!state.portfolio.positions.length" class="side-empty">Открытых позиций нет</div>
-              <div v-for="p in state.portfolio.positions" :key="p.ticker||p.book_value" class="portfolio-row"><div><strong>{{p.ticker||'—'}}</strong><small>{{p.quantity}} шт. · {{p.mixed?'Ручные/смешанные':'AI: '+p.ai_quantity+' шт.'}}</small></div><div class="end"><strong>{{percent(p.weight)}}</strong><small>{{money(p.book_value)}}</small></div></div>
+              <div v-if="!state.portfolio.positions.length" class="side-empty">{{state.portfolio.available?'Открытых позиций нет':'Портфель недоступен'}}</div>
+              <div v-for="(p,i) in state.portfolio.positions" :key="i" class="portfolio-row"><div><strong>{{p.ticker||'—'}}</strong><small>{{p.quantity}} шт. · {{isBcs?p.term||'БКС':p.mixed?'Ручные/смешанные':'AI: '+p.ai_quantity+' шт.'}}</small></div><div class="end"><strong>{{percent(p.weight)}}</strong><small>{{money(p.book_value)}}</small></div></div>
             </template>
             <template v-else-if="rightTab==='orders'">
               <div v-if="!state.portfolio.orders.length" class="side-empty">Заявок AI нет</div>
@@ -191,7 +212,7 @@ onUnmounted(()=>{if(timer)clearInterval(timer)})
   </div>
 </template>
 <style scoped>
-.council{max-width:1800px;margin:0 auto;width:100%;gap:16px}
+.account-switch{display:flex;gap:6px;flex-wrap:wrap}.account-switch button{display:flex;align-items:center;gap:8px;flex:1;min-width:135px;padding:10px 12px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;cursor:pointer}.account-switch button[aria-pressed=true]{color:var(--primary);background:var(--selected);border-color:var(--primary)}.account-switch small{color:var(--muted);margin-left:auto;font-size:11px}.notice>div{flex:1;min-width:0}.council{max-width:1800px;margin:0 auto;width:100%;gap:16px}
 .council-head,.head-title,.head-actions,.pane-head,.metric span,.message-head,.opinion-head,.decision-title,.weight-line,.settings-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .council-head,.pane-head,.decision-title,.weight-line{justify-content:space-between}
 .head-title{gap:12px}.head-title h1{font-size:25px;margin:0 0 3px}.head-title p{margin:0}

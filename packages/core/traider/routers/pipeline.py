@@ -31,7 +31,7 @@ from ..dto import ApiModel, StrictRequest
 from ..errors import FieldError, NotFoundError, ValidationError
 from ..research import features as F
 from ..research import warmup as W
-from ..research.registry import ALGORITHM_CATALOG
+from ..research.registry import ALGORITHM_CATALOG, catalog_status, catalog_reason
 
 router = APIRouter(tags=["pipeline"])
 
@@ -293,8 +293,8 @@ def algorithm_schemas() -> AlgorithmCatalogDto:
                 label=spec.label,
                 family=spec.family,
                 task=spec.task,
-                status=spec.status,
-                reason=spec.reason,
+                status=catalog_status(spec),
+                reason=catalog_reason(spec),
                 requires=list(spec.requires),
                 dependencies_available=not missing,
                 missing=missing,

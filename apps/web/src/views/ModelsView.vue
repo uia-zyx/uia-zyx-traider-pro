@@ -158,20 +158,21 @@ const pnlBars = computed(() =>
 /* ---------------------------------------------------------------- filter */
 
 const STATUS_OPTIONS = [
-  { label: 'Все статусы', value: null as string | null },
+  { label: 'Рабочий список', value: null as string | null },
   { label: 'Кандидат', value: 'candidate' },
   { label: 'Проверена', value: 'validated' },
   { label: 'Отклонена', value: 'rejected' },
   { label: 'Допущена к виртуальной торговле', value: 'approved_paper' },
   { label: 'Ведущая модель', value: 'paper_champion' },
   { label: 'Приостановлена', value: 'suspended' },
+  { label: 'Архив', value: 'archived' },
 ]
 
 const statusFilter = ref<string | null>(null)
 
 const filteredRows = computed(() => {
   const items = modelRows.value
-  if (!statusFilter.value) return items
+  if (!statusFilter.value) return items.filter(model=>model.status!=='archived')
   return items.filter((model) => model.status === statusFilter.value)
 })
 
@@ -184,6 +185,7 @@ const STATUS_LABELS: Record<string, string> = {
   approved_paper: 'допущена к виртуальной торговле',
   paper_champion: 'ведущая модель',
   suspended: 'приостановлена',
+  archived: 'архив',
 }
 
 function statusLabel(status: string): string {

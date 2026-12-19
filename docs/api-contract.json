@@ -1883,6 +1883,18 @@
     }
    }
   },
+  "/api/v1/ai/bcs/refresh": {
+   "post": {
+    "summary": "Обновить портфель БКС для совета",
+    "params": [],
+    "requestBody": null,
+    "response": {
+     "additionalProperties": true,
+     "type": "object",
+     "title": "Response Refresh Bcs Api V1 Ai Bcs Refresh Post"
+    }
+   }
+  },
   "/api/v1/ai/scan": {
    "post": {
     "summary": "Запустить команду анализа",
@@ -4352,6 +4364,15 @@
   },
   "AiNewsConfig": {
    "properties": {
+    "account": {
+     "type": "string",
+     "enum": [
+      "paper",
+      "bcs"
+     ],
+     "title": "Account",
+     "default": "paper"
+    },
     "monitoring": {
      "type": "boolean",
      "title": "Monitoring",

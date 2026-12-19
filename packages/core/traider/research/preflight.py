@@ -305,6 +305,10 @@ def run_preflight(
 
     # -- algorithm availability ------------------------------------------
     for algorithm_id in algorithms:
+        from .registry import RETIRED_ALGORITHMS
+        if algorithm_id in RETIRED_ALGORITHMS:
+            errors.append(Issue(code="algorithm_retired",message=f"{algorithm_id}: {RETIRED_ALGORITHMS[algorithm_id]}",field="algorithm"))
+            continue
         spec = get_algorithm(algorithm_id)
         if spec is None:
             errors.append(

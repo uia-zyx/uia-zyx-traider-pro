@@ -166,6 +166,9 @@ def _row_to_model(row: Any, *, approvals: list[dict[str, Any]] | None = None) ->
     metrics_payload = _json_dict(data.get("metrics"))
     checkpoint_payload = _json_dict(data.get("checkpoint"))
     warnings: list[str] = []
+    from ..research.registry import RETIRED_ALGORITHMS
+    if data["algorithm"] in RETIRED_ALGORITHMS:
+        warnings.append(RETIRED_ALGORITHMS[data["algorithm"]])
     if str(data.get("checkpoint_kind")) == "warm_restart":
         warnings.append(
             "Точное восстановление невозможно: модель помечена как warm_restart и требует переобучения"
@@ -176,7 +179,7 @@ def _row_to_model(row: Any, *, approvals: list[dict[str, Any]] | None = None) ->
         name=str(data["name"]),
         algorithm=str(data["algorithm"]),
         dataset=str(data.get("dataset") or ""),
-        status=str(data.get("status") or "candidate"),
+        status="archived" if data["algorithm"] in RETIRED_ALGORITHMS else str(data.get("status") or "candidate"),
         checkpoint_kind=str(data.get("checkpoint_kind") or "exact"),
         metrics=ModelMetricsDto(
             cv=_json_dict(metrics_payload.get("cv")),
@@ -208,8 +211,11 @@ def models_index(
 ) -> ModelListDto:
     offset = _offset(cursor)
     db = get_databases().models
-    where = "WHERE status=?" if status else ""
-    params: tuple[Any, ...] = (status,) if status else ()
+    from ..research.registry import RETIRED_ALGORITHMS
+    retired=tuple(RETIRED_ALGORITHMS)
+    marks=",".join("?" for _ in retired)
+    where = f"WHERE algorithm IN ({marks})" if status=="archived" else f"WHERE status=? AND algorithm NOT IN ({marks})" if status else ""
+    params: tuple[Any, ...] = retired if status=="archived" else (status,*retired) if status else ()
     total = int(db.scalar(f"SELECT COUNT(*) FROM models {where}", params) or 0)
     rows = db.query_all(
         f"SELECT * FROM models {where} ORDER BY created_at DESC, model_id DESC LIMIT ? OFFSET ?",
@@ -228,8 +234,11 @@ def models_index(
 def paper_champion() -> ChampionDto:
     """The single model approved for paper trading, if any."""
     db = get_databases().models
+    from ..research.registry import RETIRED_ALGORITHMS
+    retired=tuple(RETIRED_ALGORITHMS)
+    marks=",".join("?" for _ in retired)
     row = db.query_one(
-        "SELECT * FROM models WHERE status='paper_champion' ORDER BY updated_at DESC LIMIT 1"
+        f"SELECT * FROM models WHERE status='paper_champion' AND algorithm NOT IN ({marks}) ORDER BY updated_at DESC LIMIT 1", retired
     )
     if row is None:
         return ChampionDto(
@@ -285,6 +294,9 @@ def validate_model(model_id: str) -> ValidationResultDto:
     checks: list[GateCheckDto] = []
     blockers: list[str] = []
     warnings: list[str] = []
+    from ..research.registry import RETIRED_ALGORITHMS
+    if data["algorithm"] in RETIRED_ALGORITHMS:
+        blockers.append(RETIRED_ALGORITHMS[data["algorithm"]])
 
     fold_count = int(cv.get("fold_count") or 0)
     checks.append(
@@ -486,6 +498,8 @@ def approve_model(
     reason = (payload.reason or "").strip() or "Допуск к виртуальной торговле"
     actor = (payload.actor or "").strip() or "local-operator"
     row = _load_model(model_id)
+    from ..research.registry import require_active_algorithm
+    require_active_algorithm(str(row["algorithm"]))
     status = str(row["status"])
     # ``candidate`` used to be admissible here, so a model could reach
     # ``approved_paper`` without ever passing the gate. Approval now requires the
@@ -536,6 +550,8 @@ def approve_model(
 def promote_paper_champion(model_id: str) -> ChampionDto:
     """Atomically demote the previous champion and promote this model."""
     row = _load_model(model_id)
+    from ..research.registry import require_active_algorithm
+    require_active_algorithm(str(row["algorithm"]))
     status = str(row["status"])
     if status not in {"approved_paper", "paper_champion"}:
         raise ConflictError(

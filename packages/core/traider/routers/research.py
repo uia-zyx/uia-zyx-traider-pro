@@ -27,7 +27,7 @@ from ..research import presets as RESEARCH_PRESETS
 from ..research import protocol as P
 from ..research import trainer as trainer_module
 from ..research.preflight import DatasetFacts, run_preflight
-from ..research.registry import ALGORITHM_CATALOG, available_algorithms
+from ..research.registry import ALGORITHM_CATALOG, available_algorithms, catalog_status, require_active_algorithm
 
 router = APIRouter(prefix="/api/v1/research", tags=["research"])
 
@@ -197,7 +197,7 @@ def research_index() -> ResearchIndexDto:
             AlgorithmLinkDto(
                 algorithm_id=entry.algorithm_id,
                 href="/api/v1/catalog/algorithm-schemas",
-                status="available" if entry.algorithm_id in available else entry.status,
+                status="available" if entry.algorithm_id in available else catalog_status(entry),
             )
             for entry in ALGORITHM_CATALOG
         ],

@@ -87,18 +87,18 @@ def ready() -> ReadyResponse:
 @router.get("/api/capabilities", response_model=CapabilitiesResponse, summary="Feature flags")
 def capabilities() -> CapabilitiesResponse:
     settings = get_settings()
-    from ..research.registry import ALGORITHM_CATALOG
+    from ..research.registry import ALGORITHM_CATALOG, catalog_status, catalog_reason
 
     from ..research.rl import gpu_available
 
-    available = [entry.algorithm_id for entry in ALGORITHM_CATALOG if entry.status == "available"]
+    available = [entry.algorithm_id for entry in ALGORITHM_CATALOG if catalog_status(entry) == "available"]
     return CapabilitiesResponse(
         environment=settings.environment,
         market="MOEX",
         broker="BCS",
         live_trading=False,
         live_reason=(
-            "Реальный режим закрыт до подтверждения официального API БКС, прав доступа и сверки"
+            "Реальный режим закрыт до проверки прав доступа, адаптера исполнения и сверки БКС"
         ),
         algorithms=[entry.algorithm_id for entry in ALGORITHM_CATALOG],
         available_algorithms=available,
@@ -125,15 +125,15 @@ def capabilities() -> CapabilitiesResponse:
 
 @router.get("/api/algorithms", response_model=list[AlgorithmEntry], summary="Algorithm catalog")
 def algorithms() -> list[AlgorithmEntry]:
-    from ..research.registry import ALGORITHM_CATALOG
+    from ..research.registry import ALGORITHM_CATALOG, catalog_status, catalog_reason
 
     return [
         AlgorithmEntry(
             algorithm_id=entry.algorithm_id,
             label=entry.label,
             family=entry.family,
-            status=entry.status,
-            reason=entry.reason,
+            status=catalog_status(entry),
+            reason=catalog_reason(entry),
             requires=list(entry.requires),
         )
         for entry in ALGORITHM_CATALOG

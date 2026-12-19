@@ -12,6 +12,7 @@ import threading
 from datetime import datetime, timedelta, UTC
 from decimal import Decimal, ROUND_FLOOR, ROUND_CEILING
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
@@ -33,6 +34,7 @@ BATCH = 6
 
 class AiNewsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    account: Literal["paper", "bcs"] = "paper"
     monitoring: bool = False
     paper: bool = False
     all_market: bool = False
@@ -58,10 +60,14 @@ def save_config(value: AiNewsConfig) -> AiNewsConfig:
         raise ValidationError("Некорректный тикер")
     if value.monitoring and not (value.all_market or tickers):
         raise ValidationError("Выберите бумаги или весь рынок")
+    if value.paper and value.account != "paper":
+        raise ValidationError("Автоматические заявки БКС не разрешены")
     if value.paper and not value.monitoring:
         raise ValidationError("Для автоматических заявок включите мониторинг")
     value = value.model_copy(update={"tickers": tickers})
     with LOCK:
+        if config().account != value.account and any(j["kind"]=="ai_news_scan" for j in get_job_manager().active()):
+            raise BusyError("Дождитесь завершения совета перед сменой счёта")
         path = _path()
         temp = path.with_suffix(".tmp")
         temp.write_text(value.model_dump_json(), encoding="utf-8")
@@ -295,15 +301,25 @@ def scan(ctx: JobContext) -> dict:
         raise BusyError("Новостной анализ уже выполняется")
     try:
         from .ai_council import deliberate, consensus, portfolio_snapshot
-        value=config();rows=market_rows(value)
+        value=config()
+        if getattr(ctx,"request",{}).get("account","paper")!=value.account:
+            raise ValidationError("Счёт совета изменился с момента постановки задачи")
+        rows=market_rows(value)
         if not rows:raise ValidationError("Нет выбранных активных бумаг в справочнике MOEX")
-        portfolio=portfolio_snapshot()
-        owned={p["ticker"] for p in portfolio["positions"] if p["ai_quantity"]>0}
+        if value.account == "bcs":
+            from .bcs_read import snapshot
+            portfolio=snapshot(refresh=True)
+            if not portfolio["available"]:
+                raise ProviderUnavailableError(portfolio["reason"])
+        else:
+            portfolio=portfolio_snapshot()
+        owned={p["ticker"] for p in portfolio["positions"] if p["ai_quantity"]>0 or value.account=="bcs"}
         # Always review some existing AI holdings, while reserving slots for new candidates.
         held=[r for r in rows if r["secid"] in owned]
         held_ids={r["secid"] for r in held}
         rotation=[r for r in rows if r["secid"] not in held_ids]
-        previous,_=get_job_manager().list(kind="ai_news_scan",status="succeeded",limit=1)
+        previous,_=get_job_manager().list(kind="ai_news_scan",status="succeeded",limit=100)
+        previous=[j for j in previous if (j.get("result") or {}).get("account","paper")==value.account]
         offset=int((previous[0].get("result") or {}).get("next_cursor",0)) if previous else 0
         # Rotate both held and new assets so an oversized portfolio does not starve.
         nheld=min(len(held),3 if rotation else BATCH)
@@ -318,14 +334,15 @@ def scan(ctx: JobContext) -> dict:
         valid_weights=sum(d.target_weight for d in decisions)<=1.000001
         with LOCK:
             current=config();unchanged=current==value
-            if current.paper and unchanged:fills=settle_pending()
+            if value.account=="paper" and current.account=="paper" and current.paper and unchanged:fills=settle_pending()
             sent=0
             for d in sorted(decisions,key=lambda d:(d.action!="sell",-d.confidence)):
                 allowed,reason,votes=consensus(d,council["members"],sources,tickers,utc_now())
                 if not valid_weights:allowed=False;reason="Сумма целевых долей превышает 100%"
                 action={"status":"analysis","reason":"Только анализ"}
                 if not allowed:action={"status":"blocked","reason":reason}
-                elif current.paper and not unchanged:action={"status":"blocked","reason":"Настройки изменились во время анализа"}
+                elif not unchanged:action={"status":"blocked","reason":"Настройки изменились во время анализа"}
+                elif value.account=="bcs":action={"status":"analysis","reason":"БКС: аналитическое предложение, отправка заявки недоступна"}
                 elif current.paper and sent>=3:action={"status":"blocked","reason":"Лимит трёх заявок за цикл"}
                 elif current.paper:
                     try:
@@ -335,7 +352,7 @@ def scan(ctx: JobContext) -> dict:
                     except TraiderError as exc:
                         action={"status":"blocked","reason":exc.message}
                 results.append({**d.model_dump(),"approved":allowed,"consensus_reason":reason,"votes":votes,"execution":action})
-        return {"news":council["news"],"sources":sources,"discussion":council["discussion"],"market":council["market"],"decisions":results,"fills":fills,
+        return {"account":value.account,"news":council["news"],"sources":sources,"discussion":council["discussion"],"market":council["market"],"decisions":results,"fills":fills,
                 "tickers":sorted(tickers),"total_tickers":len(rows),"next_cursor":next_cursor}
     finally:
         SCAN_LOCK.release()
@@ -348,7 +365,11 @@ def enqueue() -> dict:
             raise BusyError("Новостной анализ уже в очереди")
         if not provider()["configured"]:
             raise ProviderUnavailableError("Задайте OPENAI_API_KEY на сервере")
-        return manager.submit("ai_news_scan",{},priority=100)
+        value=config()
+        if value.account=="bcs":
+            from .bcs_read import configured
+            if not configured():raise ProviderUnavailableError("Задайте BCS_REFRESH_TOKEN на сервере")
+        return manager.submit("ai_news_scan",{"account":value.account},priority=100)
 
 
 def scheduled() -> dict:

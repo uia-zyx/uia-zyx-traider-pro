@@ -401,6 +401,34 @@ ALGORITHM_CATALOG: tuple[AlgorithmSpec, ...] = (
 )
 
 
+# Historical adapters remain importable for reproducibility. Only the product
+# admission layer is retired; existing checkpoints and reports are preserved.
+RETIRED_ALGORITHMS = {
+    "SAC": "Архив: −40,90% на контрольном периоде, оборот 355×",
+    "TD3": "Архив: отрицательный контрольный результат, преимущество не доказано",
+    "ElasticNet": "Архив: нет сделок в контрольном эксперименте",
+    "Huber": "Архив: нет сделок в контрольном эксперименте",
+    "Quantile": "Архив: нет сделок в контрольном эксперименте",
+    "RandomForest": "Архив: нет сделок в контрольном эксперименте",
+    "ExtraTrees": "Архив: нет сделок в контрольном эксперименте",
+    "HistGradientBoosting": "Архив: нет сделок в контрольном эксперименте",
+}
+
+
+def require_active_algorithm(algorithm_id: str) -> None:
+    from ..errors import ValidationError
+    if algorithm_id in RETIRED_ALGORITHMS:
+        raise ValidationError(f"{algorithm_id}: {RETIRED_ALGORITHMS[algorithm_id]}", code="algorithm_retired")
+
+
+def catalog_status(spec: AlgorithmSpec) -> str:
+    return "archived" if spec.algorithm_id in RETIRED_ALGORITHMS else spec.status
+
+
+def catalog_reason(spec: AlgorithmSpec) -> str:
+    return RETIRED_ALGORITHMS.get(spec.algorithm_id, spec.reason)
+
+
 def get_algorithm(algorithm_id: str) -> AlgorithmSpec | None:
     for spec in ALGORITHM_CATALOG:
         if spec.algorithm_id == algorithm_id:
@@ -409,12 +437,12 @@ def get_algorithm(algorithm_id: str) -> AlgorithmSpec | None:
 
 
 def available_algorithms() -> list[AlgorithmSpec]:
-    return [spec for spec in ALGORITHM_CATALOG if spec.status == "available"]
+    return [spec for spec in ALGORITHM_CATALOG if catalog_status(spec) == "available"]
 
 
 def algorithms_by_task(task: str) -> list[AlgorithmSpec]:
     """Models the UI may offer after the user picks a task."""
-    return [spec for spec in ALGORITHM_CATALOG if spec.task == task]
+    return [spec for spec in ALGORITHM_CATALOG if spec.task == task and catalog_status(spec)=="available"]
 
 
 def dependency_available(module: str) -> bool:

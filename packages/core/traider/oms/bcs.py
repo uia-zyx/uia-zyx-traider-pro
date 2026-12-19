@@ -32,9 +32,8 @@ from ..timeutil import utc_now_iso
 CONNECTION_STATUSES: Final[tuple[str, ...]] = ("unconfigured", "disabled")
 
 PROVIDER_UNAVAILABLE_MESSAGE: Final[str] = (
-    "Официальный API БКС не подтверждён: подключение к брокеру и реальная торговля "
-    "недоступны. Не вводите адреса и ключи вручную — это не будет работать и может "
-    "привести к ошибочным выводам о готовности системы."
+    "Документация БКС опубликована, но торговое подключение и сверка исполнения не проверены. "
+    "Для чтения портфеля в AI-совете задайте серверный BCS_REFRESH_TOKEN. Реальная торговля закрыта."
 )
 
 CREDENTIALS_MESSAGE: Final[str] = (
@@ -277,6 +276,8 @@ def capabilities() -> dict[str, Any]:
         "live_available": False,
         "sandbox_available": False,
         "official_api_confirmed": False,
+        "official_docs": "https://trade-api.bcs.ru/",
+        "ai_portfolio_read": True,
         "message": PROVIDER_UNAVAILABLE_MESSAGE,
         "required_before_live": [
             "официальный API и документация",

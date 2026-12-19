@@ -13,6 +13,7 @@ services:
       JOBS_DB: /var/lib/traider/jobs.sqlite3
       MODELS_DB: /var/lib/traider/models.sqlite3
       MARKET_DB: /var/lib/traider/market.sqlite3
+      BCS_REFRESH_TOKEN: ${BCS_REFRESH_TOKEN:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       TRAIDER_AI_MODEL: ${TRAIDER_AI_MODEL:-gpt-6.3-astra}
       TRAIDER_AI_BASE_URL: ${TRAIDER_AI_BASE_URL:-https://api.openai.com/v1}
@@ -92,6 +93,7 @@ services:
     working_dir: /src
     command: [uvicorn, traider.api:app, --host, 0.0.0.0, --port, '8000']
     environment:
+      BCS_REFRESH_TOKEN: ${BCS_REFRESH_TOKEN:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       TRAIDER_AI_MODEL: ${TRAIDER_AI_MODEL:-gpt-6.3-astra}
       TRAIDER_AI_BASE_URL: ${TRAIDER_AI_BASE_URL:-https://api.openai.com/v1}

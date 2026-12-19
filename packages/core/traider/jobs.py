@@ -295,6 +295,16 @@ class JobManager:
         resume_of: str | None = None,
     ) -> dict[str, Any]:
         meta = kind_of(kind)
+        if kind in {"rl_train", "train_experiment"}:
+            from .research.registry import require_active_algorithm
+            raw = request or {}
+            names = raw.get("algorithms") or [raw.get("algorithm")]
+            if isinstance(names, list):
+                for name in names:
+                    if isinstance(name, str):
+                        require_active_algorithm(name)
+            if isinstance(raw.get("algorithm"), str):
+                require_active_algorithm(raw["algorithm"])
         job = new_job_id()
         now = utc_now_iso()
         payload = json.dumps(request or {}, ensure_ascii=False, default=str)

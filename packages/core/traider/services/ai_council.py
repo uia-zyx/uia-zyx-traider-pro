@@ -57,8 +57,8 @@ def portfolio_snapshot() -> dict:
 def compact_portfolio(snapshot:dict) -> dict:
     """Only coarse relative exposure leaves the local server, no orders, amounts or account IDs."""
     equity=Decimal(snapshot["book_equity"] or 0)
-    return {"cash_fraction":round(float(Decimal(snapshot["cash"] or 0)/equity),3) if equity>0 else None,
-            "positions":[{"ticker":p["ticker"],"weight":round(p["weight"],3) if p["weight"] is not None else None,"ai_owned":p["ai_quantity"]>0,"mixed":p["mixed"]} for p in snapshot["positions"] if p["ticker"]]}
+    return {"account":snapshot.get("account","paper"),"cash_fraction":round(float(Decimal(snapshot["cash"] or 0)/equity),3) if equity>0 else None,
+            "positions":[{"ticker":p["ticker"],"weight":round(p["weight"],3) if p["weight"] is not None else None,"ai_owned":p["ai_quantity"]>0,"mixed":p["mixed"],"term":p.get("term")} for p in snapshot["positions"] if p["ticker"]]}
 
 def market_context(batch:list[dict]) -> list[dict]:
     now=utc_now();result=[]
@@ -147,6 +147,6 @@ def deliberate(ctx,batch,portfolio):
     run("technical","technical",.22,"Оцени только доступные рыночные метрики: свежесть, импульс, диапазон и относительный объём. Независимый взгляд; без выдуманных индикаторов.")
     run("catalyst","catalyst",.38,"Оцени катализаторы, качество источников и ожидаемое направление. Независимый взгляд; не копируй технический анализ.")
     run("critic","critic",.52,"Оспорь предложения: укажи встречные факты, издержки и слабые места. Можешь согласиться, возразить или выбрать hold.",{"opinions":opinions("technical","catalyst")})
-    run("portfolio","portfolio",.66,"Выбери только обоснованные бумаги. target_weight — целевая доля всего виртуального портфеля 0..1, не размер заявки. Сумма целевых долей <=1; учитывай уже имеющиеся позиции и денежную долю. Для buy цель выше текущей доли, sell — ниже. Не меняй чужие позиции.",{"opinions":opinions("technical","catalyst","critic"),"portfolio":compact_portfolio(portfolio)},True)
+    run("portfolio","portfolio",.66,"Выбери только обоснованные бумаги. target_weight — целевая доля всего виртуального портфеля 0..1, не размер заявки. Сумма целевых долей <=1; учитывай уже имеющиеся позиции и денежную долю. Для buy цель выше текущей доли, sell — ниже. Для виртуального счёта не меняй чужие позиции. Для БКС только аналитические предложения, исполнитель недоступен.",{"opinions":opinions("technical","catalyst","critic"),"portfolio":compact_portfolio(portfolio)},True)
     run("risk","risk",.80,"Проверь целевые веса, разногласия, ликвидность, свежесть, подтверждение событий. Одобри направление только при достаточном основании, иначе hold (вето).",{"opinions":opinions("technical","catalyst","critic","portfolio"),"portfolio":compact_portfolio(portfolio)})
     return {"news":news,"sources":sources,"discussion":discussion,"market":market,"plans":members["portfolio"],"members":members}

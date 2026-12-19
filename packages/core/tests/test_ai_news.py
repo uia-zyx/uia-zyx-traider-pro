@@ -111,3 +111,42 @@ def test_council_portfolio_privacy():
     compact=compact_portfolio(snapshot)
     assert compact["positions"][0]["weight"]==.25
     assert "750000" not in str(compact) and "250000" not in str(compact)
+
+def test_bcs_read_only_account_selection(client,monkeypatch):
+    from traider.services import bcs_read
+    monkeypatch.delenv("BCS_REFRESH_TOKEN",raising=False)
+    assert client.post("/api/v1/ai/settings",json={"account":"bcs","monitoring":True,"paper":True,"all_market":True}).status_code>=400
+    assert client.post("/api/v1/ai/settings",json={"account":"bcs","all_market":True}).status_code==200
+    s=client.get("/api/v1/ai/status").json()
+    assert s["config"]["account"]=="bcs"
+    assert not s["portfolio"]["available"] and not s["bcs"]["configured"]
+    assert s["portfolio"]["book_equity"] is None
+    assert client.post("/api/v1/ai/bcs/refresh").json()["available"] is False
+    result=bcs_read.normalize({"positions":[{"ticker":"SBER","quantity":100,"currentValueRub":30000,"portfolioShare":15,"term":"T1","agreementId":"private-id"}]})
+    assert result["positions"][0]["weight"]==.15
+    assert result["positions"][0]["book_value"]=="30000"
+    assert "private-id" not in str(result)
+
+def test_bcs_http_read_scope(monkeypatch):
+    from traider.services import bcs_read as b
+    calls=[]
+    class Client:
+        def __init__(self,**kwargs):assert kwargs["follow_redirects"] is False
+        def __enter__(self):return self
+        def __exit__(self,*args):pass
+        def post(self,url,**kwargs):
+            calls.append(("POST",url))
+            assert url==b.AUTH and kwargs["data"]["client_id"]=="trade-api-read"
+            return SimpleNamespace(raise_for_status=lambda:None,json=lambda:{"access_token":"access-secret","expires_in":86400})
+        def get(self,url,**kwargs):
+            calls.append(("GET",url))
+            assert url==b.PORTFOLIO and kwargs["headers"]["Authorization"]=="Bearer access-secret"
+            return SimpleNamespace(raise_for_status=lambda:None,json=lambda:{"positions":[]})
+    monkeypatch.setenv("BCS_REFRESH_TOKEN","refresh-test-secret")
+    monkeypatch.setattr(b.httpx,"Client",Client)
+    assert b.snapshot(refresh=True)["available"]
+    assert len(calls)==2
+    assert "secret" not in str(b.snapshot())
+    assert len(calls)==2
+    monkeypatch.delenv("BCS_REFRESH_TOKEN")
+    assert not b.snapshot()["available"]
