@@ -1,0 +1,3 @@
+[submodule "vkr-class"]
+    path = vkr-class
+    url = https://github.com/alex-chaplygin/vkr-class.git

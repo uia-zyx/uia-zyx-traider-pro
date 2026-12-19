@@ -12,6 +12,7 @@
  * содержит те же числа, что на экране, — иначе отчёт нельзя проверить.
  */
 import { computed, ref } from 'vue'
+import research from '@/data/research-summary.json'
 import { Button } from '@/components/design'
 import { DataTable } from '@/components/design'
 import { Column } from '@/components/design'
@@ -229,6 +230,22 @@ function selectRun(value: string | null): void {
       <p class="reports__eyebrow u-muted">Отчётность</p>
       <h1 class="reports__title">Отчёты</h1>
     </header>
+
+    <GlassPanel>
+      <details class="research-archive">
+        <summary>Архив исследований доходности · январь–август 2026</summary>
+        <p class="u-muted">30 бумаг, ранее исследованные данные. Месяцы без сделок не считаются прибыльными. Составной результат, не непрерывный счёт. Ни одна стратегия не допущена по этим исследованиям.</p>
+        <div class="research-scroll">
+          <table>
+            <thead><tr><th>Метод</th><th>Чистыми</th><th>Двойные издержки</th><th>Активных месяцев</th><th>Исполнений</th><th>Цель ≥ 10%</th></tr></thead>
+            <tbody><tr v-for="study in research" :key="study.source">
+              <td>{{ study.label }}</td><td>{{ formatPercent(study.net) }}</td><td>{{ formatPercent(study.stress) }}</td>
+              <td>{{ study.active }}/8</td><td>{{ formatNumber(study.fills, 0) }}</td><td>{{ study.target }}/8</td>
+            </tr></tbody>
+          </table>
+        </div>
+      </details>
+    </GlassPanel>
 
     <div class="reports__metrics">
       <div class="reports__metric">
@@ -501,4 +518,10 @@ function selectRun(value: string | null): void {
 .reports__tag {
   white-space: nowrap;
 }
+
+.research-archive summary { cursor: pointer; font-weight: 600; }
+.research-archive p { margin: 10px 0; }
+.research-scroll { overflow-x: auto; }
+.research-scroll table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.research-scroll th, .research-scroll td { padding: 8px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--el-border-color); }
 </style>
