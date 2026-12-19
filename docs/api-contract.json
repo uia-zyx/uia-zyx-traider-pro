@@ -3844,6 +3844,29 @@
     }
    }
   },
+  "/api/v1/research/margin-study": {
+   "get": {
+    "summary": "Margin Study",
+    "params": [
+     {
+      "name": "leverage",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 5,
+       "minimum": 1,
+       "default": 1,
+       "title": "Leverage"
+      }
+     }
+    ],
+    "requestBody": null,
+    "response": {
+     "$ref": "#/components/schemas/MarginStudyDto"
+    }
+   }
+  },
   "/api/v1/research/preflight": {
    "post": {
     "summary": "Проверить конфигурацию обучения до запуска",
@@ -9279,6 +9302,135 @@
     "total"
    ],
    "title": "ManifestListDto"
+  },
+  "MarginScenarioDto": {
+   "properties": {
+    "leverage": {
+     "type": "integer",
+     "title": "Leverage"
+    },
+    "net": {
+     "type": "number",
+     "title": "Net"
+    },
+    "stress_net": {
+     "type": "number",
+     "title": "Stress Net"
+    },
+    "max_drawdown": {
+     "type": "number",
+     "title": "Max Drawdown"
+    },
+    "fills": {
+     "type": "integer",
+     "title": "Fills"
+    },
+    "interest": {
+     "type": "number",
+     "title": "Interest"
+    },
+    "liquidations": {
+     "type": "integer",
+     "title": "Liquidations"
+    },
+    "target_months": {
+     "type": "integer",
+     "title": "Target Months"
+    },
+    "diagnostic_net": {
+     "type": "number",
+     "title": "Diagnostic Net"
+    },
+    "diagnostic_drawdown": {
+     "type": "number",
+     "title": "Diagnostic Drawdown"
+    },
+    "diagnostic_fills": {
+     "type": "integer",
+     "title": "Diagnostic Fills"
+    },
+    "diagnostic_interest": {
+     "type": "number",
+     "title": "Diagnostic Interest"
+    },
+    "diagnostic_liquidations": {
+     "type": "integer",
+     "title": "Diagnostic Liquidations"
+    },
+    "months": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array",
+     "title": "Months"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "leverage",
+    "net",
+    "stress_net",
+    "max_drawdown",
+    "fills",
+    "interest",
+    "liquidations",
+    "target_months",
+    "diagnostic_net",
+    "diagnostic_drawdown",
+    "diagnostic_fills",
+    "diagnostic_interest",
+    "diagnostic_liquidations",
+    "months"
+   ],
+   "title": "MarginScenarioDto"
+  },
+  "MarginStudyDto": {
+   "properties": {
+    "research_only": {
+     "type": "boolean",
+     "title": "Research Only"
+    },
+    "period": {
+     "type": "string",
+     "title": "Period"
+    },
+    "symbols": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "title": "Symbols"
+    },
+    "annual_rate": {
+     "type": "number",
+     "title": "Annual Rate"
+    },
+    "maintenance": {
+     "type": "number",
+     "title": "Maintenance"
+    },
+    "initial_capital": {
+     "type": "number",
+     "title": "Initial Capital"
+    },
+    "result": {
+     "$ref": "#/components/schemas/MarginScenarioDto"
+    }
+   },
+   "additionalProperties": false,
+   "type": "object",
+   "required": [
+    "research_only",
+    "period",
+    "symbols",
+    "annual_rate",
+    "maintenance",
+    "initial_capital",
+    "result"
+   ],
+   "title": "MarginStudyDto"
   },
   "MarketStatusDto": {
    "properties": {

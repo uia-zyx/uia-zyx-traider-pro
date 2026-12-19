@@ -1,0 +1,1833 @@
+{
+  "research_only": true,
+  "period": "2026-01—2026-08",
+  "symbols": [
+    "AFKS",
+    "AFLT",
+    "ALRS",
+    "CHMF",
+    "GAZP",
+    "GMKN",
+    "LKOH",
+    "MGNT",
+    "MOEX",
+    "MTLR",
+    "MTLRP",
+    "NLMK",
+    "NVTK",
+    "OZON",
+    "PIKK",
+    "PLZL",
+    "RENI",
+    "ROSN",
+    "RUAL",
+    "SBER",
+    "SBERP",
+    "SMLT",
+    "SVCB",
+    "T",
+    "TATN",
+    "TRNFP",
+    "VKCO",
+    "VTBR",
+    "X5",
+    "YDEX"
+  ],
+  "archive_sha256": {
+    "AFKS": "842ce8f8a0f6c7d04f0955b8e4ce6d1dc8806e64f04fb4bce8159ac17e387273",
+    "AFLT": "ea21f25e69e1e8060537692224f7d702fcf5768c739ee0151dd47c6ae84b48d9",
+    "ALRS": "92c392a2c088b655e504dde7c5d8e3d16995501f343b7c3aa8b27783472698ca",
+    "CHMF": "554dce6e9c1c935a7c6159785e1a60b6d8e71aaaa8a0043b8b505d162cbea68f",
+    "GAZP": "f24b3348f4797f6b6c8b1484b9e06e69c8082f71b9176b0a8ef3571579dccae6",
+    "GMKN": "3b3adf5ad68723fa5350e4ad4d6dcb63dfaaa145892b5ebfd21fc1dbe9344581",
+    "LKOH": "7adf91671f17655952c5199bdf66800cbdd3e6e1912fb283ec6d6815c154b770",
+    "MGNT": "71c798a0213f78689d788b1a6dc5e5f6037900a8f089a1f2a07589bd9fd79013",
+    "MOEX": "58e52afd86fb814e4da7cbbf2885b6aeee99d0b04c14aad02626514215fd10c2",
+    "MTLR": "f0029ff05289f80c8fde715ca70c16d8e38cb2bd0af0a4e029f03c2205db705d",
+    "MTLRP": "820d01aa6fba9e60401284812b700ff1de9b122b028c56dc9eb87e54f3430978",
+    "NLMK": "b8250bcda2e4f1eefbd02f701ed125e5a2294f7d0ffb9b1ac3030d209475ad78",
+    "NVTK": "9e8cb14eadf1db3f07ab318f45d1483a9492d5ba8c53dd076fc39d070764bd94",
+    "OZON": "3024cadc649d9d551378c6955ea8213362aa0d9dda8786d604619b1612c032fa",
+    "PIKK": "8fce653da8373f7c3542d9b6694efb896cac5ef89e135e079d279b22b6d49f12",
+    "PLZL": "1ca010f9adf50d982b6c0327dd5de9e5684c6dac1f3cd6815a5c4d517ea8d47a",
+    "RENI": "06e2ef9693c23ff201420fff759ecee653c406f443f66208ace4764b7a06a68b",
+    "ROSN": "1a2a76cd7ff4d924468df34fca52cb7d38b5329569d16d4253f41bc77cd4ca03",
+    "RUAL": "44300c898246b4a47a7884f532b6c4c80349d595b172026ad3310e73225cd340",
+    "SBER": "e7c985154e2dd2ae9c77026caf7e0092d6dbf38ca25f71da3cb9425ca19f4bba",
+    "SBERP": "7f54dd4e5bf3c7a97bbcb987fec24d3766eeccc9e688c81d35d936c4addabacb",
+    "SMLT": "cae7f7c96626a08e3ae909bbf3444af828fb53a6dff2c46d0c5b8e7269f845f8",
+    "SVCB": "93b17356dfb8a0fd2a679997642f76aa7bfed067d92f6e31825d2262cbc8cf83",
+    "T": "2aa115be9ed7d2b64eec5b3d5664907ec7496e21f4b0e0f5d726bf3f51eb169b",
+    "TATN": "a1bd41ceaef4ba20c69c02688edc9c2c2fb055e9644973ed0c4e83291e70b682",
+    "TRNFP": "f0f4714bc94884e7b6ddb05ed095037eed7f97c351ff2a56d72e3e1130377bac",
+    "VKCO": "0fadeb75720ba762caf84112dc6fc60a609550bdf48b6c5c3345787126c0daa4",
+    "VTBR": "4caeaa300e981765a17062f5b51a5af89f0c738e152b7a64d4b4e0bc1a6f4690",
+    "X5": "a37e0c03546aafff47ccee942eb4fee6676f7766e4538caa9671da2fb80dd697",
+    "YDEX": "199e4bade56ee6753581f477114b31b1c48196cbde9ca4cc4d5b4144c3257ef7"
+  },
+  "annual_rate": 0.25,
+  "maintenance": 0.15,
+  "initial_capital": 1000000.0,
+  "results": [
+    {
+      "leverage": 1,
+      "months": [
+        {
+          "month": "2026-01",
+          "eligible": 62,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "breakout",
+              2,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.00031605826790293,
+            "test": {
+              "net": -0.009104573150880535,
+              "drawdown": 0.03406411331846759,
+              "fees": 19388.804910880004,
+              "interest": 0.0,
+              "fills": 59,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.028264504616240305,
+              "drawdown": 0.04554393531624035,
+              "fees": 38397.13085623999,
+              "interest": 0.0,
+              "fills": 59,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-02",
+          "eligible": 62,
+          "chosen": [
+            "mean_reversion",
+            4,
+            0.006,
+            0.015,
+            0.6
+          ],
+          "net": -0.008873779455000674,
+          "drawdown": 0.0590217361217833,
+          "fees": 21864.455455000003,
+          "interest": 0.0,
+          "fills": 73,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "mean_reversion",
+              4,
+              0.006,
+              0.015,
+              0.6
+            ],
+            "validation_score": 0.02192989558820707,
+            "test": {
+              "net": -0.008873779455000674,
+              "drawdown": 0.0590217361217833,
+              "fees": 21864.455455000003,
+              "interest": 0.0,
+              "fills": 73,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.030435603911300846,
+              "drawdown": 0.0674320633231017,
+              "fees": 43299.769211299994,
+              "interest": 0.0,
+              "fills": 73,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          },
+          "stress": {
+            "net": -0.030435603911300846,
+            "drawdown": 0.0674320633231017,
+            "fees": 43299.769211299994,
+            "interest": 0.0,
+            "fills": 73,
+            "liquidations": 0,
+            "unclosed": 0
+          }
+        },
+        {
+          "month": "2026-03",
+          "eligible": 62,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              6,
+              0.006,
+              0.015,
+              1.3
+            ],
+            "validation_score": -0.0050058828857502125,
+            "test": {
+              "net": -0.05233025039001027,
+              "drawdown": 0.06074091852314223,
+              "fees": 9643.80041001,
+              "interest": 0.0,
+              "fills": 30,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.061722482561860414,
+              "drawdown": 0.06955833324218164,
+              "fees": 19206.91442186,
+              "interest": 0.0,
+              "fills": 30,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-04",
+          "eligible": 72,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "relative_impulse",
+              4,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.04127236574801352,
+            "test": {
+              "net": -0.07594756507003031,
+              "drawdown": 0.10462468332801322,
+              "fees": 15060.062130030004,
+              "interest": 0.0,
+              "fills": 50,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.0900748418976195,
+              "drawdown": 0.11522763587157292,
+              "fees": 29927.728517619995,
+              "interest": 0.0,
+              "fills": 50,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-05",
+          "eligible": 72,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              2,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.049950937067090806,
+            "test": {
+              "net": -0.05398595608719947,
+              "drawdown": 0.05985130866827948,
+              "fees": 10419.828487200002,
+              "interest": 0.0,
+              "fills": 34,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.06394804211019978,
+              "drawdown": 0.06760388530245343,
+              "fees": 20736.208310200007,
+              "interest": 0.0,
+              "fills": 34,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-06",
+          "eligible": 68,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "breakout",
+              6,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.058684042542811454,
+            "test": {
+              "net": -0.07557459858952054,
+              "drawdown": 0.10132943401808314,
+              "fees": 7196.10562952,
+              "interest": 0.0,
+              "fills": 34,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.08234473584620039,
+              "drawdown": 0.10706009298436214,
+              "fees": 14346.732046200003,
+              "interest": 0.0,
+              "fills": 34,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-07",
+          "eligible": 68,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              6,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.052079492117041715,
+            "test": {
+              "net": 0.09389518757620063,
+              "drawdown": 0.012196803228227693,
+              "fees": 2952.7320238,
+              "interest": 0.0,
+              "fills": 8,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": 0.09082879114740017,
+              "drawdown": 0.012885585157205726,
+              "fees": 5897.3534526,
+              "interest": 0.0,
+              "fills": 8,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-08",
+          "eligible": 64,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              6,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.052079492117041715,
+            "test": {
+              "net": -0.01649541429599999,
+              "drawdown": 0.03932342145821155,
+              "fees": 4850.786295999999,
+              "interest": 0.0,
+              "fills": 14,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.021301483004400046,
+              "drawdown": 0.043353108342923385,
+              "fees": 9678.9274044,
+              "interest": 0.0,
+              "fills": 14,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        }
+      ],
+      "diagnostic_net": -0.19084452228854365,
+      "diagnostic_drawdown": 0.10462468332801322,
+      "diagnostic_fills": 302,
+      "diagnostic_interest": 0.0,
+      "diagnostic_liquidations": 0,
+      "net": -0.008873779455000674,
+      "stress_net": -0.030435603911300846,
+      "max_drawdown": 0.0590217361217833,
+      "fills": 73,
+      "interest": 0.0,
+      "liquidations": 0,
+      "target_months": 0
+    },
+    {
+      "leverage": 2,
+      "months": [
+        {
+          "month": "2026-01",
+          "eligible": 58,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "breakout",
+              2,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.009420318859374499,
+            "test": {
+              "net": -0.017735392108039538,
+              "drawdown": 0.06538957235155363,
+              "fees": 36317.39605983999,
+              "interest": 695.3397281994161,
+              "fills": 59,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.05481917453680307,
+              "drawdown": 0.08957479239808985,
+              "fees": 71340.34044352,
+              "interest": 683.3096132830663,
+              "fills": 59,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-02",
+          "eligible": 54,
+          "chosen": [
+            "mean_reversion",
+            4,
+            0.006,
+            0.015,
+            1.3
+          ],
+          "net": -0.07798406858243223,
+          "drawdown": 0.11685633397998252,
+          "fees": 33261.98422980001,
+          "interest": 1242.3659526326207,
+          "fills": 59,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "mean_reversion",
+              4,
+              0.006,
+              0.015,
+              1.3
+            ],
+            "validation_score": 0.041142877743305495,
+            "test": {
+              "net": -0.07798406858243223,
+              "drawdown": 0.11685633397998252,
+              "fees": 33261.98422980001,
+              "interest": 1242.3659526326207,
+              "fills": 59,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.10916016901083525,
+              "drawdown": 0.14361619189913766,
+              "fees": 65490.22343719998,
+              "interest": 1217.8107736353174,
+              "fills": 59,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          },
+          "stress": {
+            "net": -0.10916016901083525,
+            "drawdown": 0.14361619189913766,
+            "fees": 65490.22343719998,
+            "interest": 1217.8107736353174,
+            "fills": 59,
+            "liquidations": 0,
+            "unclosed": 0
+          }
+        },
+        {
+          "month": "2026-03",
+          "eligible": 53,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              4,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.02375246835166961,
+            "test": {
+              "net": -0.1124013148622286,
+              "drawdown": 0.11765233597184166,
+              "fees": 19743.4281489,
+              "interest": 1069.7335133265997,
+              "fills": 34,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.13056159620284924,
+              "drawdown": 0.13372182134227006,
+              "fees": 39102.3036018,
+              "interest": 1059.0154010479018,
+              "fills": 34,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-04",
+          "eligible": 63,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "relative_impulse",
+              4,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.07509164850398431,
+            "test": {
+              "net": -0.1438002400804953,
+              "drawdown": 0.1951265255461575,
+              "fees": 27645.156971139997,
+              "interest": 1208.1143893546093,
+              "fills": 53,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.16853135002197583,
+              "drawdown": 0.21289886223565258,
+              "fees": 54662.61698084,
+              "interest": 1196.6488811361164,
+              "fills": 52,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-05",
+          "eligible": 71,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              2,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.10278607381485733,
+            "test": {
+              "net": -0.09818218666441758,
+              "drawdown": 0.11114047568957852,
+              "fees": 19302.997714399997,
+              "interest": 294.2357500175016,
+              "fills": 35,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.11613297627067853,
+              "drawdown": 0.12359732675346757,
+              "fees": 38268.07418060001,
+              "interest": 291.5186900781859,
+              "fills": 35,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-06",
+          "eligible": 68,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "breakout",
+              6,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.11793254299356598,
+            "test": {
+              "net": -0.1432286461937643,
+              "drawdown": 0.1870014346588239,
+              "fees": 13037.29721442,
+              "interest": 521.6358193440501,
+              "fills": 35,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.15514621370200277,
+              "drawdown": 0.19699454185342802,
+              "fees": 25940.839613999993,
+              "interest": 519.4080880015923,
+              "fills": 35,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-07",
+          "eligible": 64,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              6,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.07087183708015665,
+            "test": {
+              "net": 0.19334269649609448,
+              "drawdown": 0.02439495988609841,
+              "fees": 6125.6433689,
+              "interest": 345.4539350066381,
+              "fills": 8,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": 0.18678616555300231,
+              "drawdown": 0.02577672206776216,
+              "fees": 12221.191706200001,
+              "interest": 344.3929407979718,
+              "fills": 8,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-08",
+          "eligible": 57,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              6,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.07087183708015665,
+            "test": {
+              "net": -0.04269540324292753,
+              "drawdown": 0.0863982878749282,
+              "fees": 9590.054970599998,
+              "interest": 582.2694723271496,
+              "fills": 15,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.051992774782894324,
+              "drawdown": 0.09403415636209655,
+              "fees": 19096.6285092,
+              "interest": 579.7154736942015,
+              "fills": 15,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        }
+      ],
+      "diagnostic_net": -0.39248396671869423,
+      "diagnostic_drawdown": 0.1951265255461575,
+      "diagnostic_fills": 298,
+      "diagnostic_interest": 5959.148560208585,
+      "diagnostic_liquidations": 0,
+      "net": -0.07798406858243223,
+      "stress_net": -0.10916016901083525,
+      "max_drawdown": 0.11685633397998252,
+      "fills": 59,
+      "interest": 1242.3659526326207,
+      "liquidations": 0,
+      "target_months": 0
+    },
+    {
+      "leverage": 3,
+      "months": [
+        {
+          "month": "2026-01",
+          "eligible": 58,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "breakout",
+              2,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.006844649074297826,
+            "test": {
+              "net": 0.005301358369369957,
+              "drawdown": 0.07625265556829208,
+              "fees": 53752.20257148,
+              "interest": 1554.478019151044,
+              "fills": 60,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.04986850003135068,
+              "drawdown": 0.10278447911880939,
+              "fees": 104676.50162480002,
+              "interest": 1370.6132065506831,
+              "fills": 60,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-02",
+          "eligible": 54,
+          "chosen": [
+            "mean_reversion",
+            4,
+            0.006,
+            0.015,
+            1.3
+          ],
+          "net": -0.12190999009252201,
+          "drawdown": 0.17231869348237794,
+          "fees": 47584.96455849998,
+          "interest": 2403.578534023861,
+          "fills": 60,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "mean_reversion",
+              4,
+              0.006,
+              0.015,
+              1.3
+            ],
+            "validation_score": 0.0012738038995289136,
+            "test": {
+              "net": -0.12190999009252201,
+              "drawdown": 0.17231869348237794,
+              "fees": 47584.96455849998,
+              "interest": 2403.578534023861,
+              "fills": 60,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.1655826787520105,
+              "drawdown": 0.20970270060272056,
+              "fees": 93169.74913459999,
+              "interest": 2344.8762174092526,
+              "fills": 60,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          },
+          "stress": {
+            "net": -0.1655826787520105,
+            "drawdown": 0.20970270060272056,
+            "fees": 93169.74913459999,
+            "interest": 2344.8762174092526,
+            "fills": 60,
+            "liquidations": 0,
+            "unclosed": 0
+          }
+        },
+        {
+          "month": "2026-03",
+          "eligible": 49,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              4,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.039642737698805,
+            "test": {
+              "net": -0.16266225496748787,
+              "drawdown": 0.17304101745695732,
+              "fees": 28625.837476499997,
+              "interest": 2132.35549098647,
+              "fills": 35,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.1878597451232208,
+              "drawdown": 0.19414298648831663,
+              "fees": 56429.70200140001,
+              "interest": 2101.6075218201354,
+              "fills": 35,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-04",
+          "eligible": 57,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "relative_impulse",
+              4,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.10815752601452255,
+            "test": {
+              "net": -0.19284107131242412,
+              "drawdown": 0.26888075420380264,
+              "fees": 38777.7930809,
+              "interest": 2233.1990315242924,
+              "fills": 57,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.22584886357117395,
+              "drawdown": 0.291347665228349,
+              "fees": 76251.37475012,
+              "interest": 2194.153941055108,
+              "fills": 57,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-05",
+          "eligible": 67,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              2,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.15945386619569596,
+            "test": {
+              "net": -0.13595165490612893,
+              "drawdown": 0.1551352809689367,
+              "fees": 27823.9624727,
+              "interest": 593.33983343049,
+              "fills": 37,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.16141043765059704,
+              "drawdown": 0.17279973818960292,
+              "fees": 54925.3575392,
+              "interest": 583.8053113977112,
+              "fills": 37,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-06",
+          "eligible": 62,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              2,
+              0.006,
+              0.015,
+              1.3
+            ],
+            "validation_score": -0.16449063138245268,
+            "test": {
+              "net": -0.2721011290572912,
+              "drawdown": 0.2805226644457425,
+              "fees": 56201.77291466,
+              "interest": 742.2054626309484,
+              "fills": 76,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.3179429477814617,
+              "drawdown": 0.3179429477814617,
+              "fees": 109447.63753222002,
+              "interest": 731.1684692407784,
+              "fills": 76,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-07",
+          "eligible": 58,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              6,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.0624870620078149,
+            "test": {
+              "net": 0.2989888492353978,
+              "drawdown": 0.03659108819001666,
+              "fees": 9525.558371799998,
+              "interest": 724.0479928024444,
+              "fills": 9,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": 0.28841988436011046,
+              "drawdown": 0.03864297981209919,
+              "fees": 18977.097741,
+              "interest": 720.4988988910704,
+              "fills": 9,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-08",
+          "eligible": 52,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              6,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.0624870620078149,
+            "test": {
+              "net": -0.07105643555935193,
+              "drawdown": 0.133759535514958,
+              "fees": 14215.025297800003,
+              "interest": 2666.4458615519297,
+              "fills": 15,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.08457151791697248,
+              "drawdown": 0.14462682572155894,
+              "fees": 28237.717630000003,
+              "interest": 2625.8902869718654,
+              "fills": 15,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        }
+      ],
+      "diagnostic_net": -0.5472078685137018,
+      "diagnostic_drawdown": 0.2805226644457425,
+      "diagnostic_fills": 349,
+      "diagnostic_interest": 13049.65022610148,
+      "diagnostic_liquidations": 0,
+      "net": -0.12190999009252201,
+      "stress_net": -0.1655826787520105,
+      "max_drawdown": 0.17231869348237794,
+      "fills": 60,
+      "interest": 2403.578534023861,
+      "liquidations": 0,
+      "target_months": 0
+    },
+    {
+      "leverage": 4,
+      "months": [
+        {
+          "month": "2026-01",
+          "eligible": 58,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "breakout",
+              2,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.015962086025200717,
+            "test": {
+              "net": 0.006483648100293671,
+              "drawdown": 0.10958000530661427,
+              "fees": 66634.41872036002,
+              "interest": 3962.0598993455706,
+              "fills": 65,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.05079569142317586,
+              "drawdown": 0.12107309540014699,
+              "fees": 135687.80992552,
+              "interest": 3763.4170176570597,
+              "fills": 65,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-02",
+          "eligible": 54,
+          "chosen": [
+            "mean_reversion",
+            4,
+            0.006,
+            0.015,
+            1.3
+          ],
+          "net": -0.14117135072100306,
+          "drawdown": 0.20515142454393076,
+          "fees": 58389.83864619999,
+          "interest": 3394.3844748013703,
+          "fills": 59,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "mean_reversion",
+              4,
+              0.006,
+              0.015,
+              1.3
+            ],
+            "validation_score": 0.018066234361971856,
+            "test": {
+              "net": -0.14117135072100306,
+              "drawdown": 0.20515142454393076,
+              "fees": 58389.83864619999,
+              "interest": 3394.3844748013703,
+              "fills": 59,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.19377425810726778,
+              "drawdown": 0.2498258336657102,
+              "fees": 113805.44829279996,
+              "interest": 3294.9586144662435,
+              "fills": 59,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          },
+          "stress": {
+            "net": -0.19377425810726778,
+            "drawdown": 0.2498258336657102,
+            "fees": 113805.44829279996,
+            "interest": 3294.9586144662435,
+            "fills": 59,
+            "liquidations": 0,
+            "unclosed": 0
+          }
+        },
+        {
+          "month": "2026-03",
+          "eligible": 41,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              4,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.06259300105468024,
+            "test": {
+              "net": -0.21133664150775133,
+              "drawdown": 0.2261649978729542,
+              "fees": 36722.499478599995,
+              "interest": 3089.7412291522787,
+              "fills": 36,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.24220391966517274,
+              "drawdown": 0.2519090554159139,
+              "fees": 72182.44672760002,
+              "interest": 3039.9025375710853,
+              "fills": 36,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-04",
+          "eligible": 47,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "relative_impulse",
+              4,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.14262378185534402,
+            "test": {
+              "net": -0.23821740876049646,
+              "drawdown": 0.33077109802372817,
+              "fees": 48688.05814741,
+              "interest": 3251.576433089994,
+              "fills": 58,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.2792609281831947,
+              "drawdown": 0.35836120788149806,
+              "fees": 95765.83274260002,
+              "interest": 3201.135040599266,
+              "fills": 58,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-05",
+          "eligible": 56,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              4,
+              0.006,
+              0.015,
+              1.3
+            ],
+            "validation_score": -0.21579327745038035,
+            "test": {
+              "net": -0.010432948500121997,
+              "drawdown": 0.0911863739418588,
+              "fees": 28412.592315424998,
+              "interest": 1198.3310346961007,
+              "fills": 32,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.0367101779981418,
+              "drawdown": 0.10988589649109348,
+              "fees": 56133.54750214999,
+              "interest": 1173.13364599071,
+              "fills": 32,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-06",
+          "eligible": 62,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "breakout",
+              6,
+              0.012,
+              0.03,
+              0.6
+            ],
+            "validation_score": -0.21383544729047343,
+            "test": {
+              "net": -0.24706523881676468,
+              "drawdown": 0.31812088925632065,
+              "fees": 23291.59589434,
+              "interest": 1491.7376024228267,
+              "fills": 35,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.2664170137080508,
+              "drawdown": 0.3337039378178006,
+              "fees": 46116.592013360016,
+              "interest": 1478.6670546902424,
+              "fills": 35,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-07",
+          "eligible": 58,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              6,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.045335442375575075,
+            "test": {
+              "net": 0.4109178213076401,
+              "drawdown": 0.048774530766320434,
+              "fees": 13158.947659300002,
+              "interest": 1166.4216330592253,
+              "fills": 9,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": 0.39590282099364416,
+              "drawdown": 0.0515161789175681,
+              "fees": 26187.384667800005,
+              "interest": 1158.7781385564958,
+              "fills": 9,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-08",
+          "eligible": 52,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              6,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.045335442375575075,
+            "test": {
+              "net": -0.0967733572608982,
+              "drawdown": 0.17689539659012843,
+              "fees": 18207.057459800006,
+              "interest": 3360.2394010958365,
+              "fills": 15,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.11394402377744717,
+              "drawdown": 0.19040177848199158,
+              "fees": 36150.1865648,
+              "interest": 3372.682012646762,
+              "fills": 15,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        }
+      ],
+      "diagnostic_net": -0.506897746009218,
+      "diagnostic_drawdown": 0.33077109802372817,
+      "diagnostic_fills": 309,
+      "diagnostic_interest": 20914.4917076632,
+      "diagnostic_liquidations": 0,
+      "net": -0.14117135072100306,
+      "stress_net": -0.19377425810726778,
+      "max_drawdown": 0.20515142454393076,
+      "fills": 59,
+      "interest": 3394.3844748013703,
+      "liquidations": 0,
+      "target_months": 0
+    },
+    {
+      "leverage": 5,
+      "months": [
+        {
+          "month": "2026-01",
+          "eligible": 58,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "breakout",
+              2,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.005055121911427818,
+            "test": {
+              "net": 0.005376335860555637,
+              "drawdown": 0.1354319057567539,
+              "fees": 80843.86489095999,
+              "interest": 4972.36716848507,
+              "fills": 66,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.07304723605922236,
+              "drawdown": 0.15819106787239123,
+              "fees": 156204.95709776005,
+              "interest": 5006.656721460091,
+              "fills": 66,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-02",
+          "eligible": 54,
+          "chosen": [
+            "mean_reversion",
+            4,
+            0.006,
+            0.015,
+            1.3
+          ],
+          "net": -0.17444229762509422,
+          "drawdown": 0.25161910128042064,
+          "fees": 69624.23978700003,
+          "interest": 4285.451838092085,
+          "fills": 60,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "mean_reversion",
+              4,
+              0.006,
+              0.015,
+              1.3
+            ],
+            "validation_score": 0.05583758970029751,
+            "test": {
+              "net": -0.17444229762509422,
+              "drawdown": 0.25161910128042064,
+              "fees": 69624.23978700003,
+              "interest": 4285.451838092085,
+              "fills": 60,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.2355213689799448,
+              "drawdown": 0.3010521803296181,
+              "fees": 134894.5200584,
+              "interest": 4128.3673215437075,
+              "fills": 59,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          },
+          "stress": {
+            "net": -0.2355213689799448,
+            "drawdown": 0.3010521803296181,
+            "fees": 134894.5200584,
+            "interest": 4128.3673215437075,
+            "fills": 59,
+            "liquidations": 0,
+            "unclosed": 0
+          }
+        },
+        {
+          "month": "2026-03",
+          "eligible": 40,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              4,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.08543518970703895,
+            "test": {
+              "net": -0.25857932545555384,
+              "drawdown": 0.2772133566478243,
+              "fees": 43737.56474579999,
+              "interest": 3926.3583097527244,
+              "fills": 37,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.2938555164038157,
+              "drawdown": 0.3064477887251239,
+              "fees": 85783.63339099998,
+              "interest": 3859.2250128114974,
+              "fills": 37,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-04",
+          "eligible": 47,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "relative_impulse",
+              4,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.17505289168840266,
+            "test": {
+              "net": -0.2752656282003114,
+              "drawdown": 0.3810206328562592,
+              "fees": 55001.60050090002,
+              "interest": 3826.395499412109,
+              "fills": 56,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.3218026338809642,
+              "drawdown": 0.4111110547929371,
+              "fees": 108040.24271460004,
+              "interest": 3765.2037663633464,
+              "fills": 56,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-05",
+          "eligible": 54,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              4,
+              0.006,
+              0.015,
+              1.3
+            ],
+            "validation_score": -0.2623689804275699,
+            "test": {
+              "net": -0.014243312276888687,
+              "drawdown": 0.10781434388698308,
+              "fees": 35047.442244375,
+              "interest": 1784.9537825141376,
+              "fills": 32,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.04819795478952782,
+              "drawdown": 0.13234898855261257,
+              "fees": 69253.56004884999,
+              "interest": 1760.7005906771776,
+              "fills": 32,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-06",
+          "eligible": 62,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "breakout",
+              6,
+              0.012,
+              0.03,
+              0.6
+            ],
+            "validation_score": -0.2570037331662568,
+            "test": {
+              "net": -0.2960149772173274,
+              "drawdown": 0.3766488120205651,
+              "fees": 28212.945787440003,
+              "interest": 1962.0623098873825,
+              "fills": 35,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.3183391725968937,
+              "drawdown": 0.3942727383930966,
+              "fees": 55728.00982208,
+              "interest": 1941.5808548138616,
+              "fills": 35,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-07",
+          "eligible": 58,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              6,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.018908489620330038,
+            "test": {
+              "net": 0.5293366583729229,
+              "drawdown": 0.06095931379568076,
+              "fees": 17036.941510200002,
+              "interest": 1658.488516879746,
+              "fills": 9,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": 0.5092409573336532,
+              "drawdown": 0.0643606885662521,
+              "fees": 33857.6570728,
+              "interest": 1644.8943935479738,
+              "fills": 9,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        },
+        {
+          "month": "2026-08",
+          "eligible": 52,
+          "chosen": null,
+          "net": 0.0,
+          "drawdown": 0.0,
+          "fees": 0.0,
+          "interest": 0.0,
+          "fills": 0,
+          "liquidations": 0,
+          "unclosed": 0,
+          "best_active": {
+            "recipe": [
+              "recovery",
+              6,
+              0.012,
+              0.03,
+              1.3
+            ],
+            "validation_score": -0.018908489620330038,
+            "test": {
+              "net": -0.121915449649306,
+              "drawdown": 0.2179501877310024,
+              "fees": 22036.873449000002,
+              "interest": 3803.554200306126,
+              "fills": 15,
+              "liquidations": 0,
+              "unclosed": 0
+            },
+            "stress": {
+              "net": -0.14235586213115836,
+              "drawdown": 0.23365152936938538,
+              "fees": 43669.31486680001,
+              "interest": 3813.9540643568657,
+              "fills": 15,
+              "liquidations": 0,
+              "unclosed": 0
+            }
+          }
+        }
+      ],
+      "diagnostic_net": -0.5843840269477951,
+      "diagnostic_drawdown": 0.3810206328562592,
+      "diagnostic_fills": 310,
+      "diagnostic_interest": 26219.631625329384,
+      "diagnostic_liquidations": 0,
+      "net": -0.17444229762509422,
+      "stress_net": -0.2355213689799448,
+      "max_drawdown": 0.25161910128042064,
+      "fills": 60,
+      "interest": 4285.451838092085,
+      "liquidations": 0,
+      "target_months": 0
+    }
+  ]
+}

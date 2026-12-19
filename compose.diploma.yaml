@@ -1,0 +1,11 @@
+name: traider-diploma
+services:
+  diploma:
+    build:
+      context: .
+      dockerfile: diploma/Dockerfile
+    working_dir: /work
+    volumes:
+      - .:/work
+    command: ["sh", "diploma/build.sh"]
+    network_mode: none

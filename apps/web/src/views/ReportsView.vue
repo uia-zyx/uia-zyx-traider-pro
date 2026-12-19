@@ -12,6 +12,8 @@
  * содержит те же числа, что на экране, — иначе отчёт нельзя проверить.
  */
 import { computed, ref } from 'vue'
+import { useQuery } from '@tanstack/vue-query'
+import { apiGet } from '@/api/client'
 import research from '@/data/research-summary.json'
 import { Button } from '@/components/design'
 import { DataTable } from '@/components/design'
@@ -29,6 +31,26 @@ import { useTasksStore } from '@/stores/tasks'
 import { formatDateTime, formatNumber, formatPercent } from '@/lib/format'
 import { modeLabel as modeText, presetLabel, runStatusLabel } from '@/lib/labels'
 import type { ScreenerRun } from '@/api/types'
+
+interface MarginStudy {
+  period: string
+  symbols: string[]
+  annual_rate: number
+  maintenance: number
+  result: {
+    leverage: number; net: number; stress_net: number; max_drawdown: number
+    fills: number; interest: number; liquidations: number; target_months: number
+    diagnostic_net: number; diagnostic_drawdown: number; diagnostic_fills: number
+    diagnostic_interest: number; diagnostic_liquidations: number
+    months: { month: string; net: number; chosen: unknown; best_active?: { test: { net: number } } }[]
+  }
+}
+const leverage = ref(1)
+const marginQuery = useQuery({
+  queryKey: computed(() => ['margin-study', leverage.value]),
+  queryFn: () => apiGet<MarginStudy>(`/api/v1/research/margin-study?leverage=${leverage.value}`),
+})
+const margin = computed(() => marginQuery.data.value)
 
 const runs = useScreenerRuns()
 const tasks = useTasksStore()
@@ -245,6 +267,39 @@ function selectRun(value: string | null): void {
           </table>
         </div>
       </details>
+    </GlassPanel>
+
+    <GlassPanel label="Исследование торгового плеча">
+      <div class="margin-factors" role="group" aria-label="Множитель капитала">
+        <button v-for="factor in 5" :key="factor" type="button" class="margin-factor"
+          :aria-pressed="leverage === factor" @click="leverage = factor">×{{ factor }}</button>
+      </div>
+      <p class="u-muted">Историческая симуляция, не режим счёта. Заёмные средства могут увеличить убытки.</p>
+      <p v-if="marginQuery.isPending.value">Загрузка исследования…</p>
+      <div v-else-if="marginQuery.isError.value">
+        <p>Не удалось загрузить исследование.</p>
+        <button type="button" @click="marginQuery.refetch()">Повторить</button>
+      </div>
+      <template v-else-if="margin">
+        <p class="u-muted">{{ margin.period }} · {{ margin.symbols.length }} бумаг · стоимость займа {{ formatPercent(margin.annual_rate) }} годовых · минимальная маржа {{ formatPercent(margin.maintenance) }} (сценарий, не тариф БКС).</p>
+        <div class="reports__metrics">
+          <div class="reports__metric"><span class="reports__metric-label">После отбора</span><strong>{{ formatPercent(margin.result.net) }}</strong></div>
+          <div class="reports__metric"><span class="reports__metric-label">Активный вариант без допуска</span><strong>{{ formatPercent(margin.result.diagnostic_net) }}</strong></div>
+          <div class="reports__metric"><span class="reports__metric-label">Просадка активного варианта</span><strong>{{ formatPercent(margin.result.diagnostic_drawdown) }}</strong></div>
+          <div class="reports__metric"><span class="reports__metric-label">Месяцы ≥ 10%</span><strong>{{ margin.result.target_months }}/{{ margin.result.months.length }}</strong></div>
+        </div>
+        <p class="u-muted">Активный вариант: {{ formatNumber(margin.result.diagnostic_fills, 0) }} исполнений · проценты {{ formatNumber(margin.result.diagnostic_interest, 0) }} ₽ · принудительных закрытий {{ margin.result.diagnostic_liquidations }}. Суммы по отдельным месячным прогонам с одинаковым стартовым капиталом.</p>
+        <details class="research-archive">
+          <summary>Результаты по месяцам</summary>
+          <div class="research-scroll"><table>
+            <thead><tr><th>Месяц</th><th>После отбора</th><th>Активный вариант</th><th>Допуск</th></tr></thead>
+            <tbody><tr v-for="row in margin.result.months" :key="row.month">
+              <td>{{ row.month }}</td><td>{{ formatPercent(row.net) }}</td>
+              <td>{{ formatPercent(row.best_active?.test.net ?? null) }}</td><td>{{ row.chosen ? 'Пройден' : 'Нет' }}</td>
+            </tr></tbody>
+          </table></div>
+        </details>
+      </template>
     </GlassPanel>
 
     <div class="reports__metrics">
@@ -524,4 +579,10 @@ function selectRun(value: string | null): void {
 .research-scroll { overflow-x: auto; }
 .research-scroll table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .research-scroll th, .research-scroll td { padding: 8px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--el-border-color); }
+</style>
+
+<style scoped>
+.margin-factors { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+.margin-factor { border:1px solid var(--el-border-color); background:var(--el-fill-color-light); color:var(--el-text-color-primary); border-radius:6px; padding:6px 16px; cursor:pointer; font:inherit; }
+.margin-factor[aria-pressed="true"] { border-color:var(--el-color-primary); color:var(--el-color-primary); font-weight:700; }
 </style>

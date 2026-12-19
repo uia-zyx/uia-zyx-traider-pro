@@ -1,0 +1,2865 @@
+\clearpage
+\section{Рабочий
+проект}\label{ux440ux430ux431ux43eux447ux438ux439-ux43fux440ux43eux435ux43aux442}
+
+Пользовательский интерфейс реализован на Vue 3 с компонентами Element
+Plus. Для хранения интерфейсного состояния применяется Pinia, для
+серверных запросов --- TanStack Query. Цель унификации --- одна система
+компонентов, предсказуемые состояния загрузки и корректное отображение
+финансовых величин.
+
+Страницы разделены на терминал, счета, скринер, лабораторию, модели,
+симуляции, отчёты, данные и задачи. Команда AI-агентов выделена в
+самостоятельное рабочее пространство. Сложные параметры скрываются под
+раскрываемыми группами; основные параметры доступны в компактной форме.
+Статусы недоступности и ограничения не заменяются декоративными блоками.
+
+Для счёта используется единственное представление капитала и раздельные
+вкладки позиций, заявок и операций. Для терминала график является
+основным элементом, а настройка индикаторов и форма заявки не должны
+дублировать выбор инструмента. Отделение просмотра исторических данных
+от фактического исполнения исключает неоднозначность интерфейса.
+
+\subsection{Лаборатория}\label{ux43bux430ux431ux43eux440ux430ux442ux43eux440ux438ux44f}
+
+Лаборатория организует последовательность выбора задачи, запуска,
+мониторинга и оценки. Автоматический подбор совместимых параметров
+сокращает количество ручных действий. Для PPO важны архитектура, объём
+обучения, число случайных зерен, сценарий исполнения и дата разделения
+данных. Необходимо отображать фактическое число шагов и активность
+политики, чтобы завершившийся процесс с нулём сделок не выдавался за
+успешную торговую модель.
+
+Коррекция скорости обучения и сохранение лучшего чекпоинта выполняются
+только по доступным на момент выбора данным. Контрольный период не
+участвует в выборе. При отсутствии активности следует проверить маски,
+разрешённые действия, форму наблюдения, нормализацию вознаграждения, но
+не принуждать модель совершать убыточные действия.
+
+\subsection{Методика и результаты
+исследований}\label{ux43cux435ux442ux43eux434ux438ux43aux430-ux438-ux440ux435ux437ux443ux43bux44cux442ux430ux442ux44b-ux438ux441ux441ux43bux435ux434ux43eux432ux430ux43dux438ux439}
+
+\subsubsection{Методика контрольного
+эксперимента}\label{ux43cux435ux442ux43eux434ux438ux43aux430-ux43aux43eux43dux442ux440ux43eux43bux44cux43dux43eux433ux43e-ux44dux43aux441ux43fux435ux440ux438ux43cux435ux43dux442ux430}
+
+Данные разделяются по времени. При последовательном пересчёте сначала
+обучается модель, затем на предшествующих контрольному месяцу
+промежутках выбираются параметры, после чего они фиксируются для
+следующего месяца. Для калиброванной модели отдельно выделяется месяц
+калибровки, не использованный при обучении и выборе порога. Результаты
+восьми месяцев сопоставляются описательно.
+
+Повторное исследование одной и той же истории повышает риск неявной
+подгонки даже при корректном внутреннем разбиении. Поэтому обозначение
+«контрольный период» в данной работе относится к конкретному
+эксперименту, а не к совершенно новым данным для всей исследовательской
+программы. Окончательный допуск требует ранее не использованного
+периода.
+
+Сравнительный график показывает именно составной результат отдельных
+месячных симуляций, каждая из которых начиналась с одинакового капитала,
+а не изменение единого живого счёта. Нулевые месяцы могут объясняться
+отсутствием торговли и не считаются достижением цели.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{.build/returns.pdf}
+\caption{Сравнение составных чистых результатов и стресса расходов}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{.build/months.pdf}
+\caption{Чистые месячные результаты на ранее исследованном архиве}
+\end{figure}
+
+\subsubsection{Калибровка оценки барьерного
+исхода}\label{ux43aux430ux43bux438ux431ux440ux43eux432ux43aux430-ux43eux446ux435ux43dux43aux438-ux431ux430ux440ux44cux435ux440ux43dux43eux433ux43e-ux438ux441ux445ux43eux434ux430}
+
+В дополнительном эксперименте ожидаемый результат сделки рассчитывается
+на основе регуляризованной трёхклассовой модели. На отдельном прошлом
+месяце прогнозы распределяются по квантильным интервалам. Для каждого
+интервала вычисляются средние фактические чистые результаты по дням,
+после чего вычитается одна стандартная ошибка дневной средней. Это
+эвристическая поправка к неопределённости, не формальный одновременный
+доверительный интервал. Дневное агрегирование снижает влияние зависимых
+наблюдений.
+
+Порог входа выбирается по худшему результату двух предшествующих месяцев
+с поправкой на просадку; минимальное количество исполнений равно
+двенадцати на месяц. Исследуются 18 комбинаций горизонта, барьерных
+параметров и порога. В январе--августе 2026 года ни одна комбинация не
+прошла критерий активности и допуска. Чистая доходность равна нулю; это
+не подтверждает преимущество. Модель не включается в автоматическую
+торговлю.
+
+\subsubsection{Интерпретация отрицательного
+результата}\label{ux438ux43dux442ux435ux440ux43fux440ux435ux442ux430ux446ux438ux44f-ux43eux442ux440ux438ux446ux430ux442ux435ux43bux44cux43dux43eux433ux43e-ux440ux435ux437ux443ux43bux44cux442ux430ux442ux430}
+
+В предыдущих экспериментах снижение оборота уменьшало потери, не
+обеспечивая устойчивого положительного результата. Отрицательный ранг-IC
+на контрольном интервале при положительном на валидации указывает на
+нестабильность сигнала. Издержки усиливают проблему, однако некоторые
+активные стратегии убыточны ещё до издержек. Усложнение сети само по
+себе не устраняет изменение распределения данных.
+
+Стратегии с нулевой экспозицией требуют отдельной интерпретации. Они
+могут защищать капитал от отрицательного ожидания, но не отвечают цели
+активного исследования прибыльности. Для последующего проектирования
+следует отделить диагностику способности найти сигналы от оценки
+финансовой полезности и от подтверждения условий исполнения.
+
+\subsection{Проверка, эксплуатация и
+перспективы}\label{ux43fux440ux43eux432ux435ux440ux43aux430-ux44dux43aux441ux43fux43bux443ux430ux442ux430ux446ux438ux44f-ux438-ux43fux435ux440ux441ux43fux435ux43aux442ux438ux432ux44b}
+
+Проверка программных компонентов включает модульные тесты,
+интеграционные тесты контрактов API, проверку форматов расчёта и
+клиентскую сборку. Для причинности тестируются неизменность прогнозов
+при изменении будущих целей, обработка отсутствующих баров, предельные
+лоты, консервативное исполнение стопа и расчёт комиссий. Для интерфейса
+проверяются пустые состояния, отображение ошибки сервера и
+форматирование денежных значений.
+
+На текущей версии локальный набор тестов ядра завершился с результатом
+550 успешно выполненных тестов и 4 пропуска; сетевой тестовый файл MOEX
+исключён из запуска. Проверка типов и сборка клиентского приложения
+завершились успешно. CUDA и Docker на рабочей машине недоступны, сборка
+контейнера не проверялась.
+
+Новые тесты калибровки отдельно проверяют, что изменение последующих
+исходов не влияет на полученную корректировку, прогнозы за диапазоном
+калибровочной поддержки исключаются, а недостаточное число различных
+дней ведёт к отказу от оценки.
+
+Дальнейшее развитие системы требует независимого архива котировок с
+контролем корпоративных действий, исторической доступности инструментов,
+точных торговых сессий и более реалистичного исполнения. Для новостных
+агентов потребуется журнал времени фактической доступности публикаций.
+Сравнение PPO с альтернативами необходимо проводить на одинаковом
+симуляторе и одинаковых сценариях издержек. Переобучение в свежих окнах
+должно сопровождаться контролем изменения признаков и причин снижения
+качества, а выпуск новой политики --- условиями допуска.
+
+\subsection{Протоколы и результаты
+исследований}\label{ux43fux440ux43eux442ux43eux43aux43eux43bux44b-ux438-ux440ux435ux437ux443ux43bux44cux442ux430ux442ux44b-ux438ux441ux441ux43bux435ux434ux43eux432ux430ux43dux438ux439}
+
+В приложение включены исторические технические отчёты проекта. Они
+отражают состояние на момент выполнения соответствующих экспериментов;
+параметры, статусы и ранее перечисленные дефекты не следует трактовать
+как утверждение об актуальном состоянии всех модулей. Для сопоставления
+используются указанные в каждом отчёте условия. Сырые JSON и сценарии
+воспроизведения находятся в репозитории. Данные разных периодов не
+объединяются в единую доходность.
+
+Дополнительные материалы, сохранённые в репозитории и учтённые в
+аналитических главах: аудит от 16.12.2026 (проверка корректности
+расчёта, экономического результата и переноса качества); отчёт об
+обучении PPO, SAC, TD3 и ранжирующих моделей (ошибки оборота и награды);
+диагностика активного внутридневного режима (частота операций и
+расходы); исследование памяти на 30 бумагах (сравнение самостоятельных
+политик); аудит лаборатории PPO от 18.12.2026 (выбор контрольного
+чекпоинта). Полные исходные документы: audit-report-2026-12-16.md,
+model-training-report.md, intraday-active.md, memory-30.md и
+ppo-lab-audit.md в каталоге docs.
+
+
+\subsection*{Лаборатория · проверка восьми
+моделей}\label{ux43bux430ux431ux43eux440ux430ux442ux43eux440ux438ux44f-ux43fux440ux43eux432ux435ux440ux43aux430-ux432ux43eux441ux44cux43cux438-ux43cux43eux434ux435ux43bux435ux439}
+\addcontentsline{toc}{subsection}{Лаборатория · проверка восьми моделей}
+
+\textbf{Цель свыше +100\% за шесть месяцев не достигнута. Допуск в Paper
+по результатам эксперимента не рекомендован.} Ни одна торговавшая модель
+не превысила доходность денежных средств. Блокировка всех входов
+означает отсутствие позиций.
+
+Условия зафиксированы для исследовательского сравнения. Март--август
+2026 года уже попадали в ранее просмотренный период. Это повторная
+диагностика на других свечах, не независимый контроль. После основного
+расчёта выполнена дополнительная диагностика тех же ранкеров без
+фильтра. Она не использовалась для перенастройки.
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1111}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Модель
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Чистый результат, руб.
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Доход\allowbreak{}ность
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Просадка
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Испол\allowbreak{}нения
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Оборот ×
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Расходы, руб.
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+cash & 0.00 & 0.00\% & 0.00\% & 0 & 0.00 & 0.00 \\
+equal\_\allowbreak{}buy\_\allowbreak{}hold & -311178.07 & -31.12\% & -39.13\% & 16 & 0.99 &
+197.50 \\
+equal\_\allowbreak{}intraday & -192806.38 & -19.28\% & -22.84\% & 4192 & 158.40 &
+55421.20 \\
+Ridge\_\allowbreak{}un\allowbreak{}filtered & -151258.61 & -15.13\% & -17.15\% & 1480 & 126.00 &
+44084.21 \\
+Ridge & 0.00 & 0.00\% & 0.00\% & 0 & 0.00 & 0.00 \\
+Light\allowbreak{}GBM\_\allowbreak{}un\allowbreak{}filtered & -112798.59 & -11.28\% & -14.85\% & 1248 & 126.09
+& 44119.60 \\
+Light\allowbreak{}GBM & 0.00 & 0.00\% & 0.00\% & 0 & 0.00 & 0.00 \\
+CatBoost\_\allowbreak{}un\allowbreak{}filtered & -159627.91 & -15.96\% & -20.50\% & 1876 & 156.64
+& 54806.84 \\
+CatBoost & 0.00 & 0.00\% & 0.00\% & 0 & 0.00 & 0.00 \\
+Momentum\_\allowbreak{}un\allowbreak{}filtered & -133826.91 & -13.38\% & -18.45\% & 1236 & 109.95
+& 38468.25 \\
+Momentum & 0.00 & 0.00\% & 0.00\% & 0 & 0.00 & 0.00 \\
+Mean\allowbreak{}Reversion\_\allowbreak{}un\allowbreak{}filtered & -78153.76 & -7.82\% & -10.94\% & 938 & 86.84
+& 30387.09 \\
+Mean\allowbreak{}Reversion & 0.00 & 0.00\% & 0.00\% & 0 & 0.00 & 0.00 \\
+PPO & -137360.99 & -13.74\% & -17.60\% & 1722 & 122.19 & 42751.23 \\
+SAC & -177157.09 & -17.72\% & -21.30\% & 2096 & 161.50 & 56508.50 \\
+TD3 & -71914.31 & -7.19\% & -7.58\% & 562 & 43.34 & 15160.21 \\
+\end{longtable}\endgroup
+
+\subsubsection*{Данные и
+сравнимость}\label{ux434ux430ux43dux43dux44bux435-ux438-ux441ux440ux430ux432ux43dux438ux43cux43eux441ux442ux44c}
+\addcontentsline{toc}{subsubsection}{Данные и сравнимость}
+
+\begin{itemize}
+\tightlist
+\item
+  \href{https://github.com/vitalio1895/moex-candles/tree/fd2589ae2229c0ebab93717cae32382e80d4100d}{Архив
+  часовых свечей TQBR}. Данные третьей стороны. Исходные CSV не
+  публикуются вместе с изменениями. Прямая сверка с ISS недоступна.
+  Использованы 16 общих бумаг из исходных 20. Без SNGS, MTSS, IRAO,
+  MAGN. Состав фиксированный, возможна ошибка выжившего. Лоты взяты из
+  instruments.csv на дату выгрузки.
+\item
+  Август 2025 -- февраль 2026 для разработки, первые три сессии для
+  прогрева. У RL 147 сессий на обучение. У остальных 118 на обучение и
+  29 на калибровку. Оценка с 2 марта по 31 августа 2026 включительно,
+  131 сессия REGULAR. Полная сетка из восьми часовых баров с началом
+  10--17 часов МСК. Цены закрытия. Проверка не эквивалентна исходному
+  15-минутному пресету.
+\item
+  Утренний сигнал в 11:00, исполнение в 12:00. Закрытие по решению в
+  16:00 с исполнением в 17:00. RL получает в том числе принудительные
+  решения закрытия. 4096 шагов на алгоритм, seed 17, без выбора лучшего
+  прогона и без оптимизации на исходе теста. Это короткий эксперимент,
+  не полный цикл walk-forward. Ранжирование по доходности от 12 до 17
+  часов. В калибровке учитываются все допустимые внутридневные моменты
+  горизонта 5 баров. Целевые веса модели ограничены 8 бумагами, 12\% на
+  бумагу, 70\% общей долей.
+\item
+  Капитал 1 млн руб.. Покупка 0 б.п., продажа 3 б.п. по пользовательскому
+  сценарию, скольжение по 2 б.п. на сторону. Нет шортов и плеча. В
+  источнике неизвестны единицы объёма, поэтому лимит участия отключён.
+  Нет дивидендов, налогов, биржевых сборов сверх сценария, процентов на
+  деньги и моделирования стакана.
+\item
+  Cash --- деньги без процентов. Equal\_\allowbreak{}buy\_\allowbreak{}hold --- разовая покупка 16
+  бумаг равными долями до 100\% и рыночная оценка без финальной продажи.
+  Equal\_\allowbreak{}intraday --- 70\% на все 16 с ежедневным выходом. Экспозиция
+  различается, поэтому опережение этих ориентиров не доказывает качества
+  прогноза. Суффикс unfiltered обозначает отдельный расчёт положительных
+  исходных оценок без стоимостного фильтра. Отсутствие такого суффикса у
+  RL не означает, что к политике применялся фильтр ранкеров.
+\end{itemize}
+
+\subsubsection*{Воспроизведение}\label{ux432ux43eux441ux43fux440ux43eux438ux437ux432ux435ux434ux435ux43dux438ux435}
+\addcontentsline{toc}{subsubsection}{Воспроизведение}
+
+В окружении проекта Python 3.12 с установленными ml и rl положите
+instruments.csv и 16 файлов data/1h\_\allowbreak{}hourly/TICKER.csv в одну папку в
+исходном виде. Список тикеров приведён в скрипте. Сверьте хеши SHA-256
+входных файлов и версии пакетов по
+\href{moex-hourly-results.json}{JSON}. Из корня проекта в Bash выполните
+
+\begin{verbatim}
+export PYTHONPATH=packages/core OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export TRAIDER_DATA_DIR=$(mktemp -d)
+for model in rank PPO SAC TD3
+do
+  python scripts/moex_hourly_audit.py /path/to/csv "$model" > "$model.json"
+done
+\end{verbatim}
+
+В отчёте по умолчанию ничего не отправляется брокеру. Испытания RL на
+CPU могут отличаться между версиями библиотек. Для проверки
+воспроизводимости на исходной задаче потребуются минутные свечи,
+актуальный справочник, условия исполнения и не просмотренный ранее
+интервал.
+
+
+\subsection*{Спекулятивные акции MOEX · годовая
+диагностика}\label{ux441ux43fux435ux43aux443ux43bux44fux442ux438ux432ux43dux44bux435-ux430ux43aux446ux438ux438-moex-ux433ux43eux434ux43eux432ux430ux44f-ux434ux438ux430ux433ux43dux43eux441ux442ux438ux43aux430}
+\addcontentsline{toc}{subsection}{Спекулятивные акции MOEX · годовая
+диагностика}
+
+\textbf{Условия допуска не выполнены.} С 1 сентября 2025 по 31 августа
+2026 года ни одна из восьми стратегий не заработала свыше 20\% за
+календарный месяц или свыше 200\% за год. В спекулятивном режиме шесть
+стратегий с фильтром потеряли деньги, две не торговали. Расчёт
+исследовательский. Скрипты не подключены к торговому счёту и не меняют
+выбранную пользователем стратегию.
+
+\subsubsection*{Почему дополнительного обучения
+мало}\label{ux43fux43eux447ux435ux43cux443-ux434ux43eux43fux43eux43bux43dux438ux442ux435ux43bux44cux43dux43eux433ux43e-ux43eux431ux443ux447ux435ux43dux438ux44f-ux43cux430ux43bux43e}
+\addcontentsline{toc}{subsubsection}{Почему дополнительного обучения
+мало}
+
+Для каждого дня взяли уже отобранные бумаги и задним числом оставили
+только выросшие от открытия до закрытия. Каждой присвоили её
+максимальный допустимый вес, сняли ограничение на общий вес и исключили
+расходы и округление до лотов. Дневные результаты перемножили внутри
+каждого месяца. Даже эта завышенная граница достигает лишь
+\textbf{16,57\% в июне 2026}. Она относится только к этому списку
+кандидатов, одному входу в день без коротких позиций и действующим
+лимитам на бумагу. Будущие цены доступны исключительно в расчёте границы
+после эксперимента.
+
+Следующий эксперимент требует внутридневных котировок с доступным
+объёмом и спредом. Проверять вход после подтверждения пробоя и удержание
+до потери импульса на новых данных. Сравнить с деньгами и той же
+корзиной при удвоенном проскальзывании. Отдельно проверить
+чувствительность к задержке исполнения, остановкам торгов и нескольким
+seed. До этого перенос в автоматическую торговлю не обоснован.
+
+\subsubsection*{Результаты за 256
+сессий}\label{ux440ux435ux437ux443ux43bux44cux442ux430ux442ux44b-ux437ux430-256-ux441ux435ux441ux441ux438ux439}
+\addcontentsline{toc}{subsubsection}{Результаты за 256 сессий}
+
+Все доходности и просадки даны в процентах. Обе версии включают расходы.
+Столбец «Без фильтра» показывает год до ограничения по истории стратегии
+и ширине рынка. Остальные столбцы относятся к режиму с фильтром.
+Исполнения считаются по сторонам сделки. Просадка измеряется по капиталу
+в конце сессии. Деньги без начисления процентов дали 0\%.
+
+\paragraph*{До шести активных бумаг из
+30}\label{ux434ux43e-ux448ux435ux441ux442ux438-ux430ux43aux442ux438ux432ux43dux44bux445-ux431ux443ux43cux430ux433-ux438ux437-30}
+\addcontentsline{toc}{paragraph}{До шести активных бумаг из 30}
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.0968}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Стратегия
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Без фильтра
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Год
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Август 2026
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Лучший месяц
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Просадка
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Испол\allowbreak{}нения
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Итог, руб.
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Basket & -39.720 & 0.0000 & 0.0000 & 0.0000 & 0.0000 & 0 & 0.00 \\
+Ridge & -13.985 & -0.3882 & 0.0000 & 0.0000 & -0.4898 & 8 & -3881.57 \\
+Momentum & -7.921 & -0.4267 & -0.4267 & 0.0000 & -0.4267 & 6 &
+-4266.92 \\
+Mean\allowbreak{}Reversion & -12.082 & -0.0295 & 0.0000 & 0.0839 & -0.4212 & 24 &
+-294.94 \\
+Light\allowbreak{}GBM & -18.677 & 0.0000 & 0.0000 & 0.0000 & 0.0000 & 0 & 0.00 \\
+CatBoost & -21.968 & 0.0000 & 0.0000 & 0.0000 & 0.0000 & 0 & 0.00 \\
+PPO & -0.026 & -0.0006 & -0.0006 & 0.0000 & -0.0028 & 4 & -5.56 \\
+SAC & -10.333 & -0.2320 & 0.0000 & 0.0000 & -0.4287 & 84 & -2320.04 \\
+TD3 & -15.209 & -1.4994 & 0.0000 & 0.6589 & -2.7125 & 140 & -14994.32 \\
+\end{longtable}\endgroup
+
+\paragraph*{Контрольный эксперимент на 16 фиксированных
+бумагах}\label{ux43aux43eux43dux442ux440ux43eux43bux44cux43dux44bux439-ux44dux43aux441ux43fux435ux440ux438ux43cux435ux43dux442-ux43dux430-16-ux444ux438ux43aux441ux438ux440ux43eux432ux430ux43dux43dux44bux445-ux431ux443ux43cux430ux433ux430ux445}
+\addcontentsline{toc}{paragraph}{Контрольный эксперимент на 16
+фиксированных бумагах}
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.0968}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Стратегия
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Без фильтра
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Год
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Август 2026
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Лучший месяц
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Просадка
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Испол\allowbreak{}нения
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Итог, руб.
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Ridge & -31.656 & 0.0000 & 0.0000 & 0.0000 & 0.0000 & 0 & 0.00 \\
+Momentum & -14.735 & -2.3219 & -2.9596 & 0.6572 & -5.3361 & 160 &
+-23218.52 \\
+Mean\allowbreak{}Reversion & -31.805 & 0.7126 & 0.0000 & 0.6775 & -0.7330 & 50 &
+7126.29 \\
+Light\allowbreak{}GBM & -20.517 & 0.2316 & 0.0000 & 0.2316 & -1.2410 & 30 &
+2316.10 \\
+CatBoost & -22.243 & -1.2228 & -1.2228 & 0.0000 & -2.5127 & 38 &
+-12227.76 \\
+PPO & -17.309 & -0.2802 & 0.0000 & 0.0000 & -0.2802 & 14 & -2801.83 \\
+SAC & -6.238 & -0.0782 & 0.0000 & 0.2297 & -0.7859 & 96 & -781.57 \\
+TD3 & -7.476 & 0.9511 & 0.0000 & 2.0776 & -1.4939 & 256 & 9511.27 \\
+\end{longtable}\endgroup
+
+\subsubsection*{Метод}\label{ux43cux435ux442ux43eux434}
+\addcontentsline{toc}{subsubsection}{Метод}
+
+\begin{itemize}
+\tightlist
+\item
+  В режиме Basket покупается вся доступная отобранная корзина с весами
+  по риску. Это ежедневный вход и выход. В исследуемом году чаще других
+  отбирались SMLT (189 сессий), MTLR (166), MTLRP (152), RUAL (124),
+  VKCO (123). Это частота отбора до решения модели.
+\item
+  Скринер использует 21 завершённую сессию. Оценка складывается из
+  рангов волатильности (40\%), медианного диапазона за 10 дней (35\%) и
+  отношения последнего объёма к медиане предыдущих 20 дней (25\%).
+  Минимальная волатильность 1\%, диапазон 1,2\%. Исключаются пропуски и
+  абсолютные логарифмические скачки от 0,30. Лимит веса равен меньшему
+  из 12\% и 0,0025 / волатильность. Суммарно до 60\%, в фиксированном
+  опыте до 70\%. На обеих выборках только длинные позиции.
+\item
+  На динамической корзине обучение с 03.10.2023 по 04.07.2025, 444
+  сессии. На фиксированной обучение короче из-за истории признаков и
+  пересечения дат. Параметры стандартизации вычислены по обучению.
+  Следующие 40 сессий нужны для старта фильтра. В день решения средняя
+  расчётная доходность стратегии после расходов за предыдущие 40 сессий
+  должна превысить свою стандартную ошибку, а положительный тренд за 20
+  сессий должен быть минимум у половины бумаг. Для фильтра веса
+  непрерывные, итоговые сделки округлены до лотов.
+\item
+  Momentum и MeanReversion работают по правилам. Ridge с коэффициентом
+  50, LightGBM и CatBoost со 120 итерациями предсказывают относительное
+  движение. На динамической корзине они ранжируют шесть мест и
+  рассматривают до трёх входов. PPO, SAC и TD3 обучались с seed 17 по
+  8192 одношаговых эпизода с шестью весами и действием для денег, двумя
+  слоями по 64 и дополнительным штрафом за убыток. На фиксированном
+  наборе использован PortfolioEnv с 16 384 решениями. Различия
+  экспериментов нельзя приписывать только составу бумаг.
+\item
+  Старт 1 000 000 руб.. Комиссия продажи 0,03\% по параметрам пользователя,
+  покупки 0\% как допущение, проскальзывание по 0,02\% с каждой стороны.
+  Налоги и дополнительные сборы исключены. Исполнение по открытию и
+  закрытию условное. Стакан, очередность и ограничения доступного объёма
+  не воспроизведены. Относительный объём не подтверждает ликвидность.
+  При отсутствии открытия кандидат не заменяется. В проверочном году
+  таких пропусков у отобранных кандидатов не было.
+\item
+  \href{https://github.com/vitalio1895/moex-candles/tree/fd2589ae2229c0ebab93717cae32382e80d4100d}{Сторонний
+  архив} не сверен напрямую с ISS. Справочник и лоты фиксированы,
+  возможна ошибка выжившего. Эти 30 бумаг не представляют весь третий
+  эшелон. Период пересекается с предыдущими исследованиями. Единственный
+  seed и многократное изучение периода ограничивают выводы.
+\end{itemize}
+
+\subsubsection*{Повторение}\label{ux43fux43eux432ux442ux43eux440ux435ux43dux438ux435}
+\addcontentsline{toc}{subsubsection}{Повторение}
+
+Используйте Python 3.12 с зависимостями проекта ml и rl. Скопируйте
+instruments.csv и 30 CSV из data/1d\_\allowbreak{}daily в один каталог. Хеши, версии,
+даты, число отборов и все месяцы доступны в
+\href{moex-speculative.json}{JSON}. Запустите из корня проекта в Bash.
+
+\begin{verbatim}
+set -e
+export PYTHONPATH=packages/core OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export TRAIDER_DATA_DIR=$(mktemp -d)
+data=/path/to/csv
+out=$(mktemp -d)
+for group in rank PPO SAC TD3
+do
+  python scripts/annual_moex.py "$data" "$group" > "$out/annual$group.json"
+done
+for group in rank RL
+do
+  python scripts/speculative_moex.py "$data" "$group" > "$out/spec$group.json"
+done
+python scripts/speculative_report.py "$data" "$out" > "$out/report.json"
+\end{verbatim}
+
+
+\subsection*{Внутридневное исследование 15 минут -- 6
+часов}\label{ux432ux43dux443ux442ux440ux438ux434ux43dux435ux432ux43dux43eux435-ux438ux441ux441ux43bux435ux434ux43eux432ux430ux43dux438ux435-15-ux43cux438ux43dux443ux442-6-ux447ux430ux441ux43eux432}
+\addcontentsline{toc}{subsection}{Внутридневное исследование 15 минут --
+6 часов}
+
+Интервал баров: \textbf{15 мин}. Горизонты: 15--360 мин. Инструментов:
+20. Капитал: 1 000 000 руб..
+
+\subsubsection*{Разбиение}\label{ux440ux430ux437ux431ux438ux435ux43dux438ux435}
+\addcontentsline{toc}{subsubsection}{Разбиение}
+
+\begingroup\small\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\toprule\noalign{}
+Отрезок & Начало & Конец \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+train & 2024-05-02T07:00 & 2026-02-04T13:15 \\
+validation & 2026-02-04T13:30 & 2026-06-18T16:15 \\
+test & 2026-06-18T16:30 & 2026-12-16T20:30 \\
+\end{longtable}\endgroup
+
+\subsubsection*{Издержки (сценарий, не
+тариф)}\label{ux438ux437ux434ux435ux440ux436ux43aux438-ux441ux446ux435ux43dux430ux440ux438ux439-ux43dux435-ux442ux430ux440ux438ux444}
+\addcontentsline{toc}{subsubsection}{Издержки (сценарий, не тариф)}
+
+Покупка 5.0 б.п., продажа 5.0 б.п., проскальзывание 2.0/2.0 б.п.
+
+\subsubsection*{Пресет
+«intraday»}\label{ux43fux440ux435ux441ux435ux442-intraday}
+\addcontentsline{toc}{subsubsection}{Пресет «intraday»}
+
+Выбрано по validation: \textbf{mean\_\allowbreak{}reversion}, удержание \textbf{15
+мин}.
+
+\begingroup\small\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1579}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Отрезок
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Сделок
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Средний чистый
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Издержки от валового
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Доля прибыльных
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+validation & 7797 & -0.147\% & --- & 26.1\% \\
+test & 9407 & -0.129\% & 1265\% & 35.7\% \\
+\end{longtable}\endgroup
+
+\begingroup\small\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1579}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Правило
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Чистый результат
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Просадка
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Моментов
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Средний итог момента
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+breakout & -90.01\% & 90.01\% & 10600 & -0.1423\% \\
+momentum & -90.01\% & 90.01\% & 29884 & -0.1500\% \\
+mean\_\allowbreak{}reversion & -90.01\% & 90.01\% & 17877 & -0.1570\% \\
+vwap\_\allowbreak{}reversion & -90.01\% & 90.01\% & 30665 & -0.1504\% \\
+orb & -90.01\% & 90.01\% & 18441 & -0.1403\% \\
+vwap\_\allowbreak{}reclaim & -90.01\% & 90.01\% & 4835 & -0.1542\% \\
+momentum\_\allowbreak{}ignition & -90.00\% & 90.00\% & 28469 & -0.1493\% \\
+squeeze\_\allowbreak{}expansion & -90.02\% & 90.02\% & 29953 & -0.1584\% \\
+\end{longtable}\endgroup
+
+Режимы аллокатора (число моментов решения): diversified --- 2764.
+
+\subsubsection*{Пресет
+«scalp»}\label{ux43fux440ux435ux441ux435ux442-scalp}
+\addcontentsline{toc}{subsubsection}{Пресет «scalp»}
+
+Выбрано по validation: \textbf{mean\_\allowbreak{}reversion}, удержание \textbf{15
+мин}.
+
+\begingroup\small\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1579}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Отрезок
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Сделок
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Средний чистый
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Издержки от валового
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Доля прибыльных
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+validation & 7939 & -0.146\% & --- & 26.3\% \\
+test & 9552 & -0.130\% & 1368\% & 35.5\% \\
+\end{longtable}\endgroup
+
+\begingroup\small\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1579}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Правило
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Чистый результат
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Просадка
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Моментов
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Средний итог момента
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+breakout & -90.01\% & 90.01\% & 10679 & -0.1466\% \\
+momentum & -90.04\% & 90.04\% & 30007 & -0.1536\% \\
+mean\_\allowbreak{}reversion & -90.02\% & 90.02\% & 18003 & -0.1576\% \\
+vwap\_\allowbreak{}reversion & -90.00\% & 90.00\% & 30798 & -0.1528\% \\
+orb & -90.01\% & 90.01\% & 18173 & -0.1438\% \\
+vwap\_\allowbreak{}reclaim & -90.03\% & 90.03\% & 4505 & -0.1559\% \\
+momentum\_\allowbreak{}ignition & -90.00\% & 90.01\% & 26704 & -0.1551\% \\
+squeeze\_\allowbreak{}expansion & -90.00\% & 90.00\% & 25905 & -0.1651\% \\
+\end{longtable}\endgroup
+
+Режимы аллокатора (число моментов решения): diversified --- 3020.
+
+\subsubsection*{Вывод}\label{ux432ux44bux432ux43eux434}
+\addcontentsline{toc}{subsubsection}{Вывод}
+
+\begin{itemize}
+\tightlist
+\item
+  Лучший портфельный результат: scalp/momentum\_\allowbreak{}ignition --- -90.00\%
+\item
+  Лучшее валовое ожидание до издержек: +2.82 б.п.
+  (intraday/vwap\_\allowbreak{}reclaim, квинтиль 3 силы сигнала)
+\item
+  Издержки сценария: 14.0 б.п. round trip. Дефицит: 11.2 б.п. на сделку.
+\item
+  Сигнал положителен, но меньше стоимости исполнения: нужен либо тариф
+  дешевле сценария, либо сделки реже и с большим движением.
+\item
+  Цель «×10 чистыми» правками кода не достигается: это итог
+  исследования, а не настройка. Ниже --- фактический результат на
+  выбранных данных.
+\end{itemize}
+
+\paragraph*{intraday: только сильные сигналы (порог по
+train)}\label{intraday-ux442ux43eux43bux44cux43aux43e-ux441ux438ux43bux44cux43dux44bux435-ux441ux438ux433ux43dux430ux43bux44b-ux43fux43eux440ux43eux433-ux43fux43e-train}
+\addcontentsline{toc}{paragraph}{intraday: только сильные сигналы (порог
+по train)}
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1304}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Правило
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Отсечка
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Validation: сделок
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Валовыми
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Чистыми
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Test: чистыми
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+breakout & 1.204 & 739 & +1.71 б.п. & -12.29 б.п. & -7.08 б.п. \\
+momentum & 13.971 & 1538 & -2.21 б.п. & -16.21 б.п. & -14.84 б.п. \\
+mean\_\allowbreak{}reversion & 1.602 & 1577 & -3.20 б.п. & -17.20 б.п. & -18.16
+б.п. \\
+vwap\_\allowbreak{}reversion & 5.326 & 1536 & -4.28 б.п. & -18.28 б.п. & -14.40
+б.п. \\
+orb & 1.211 & 1348 & -3.14 б.п. & -17.14 б.п. & -13.99 б.п. \\
+vwap\_\allowbreak{}reclaim & 7.683 & 284 & -3.42 б.п. & -17.42 б.п. & -16.75 б.п. \\
+momentum\_\allowbreak{}ignition & 3.379 & 3291 & -1.05 б.п. & -15.05 б.п. & -11.50
+б.п. \\
+squeeze\_\allowbreak{}expansion & 2.385 & 3105 & -0.39 б.п. & -14.39 б.п. & -13.52
+б.п. \\
+\end{longtable}\endgroup
+
+Лучший отфильтрованный вариант: \textbf{breakout} --- +1.71 б.п.
+валовыми на validation, издержки сценария 14.0 б.п.
+
+\paragraph*{intraday: квинтили силы сигнала
+(validation)}\label{intraday-ux43aux432ux438ux43dux442ux438ux43bux438-ux441ux438ux43bux44b-ux441ux438ux433ux43dux430ux43bux430-validation}
+\addcontentsline{toc}{paragraph}{intraday: квинтили силы сигнала
+(validation)}
+
+\textbf{breakout}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 0.012 & 0.193 & 652 & -3.87 б.п. & -17.87 б.п. & 19.6\% \\
+2 & 0.193 & 0.396 & 652 & -2.76 б.п. & -16.76 б.п. & 21.0\% \\
+3 & 0.397 & 0.681 & 652 & -3.45 б.п. & -17.45 б.п. & 19.5\% \\
+4 & 0.682 & 1.310 & 652 & -1.85 б.п. & -15.85 б.п. & 23.0\% \\
+5 & 1.312 & 10.065 & 653 & +1.75 б.п. & -12.25 б.п. & 29.7\% \\
+\end{longtable}\endgroup
+
+\textbf{mean\_\allowbreak{}reversion}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 1.000 & 1.081 & 1559 & -0.60 б.п. & -14.60 б.п. & 23.6\% \\
+2 & 1.082 & 1.192 & 1559 & -0.42 б.п. & -14.42 б.п. & 26.2\% \\
+3 & 1.192 & 1.348 & 1559 & +0.80 б.п. & -13.20 б.п. & 26.8\% \\
+4 & 1.348 & 1.606 & 1559 & -0.08 б.п. & -14.08 б.п. & 26.7\% \\
+5 & 1.606 & 2.827 & 1561 & -3.18 б.п. & -17.18 б.п. & 27.2\% \\
+\end{longtable}\endgroup
+
+\textbf{momentum}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 1.000 & 2.024 & 2821 & -1.32 б.п. & -15.32 б.п. & 17.0\% \\
+2 & 2.024 & 3.489 & 2821 & -2.32 б.п. & -16.32 б.п. & 18.0\% \\
+3 & 3.489 & 5.787 & 2821 & -2.13 б.п. & -16.13 б.п. & 20.6\% \\
+4 & 5.787 & 10.088 & 2821 & -2.55 б.п. & -16.55 б.п. & 21.4\% \\
+5 & 10.093 & 96.233 & 2821 & -1.52 б.п. & -15.52 б.п. & 27.3\% \\
+\end{longtable}\endgroup
+
+\textbf{momentum\_\allowbreak{}ignition}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 1.100 & 1.358 & 2940 & -1.01 б.п. & -15.01 б.п. & 22.7\% \\
+2 & 1.358 & 1.720 & 2940 & -1.39 б.п. & -15.39 б.п. & 23.0\% \\
+3 & 1.720 & 2.316 & 2940 & -1.26 б.п. & -15.26 б.п. & 23.3\% \\
+4 & 2.316 & 3.633 & 2940 & -1.62 б.п. & -15.62 б.п. & 25.2\% \\
+5 & 3.636 & 182.564 & 2941 & -1.03 б.п. & -15.03 б.п. & 29.8\% \\
+\end{longtable}\endgroup
+
+\textbf{orb}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 0.002 & 0.173 & 1328 & -1.61 б.п. & -15.61 б.п. & 23.4\% \\
+2 & 0.173 & 0.354 & 1328 & -2.29 б.п. & -16.29 б.п. & 22.7\% \\
+3 & 0.355 & 0.623 & 1328 & -1.21 б.п. & -15.21 б.п. & 23.7\% \\
+4 & 0.623 & 1.226 & 1328 & -3.44 б.п. & -17.44 б.п. & 21.6\% \\
+5 & 1.226 & 93.752 & 1329 & -3.06 б.п. & -17.06 б.п. & 23.6\% \\
+\end{longtable}\endgroup
+
+\textbf{squeeze\_\allowbreak{}expansion}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 1.100 & 1.250 & 3276 & -1.99 б.п. & -15.99 б.п. & 19.1\% \\
+2 & 1.250 & 1.443 & 3276 & -1.96 б.п. & -15.96 б.п. & 20.4\% \\
+3 & 1.443 & 1.744 & 3276 & -2.05 б.п. & -16.05 б.п. & 20.5\% \\
+4 & 1.744 & 2.333 & 3276 & -2.23 б.п. & -16.23 б.п. & 21.1\% \\
+5 & 2.333 & 62.000 & 3280 & -0.76 б.п. & -14.76 б.п. & 24.4\% \\
+\end{longtable}\endgroup
+
+\textbf{vwap\_\allowbreak{}reclaim}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 0.001 & 0.482 & 300 & -3.16 б.п. & -17.16 б.п. & 22.3\% \\
+2 & 0.484 & 1.260 & 300 & -1.01 б.п. & -15.01 б.п. & 26.7\% \\
+3 & 1.264 & 2.783 & 300 & +2.82 б.п. & -11.18 б.п. & 28.7\% \\
+4 & 2.784 & 7.274 & 300 & -8.18 б.п. & -22.18 б.п. & 23.0\% \\
+5 & 7.283 & 273.958 & 303 & -2.95 б.п. & -16.95 б.п. & 31.0\% \\
+\end{longtable}\endgroup
+
+\textbf{vwap\_\allowbreak{}reversion}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 1.000 & 1.323 & 3283 & -1.66 б.п. & -15.66 б.п. & 21.4\% \\
+2 & 1.324 & 1.806 & 3283 & -1.25 б.п. & -15.25 б.п. & 22.6\% \\
+3 & 1.806 & 2.576 & 3283 & -1.18 б.п. & -15.18 б.п. & 23.2\% \\
+4 & 2.577 & 3.918 & 3283 & -0.39 б.п. & -14.39 б.п. & 24.7\% \\
+5 & 3.919 & 37.022 & 3286 & -1.84 б.п. & -15.84 б.п. & 28.4\% \\
+\end{longtable}\endgroup
+
+\paragraph*{scalp: только сильные сигналы (порог по
+train)}\label{scalp-ux442ux43eux43bux44cux43aux43e-ux441ux438ux43bux44cux43dux44bux435-ux441ux438ux433ux43dux430ux43bux44b-ux43fux43eux440ux43eux433-ux43fux43e-train}
+\addcontentsline{toc}{paragraph}{scalp: только сильные сигналы (порог по
+train)}
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1304}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Правило
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Отсечка
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Validation: сделок
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Валовыми
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Чистыми
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Test: чистыми
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+breakout & 1.201 & 745 & +0.20 б.п. & -13.80 б.п. & -9.31 б.п. \\
+momentum & 14.012 & 1547 & -2.49 б.п. & -16.49 б.п. & -14.72 б.п. \\
+mean\_\allowbreak{}reversion & 1.605 & 1595 & -2.32 б.п. & -16.32 б.п. & -17.18
+б.п. \\
+vwap\_\allowbreak{}reversion & 5.336 & 1562 & -3.46 б.п. & -17.46 б.п. & -13.69
+б.п. \\
+orb & 1.358 & 1292 & -3.90 б.п. & -17.90 б.п. & -14.66 б.п. \\
+vwap\_\allowbreak{}reclaim & 8.345 & 269 & -3.27 б.п. & -17.27 б.п. & -18.06 б.п. \\
+momentum\_\allowbreak{}ignition & 3.677 & 3047 & -1.30 б.п. & -15.30 б.п. & -11.65
+б.п. \\
+squeeze\_\allowbreak{}expansion & 2.720 & 2434 & -0.81 б.п. & -14.81 б.п. & -13.52
+б.п. \\
+\end{longtable}\endgroup
+
+Лучший отфильтрованный вариант: \textbf{breakout} --- +0.20 б.п.
+валовыми на validation, издержки сценария 14.0 б.п.
+
+\paragraph*{scalp: квинтили силы сигнала
+(validation)}\label{scalp-ux43aux432ux438ux43dux442ux438ux43bux438-ux441ux438ux43bux44b-ux441ux438ux433ux43dux430ux43bux430-validation}
+\addcontentsline{toc}{paragraph}{scalp: квинтили силы сигнала
+(validation)}
+
+\textbf{breakout}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 0.012 & 0.194 & 658 & -4.07 б.п. & -18.07 б.п. & 19.8\% \\
+2 & 0.195 & 0.399 & 658 & -3.07 б.п. & -17.07 б.п. & 21.3\% \\
+3 & 0.399 & 0.685 & 658 & -3.37 б.п. & -17.37 б.п. & 21.1\% \\
+4 & 0.686 & 1.310 & 658 & -1.66 б.п. & -15.66 б.п. & 23.7\% \\
+5 & 1.310 & 10.065 & 658 & +0.25 б.п. & -13.75 б.п. & 29.8\% \\
+\end{longtable}\endgroup
+
+\textbf{mean\_\allowbreak{}reversion}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 1.000 & 1.082 & 1587 & -0.69 б.п. & -14.69 б.п. & 23.9\% \\
+2 & 1.082 & 1.191 & 1587 & -0.39 б.п. & -14.39 б.п. & 26.6\% \\
+3 & 1.191 & 1.348 & 1587 & +0.45 б.п. & -13.55 б.п. & 26.8\% \\
+4 & 1.348 & 1.606 & 1587 & -0.01 б.п. & -14.01 б.п. & 26.5\% \\
+5 & 1.606 & 2.827 & 1591 & -2.35 б.п. & -16.35 б.п. & 27.7\% \\
+\end{longtable}\endgroup
+
+\textbf{momentum}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 1.000 & 2.033 & 2861 & -1.37 б.п. & -15.37 б.п. & 17.5\% \\
+2 & 2.033 & 3.509 & 2861 & -2.43 б.п. & -16.43 б.п. & 18.2\% \\
+3 & 3.509 & 5.806 & 2861 & -1.97 б.п. & -15.97 б.п. & 21.4\% \\
+4 & 5.807 & 10.095 & 2861 & -2.76 б.п. & -16.76 б.п. & 21.7\% \\
+5 & 10.099 & 96.233 & 2865 & -1.79 б.п. & -15.79 б.п. & 27.3\% \\
+\end{longtable}\endgroup
+
+\textbf{momentum\_\allowbreak{}ignition}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 1.300 & 1.569 & 2649 & -1.42 б.п. & -15.42 б.п. & 23.2\% \\
+2 & 1.569 & 1.958 & 2649 & -0.40 б.п. & -14.40 б.п. & 23.3\% \\
+3 & 1.958 & 2.588 & 2649 & -1.43 б.п. & -15.43 б.п. & 24.2\% \\
+4 & 2.588 & 3.987 & 2649 & -1.15 б.п. & -15.15 б.п. & 25.2\% \\
+5 & 3.987 & 182.564 & 2653 & -1.38 б.п. & -15.38 б.п. & 29.8\% \\
+\end{longtable}\endgroup
+
+\textbf{orb}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 0.002 & 0.197 & 1307 & -2.00 б.п. & -16.00 б.п. & 22.7\% \\
+2 & 0.197 & 0.404 & 1307 & -2.61 б.п. & -16.61 б.п. & 24.0\% \\
+3 & 0.404 & 0.698 & 1307 & -2.09 б.п. & -16.09 б.п. & 23.6\% \\
+4 & 0.698 & 1.349 & 1307 & -2.81 б.п. & -16.82 б.п. & 22.9\% \\
+5 & 1.349 & 189.991 & 1308 & -3.96 б.п. & -17.96 б.п. & 23.3\% \\
+\end{longtable}\endgroup
+
+\textbf{squeeze\_\allowbreak{}expansion}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 1.300 & 1.454 & 2606 & -1.78 б.п. & -15.78 б.п. & 21.5\% \\
+2 & 1.454 & 1.667 & 2606 & -1.74 б.п. & -15.74 б.п. & 21.0\% \\
+3 & 1.667 & 2.000 & 2606 & -2.30 б.п. & -16.30 б.п. & 20.7\% \\
+4 & 2.000 & 2.642 & 2606 & -2.35 б.п. & -16.35 б.п. & 21.9\% \\
+5 & 2.643 & 62.000 & 2607 & -0.80 б.п. & -14.80 б.п. & 25.4\% \\
+\end{longtable}\endgroup
+
+\textbf{vwap\_\allowbreak{}reclaim}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 0.001 & 0.568 & 277 & -3.88 б.п. & -17.88 б.п. & 23.8\% \\
+2 & 0.568 & 1.416 & 277 & -0.04 б.п. & -14.04 б.п. & 28.2\% \\
+3 & 1.418 & 3.080 & 277 & -0.96 б.п. & -14.96 б.п. & 26.7\% \\
+4 & 3.081 & 7.741 & 277 & -5.15 б.п. & -19.15 б.п. & 25.6\% \\
+5 & 7.785 & 273.958 & 281 & -3.53 б.п. & -17.53 б.п. & 30.6\% \\
+\end{longtable}\endgroup
+
+\textbf{vwap\_\allowbreak{}reversion}, удержание 15 мин:
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+Квинтиль & Сила от & до & Сделок & Валовыми & Чистыми & Прибыльных \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 1.000 & 1.326 & 3331 & -1.50 б.п. & -15.50 б.п. & 22.1\% \\
+2 & 1.326 & 1.813 & 3331 & -1.23 б.п. & -15.23 б.п. & 23.0\% \\
+3 & 1.814 & 2.592 & 3331 & -1.00 б.п. & -15.00 б.п. & 23.5\% \\
+4 & 2.592 & 3.926 & 3331 & -0.49 б.п. & -14.49 б.п. & 24.8\% \\
+5 & 3.926 & 37.022 & 3333 & -1.28 б.п. & -15.28 б.п. & 28.6\% \\
+\end{longtable}\endgroup
+
+\subsubsection*{Методические
+оговорки}\label{ux43cux435ux442ux43eux434ux438ux447ux435ux441ux43aux438ux435-ux43eux433ux43eux432ux43eux440ux43aux438}
+\addcontentsline{toc}{subsubsection}{Методические оговорки}
+
+\begin{itemize}
+\tightlist
+\item
+  Отбор правил и удержаний выполняется только на validation; test
+  показан, но не участвует в выборе
+\item
+  Позиции не переносятся через ночь: внутридневной режим закрывается
+  последним баром сессии
+\item
+  Издержки --- сценарий FeeProfile, а не подтверждённый тариф БКС
+\item
+  Историческая принадлежность бумаг индексу не восстановима:
+  survivorship bias учтён в выводах
+\end{itemize}
+
+
+\subsection*{Лаборатория и терминал · портфельные
+эксперименты}\label{ux43bux430ux431ux43eux440ux430ux442ux43eux440ux438ux44f-ux438-ux442ux435ux440ux43cux438ux43dux430ux43b-ux43fux43eux440ux442ux444ux435ux43bux44cux43dux44bux435-ux44dux43aux441ux43fux435ux440ux438ux43cux435ux43dux442ux44b}
+\addcontentsline{toc}{subsection}{Лаборатория и терминал · портфельные
+эксперименты}
+
+Обучение с 01.08.2025 по 27.02.2026. Сравнение с 02.03 по 31.08.2026,
+131 сессия. Окно уже просматривали при разработке. Это повторная
+диагностика на истории, которая не доказывает будущую прибыль. Разные
+seed измеряют чувствительность к инициализации на одном рынке. Цели 20\%
+в месяц и 200\% в год не подтверждены.
+
+\href{https://github.com/vitalio1895/moex-candles/tree/fd2589ae2229c0ebab93717cae32382e80d4100d}{Архив
+часовых свечей} сторонний, без независимой сверки с ISS. 24 заранее
+выбранные акции, 10--18 МСК. Возможна ошибка отбора по выжившим бумагам.
+Начальный капитал 1 млн руб.. Продажа 0,03\% по параметру пользователя,
+покупка 0\%, проскальзывание по 0,02\% на сторону. Размеры лотов
+фиксированы. Нет налогов, стакана, ограничения ликвидности и
+исторических меток публикации. Особенно оптимистично полное исполнение
+на одной акции. Оценка просадки по барам не отражает внутрисвечный
+минимум.
+
+\subsubsection*{Самостоятельный
+PPO}\label{ux441ux430ux43cux43eux441ux442ux43eux44fux442ux435ux43bux44cux43dux44bux439-ppo}
+\addcontentsline{toc}{subsubsection}{Самостоятельный PPO}
+
+В Лаборатории выбрать PPO и активный исследовательский режим. Четыре
+головы внимания сравнивают бумаги, отдельный токен представляет счёт.
+Модель выбирает относительные доли, денежный резерв и степень изменения
+портфеля. Действия проходят через лимиты, округление лотов и задержку
+исполнения. Никаких заявок брокеру.
+
+При бюджете от двух полных циклов PPO сначала исследует действия с
+повышенным шумом. Затем отбирает худшую четверть учебных сессий среди
+убыточных, уточняет оценку акций по следующему движению после исполнения
+с расходами и чередует обычные сессии с трудными. На втором этапе шум
+снижен. При наличии валидации сохраняется лучшая версия, включая
+проверку перед коррекцией. На коротком бюджете остаётся один этап.
+
+Отдельный скрипт использует 4096 решений, из них 2304 на первом этапе и
+1792 на втором. Без отбора по валидации. Исполнение по следующему
+закрытию, до четырёх бумаг по 25\%, всего до 70\%. Возможен перенос
+через ночь. Финальные позиции оценены по рынку. Суммарная доходность
+трудных дней относится к обучению. Повторный минус дня не тождественен
+повтору конкретной сделки.
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1111}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Признаков
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Seed
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Результат, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Просадка, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Расходы, руб.
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Трудные дни до → после, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Вновь в минусе
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+10 & 17 & -2,09 & -3,18 & 10276.93 & -3,96 → -2,70 & 37/37 \\
+10 & 23 & -5,90 & -6,69 & 10990.51 & -10,40 → -7,65 & 37/37 \\
+10 & 41 & -1,62 & -2,32 & 750.92 & -3,49 → -2,30 & 36/37 \\
+17 & 17 & -5,72 & -6,51 & 10824.12 & -11,46 → -8,75 & 37/37 \\
+17 & 23 & -2,93 & -3,14 & 5505.67 & -4,43 → -3,31 & 37/37 \\
+17 & 41 & -6,53 & -7,90 & 10750.78 & -12,30 → -10,06 & 37/37 \\
+\end{longtable}\endgroup
+
+\subsubsection*{Терминал · составные
+стратегии}\label{ux442ux435ux440ux43cux438ux43dux430ux43b-ux441ux43eux441ux442ux430ux432ux43dux44bux435-ux441ux442ux440ux430ux442ux435ux433ux438ux438}
+\addcontentsline{toc}{subsubsection}{Терминал · составные стратегии}
+
+В терминале открыть внутридневную проверку. В параметрах доступны стоп,
+расходы и расширенные признаки. Терминал работает на локальных
+пятиминутных свечах с удержанием от 5 до 360 минут. Приведённые ниже
+результаты получены отдельным скриптом на часовых данных. Для
+пятиминутных свечей эти результаты не проверены.
+
+CatBoost оценивает чистый результат первого выхода. Остальные строки
+используют этот прогноз как основу. PPO меняет порог и размер, SAC
+нелинейно масштабирует долю, TD3 повышает порог, A2C выбирает
+20/60/100\% допустимой доли, DQN может пропустить вход или взять
+25/50/100\%. Эти пять политик учатся на отдельных возможностях входа,
+2048 шагов. Они не видят полную траекторию портфеля. Регрессоры и
+правила корректируют оценку и размер позиции.
+
+Сигнал после закрытия свечи, вход на следующем открытии. Максимум три
+часа, цель 5\%, стоп 0,4\%. Если обе границы достигнуты, приоритет у
+стопа. При открытии ниже стопа выход по открытию. До четырёх позиций по
+25\%, единственный сильный лидер может занять до 100\% при пустом
+портфеле. Потеря 2\% за день блокирует новые входы. Переноса нет.
+
+Медианы чистой доходности в процентах по seed 17, 23, 41, 53, 71.
+Столбцы с изменёнными условиями рассчитаны по одному изменению за раз.
+Задержка сдвигает только вход на час. В последнем столбце добавлены
+тени, гэп, расстояние до минимума, относительный истинный диапазон,
+средний истинный диапазон к цене и RSI по суммам изменений внутри сессии
+до 14 баров.
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1111}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Метод
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Лидер
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+В плюсе
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+До 25\%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Задержка
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Двой\allowbreak{}ное проскаль\allowbreak{}зывание
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+17 признаков
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+CatBoost & +9,24 & 5/5 & +0,46 & +1,61 & +5,04 & +2,25 \\
+PPO & +4,65 & 5/5 & -0,28 & +0,74 & +2,23 & +0,24 \\
+SAC & +1,40 & 5/5 & +0,24 & +1,24 & +0,91 & -0,00 \\
+TD3 & +1,60 & 5/5 & +0,35 & -0,25 & +0,89 & -0,57 \\
+A2C & +7,09 & 4/5 & +2,02 & +2,65 & +4,79 & +0,28 \\
+DQN & +4,18 & 3/5 & -0,21 & +1,20 & +2,88 & -2,59 \\
+\end{longtable}\endgroup
+
+На этом окне по медиане лидировал одиночный CatBoost. Большая часть
+результата зависела от концентрации капитала. При задержке TD3 ушёл в
+минус. У DQN были убыточные запуски. Самостоятельный PPO терял деньги,
+несмотря на снижение части учебных потерь. Расширение набора признаков
+оставлено опцией.
+
+\paragraph*{Все методы при seed
+17}\label{ux432ux441ux435-ux43cux435ux442ux43eux434ux44b-ux43fux440ux438-seed-17}
+\addcontentsline{toc}{paragraph}{Все методы при seed 17}
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1111}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1481}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Метод
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Базовые, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Расширенные, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Просадка базовой, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Сделок
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Расходы, руб.
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Стопы
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+CatBoost & +12,37 & +2,86 & -6,18 & 294 & 78899.22 & 235 \\
+Momentum & +5,86 & -4,50 & -3,79 & 306 & 52985.98 & 244 \\
+Mean\allowbreak{}Reversion & +11,12 & +5,44 & -4,63 & 309 & 61674.07 & 245 \\
+Ridge & +11,46 & +0,01 & -5,37 & 346 & 81269.64 & 270 \\
+ElasticNet & +11,70 & -0,51 & -5,36 & 344 & 80684.26 & 268 \\
+Huber & +3,43 & -1,81 & -4,43 & 284 & 37613.56 & 226 \\
+Quantile & +1,34 & +0,38 & -6,78 & 305 & 52944.2 & 242 \\
+Light\allowbreak{}GBM & +11,39 & -0,60 & -5,72 & 349 & 85946.52 & 268 \\
+Random\allowbreak{}Forest & +11,49 & -0,79 & -5,65 & 347 & 86386.75 & 269 \\
+ExtraTrees & +11,48 & +0,25 & -5,81 & 352 & 84645.09 & 272 \\
+Hist\allowbreak{}Gradient\allowbreak{}Boosting & +10,21 & -0,83 & -5,96 & 339 & 83426.54 & 261 \\
+PPO & +5,54 & +0,63 & -4,20 & 310 & 46397.07 & 249 \\
+SAC & +6,63 & -0,00 & -1,91 & 308 & 21277.13 & 248 \\
+TD3 & +10,29 & -0,57 & -7,15 & 271 & 67578.26 & 219 \\
+A2C & +7,09 & +0,38 & -4,30 & 306 & 39083.64 & 246 \\
+DQN & -3,43 & -4,70 & -4,21 & 161 & 12656.63 & 132 \\
+\end{longtable}\endgroup
+
+\subsubsection*{Проверка причинности и
+воспроизведение}\label{ux43fux440ux43eux432ux435ux440ux43aux430-ux43fux440ux438ux447ux438ux43dux43dux43eux441ux442ux438-ux438-ux432ux43eux441ux43fux440ux43eux438ux437ux432ux435ux434ux435ux43dux438ux435}
+\addcontentsline{toc}{subsubsection}{Проверка причинности и
+воспроизведение}
+
+\begin{itemize}
+\tightlist
+\item
+  Внутридневные признаки используют только непрерывную опубликованную
+  часть сессии. High и Low свечи исполнения доступны лишь симулятору
+  выхода и расчёту учебной метки. При одновременных сильных сигналах
+  сохраняется порядок прогнозов без обрезания всех на верхнем пороге.
+  Слишком дорогой лот больше не расходует слот.
+\item
+  В общей панели Лаборатории признаки берутся из последнего полностью
+  опубликованного среза с учётом прошлых задержек по всем бумагам.
+  Текущие цены оценки портфеля и объёмы исполнения остаются на часах
+  симулятора. Это не моделирует задержку каждого сообщения брокера.
+  Время публикации в CSV отсутствует, для скриптов предполагается
+  доступность после закрытия.
+\item
+  Для дальнейшей проверки зафиксировать настройки до появления нового
+  периода. Сравнить с деньгами и пассивным портфелем на том же окне,
+  проверить пропуски торгов, исполнение частями и реальные расходы.
+  Отдельно сопоставить одинаковые состояния и повторные действия. По
+  имеющимся результатам запуск на реальном счёте не обоснован.
+\end{itemize}
+
+\href{portfolio-policies.json}{Подробные результаты и контрольные суммы
+CSV}. Для direct доходности хранятся в долях, для focus, spread, stress
+и delay в процентах. Исходные CSV с именами тикеров и instruments.csv
+должны лежать в одном каталоге. Установить зависимости проекта для
+исследований, CatBoost, LightGBM и Stable-Baselines3.
+
+\begin{verbatim}
+export PYTHONPATH=packages/core OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+for seed in 17 23 41 53 71; do
+  python scripts/compare_policies.py /data/moex "$seed"
+  python scripts/compare_policies.py /data/moex "$seed" --extended
+done
+for seed in 17 23 41; do
+  python scripts/portfolio_ppo.py /data/moex "$seed"
+  python scripts/portfolio_ppo.py /data/moex "$seed" --extended
+done
+\end{verbatim}
+
+
+\subsection*{Проверка входов, выхода и
+устойчивости}\label{ux43fux440ux43eux432ux435ux440ux43aux430-ux432ux445ux43eux434ux43eux432-ux432ux44bux445ux43eux434ux430-ux438-ux443ux441ux442ux43eux439ux447ux438ux432ux43eux441ux442ux438}
+\addcontentsline{toc}{subsection}{Проверка входов, выхода и
+устойчивости}
+
+\textbf{Результат зависит от времени исполнения.} У почасового варианта
+с CatBoost медиана по трём инициализациям составляет +12,89\% за
+полгода. При удвоенном проскальзывании остаётся +6,19\%, при
+использовании сигнала на час позже получается −0,77\%. Выход в реальную
+торговлю не обоснован. Цели 20\% в месяц, 100\% за полгода и 200\% за
+год не подтверждены.
+
+Окно 02.03--31.08.2026 уже использовалось в исследованиях. Это
+ретроспективная проверка. Источник ---
+\href{https://github.com/vitalio1895/moex-candles/tree/fd2589ae2229c0ebab93717cae32382e80d4100d/data/1h_hourly}{сторонний
+архив}, без независимой сверки с ISS. Возможны смещение состава и ошибки
+исторических лотов. Старт 1 млн руб.. Комиссия продажи 0,03\% задана
+пользователем, покупка 0\% принята для эксперимента. Проскальзывание
+0,02\% на сторону, стресс 0,04\%. Налоги, очередь заявок и глубина
+стакана не моделируются. Доходности указаны в процентах за период после
+указанных расходов.
+
+\subsubsection*{Выбор входа и продолжения позиции на 30
+бумагах}\label{ux432ux44bux431ux43eux440-ux432ux445ux43eux434ux430-ux438-ux43fux440ux43eux434ux43eux43bux436ux435ux43dux438ux44f-ux43fux43eux437ux438ux446ux438ux438-ux43dux430-30-ux431ux443ux43cux430ux433ux430ux445}
+\addcontentsline{toc}{subsubsection}{Выбор входа и продолжения позиции
+на 30 бумагах}
+
+На каждом из шести шагов с 12 до 17 МСК регрессор оценивает ценность
+владения до следующего часа с учётом будущей возможности выйти. Вход по
+максимальной оценке выше порога, удержание при положительном
+продолжении, иначе продажа. Закрытие в конце сессии обязательно.
+Признаки используют завершённые свечи. Исполнение по открытию следующей
+свечи без задержки оптимистично. Портфель может концентрироваться в
+одной бумаге. Просадка измерена по часовым отметкам и закрытию,
+внутрисвечные минимумы могут быть хуже.
+
+Обучение с августа 2025 по январь 2026. Порог 7/10/15/25/40 б.п. выбран
+в феврале по доходности с поправкой на просадку и малое число сделок. В
+отдельном стресс-тесте прогноз отстаёт на час, первая возможность
+пропускается. Число сделок здесь означает завершённые пары покупки и
+продажи.
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.0968}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1290}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Вариант
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Порог
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Сделок
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+В плюс
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Итог
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Просадка
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Стресс
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Сдвиг 1 ч
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+ridge-17 & 7 & 281 & 124 & -10.73 & -21.01 & -20.22 & -23.65 \\
+trees-17 & 7 & 261 & 118 & -4.63 & -16.00 & -14.07 & -22.92 \\
+trees-23 & 10 & 183 & 80 & -20.87 & -23.26 & -26.46 & -15.23 \\
+trees-41 & 10 & 169 & 74 & -18.09 & -21.00 & -23.44 & -27.92 \\
+boost-17 & 15 & 103 & 46 & +8.33 & -14.75 & +3.96 & -2.62 \\
+boost-23 & 10 & 153 & 70 & +12.89 & -10.75 & +6.19 & -0.77 \\
+boost-41 & 15 & 97 & 45 & +15.21 & -11.66 & +10.82 & +4.68 \\
+\end{longtable}\endgroup
+
+Положительный результат бустинга получен при 161 прибыльной сделке из
+353 по трём запускам. Сделки разных запусков пересекаются. Ridge и
+ExtraTrees теряют деньги на тех же признаках. Проверить на новом периоде
+влияние задержки и долю прибыли крупнейших сделок до выбора алгоритма.
+Пять сессий сентября слишком коротки для вывода.
+
+\subsubsection*{Повторное сравнение 16 вариантов на 24
+бумагах}\label{ux43fux43eux432ux442ux43eux440ux43dux43eux435-ux441ux440ux430ux432ux43dux435ux43dux438ux435-16-ux432ux430ux440ux438ux430ux43dux442ux43eux432-ux43dux430-24-ux431ux443ux43cux430ux433ux430ux445}
+\addcontentsline{toc}{subsubsection}{Повторное сравнение 16 вариантов на
+24 бумагах}
+
+Одна инициализация 17, обучение до конца февраля.
+\href{portfolio-policies.md}{Методика}. В основе каждой строки прогноз
+CatBoost. Варианты RL управляют допуском и размером позиции. Результат
+самостоятельного PPO с автокоррекцией здесь не измерен.
+\href{memory-30.md}{Предыдущие опыты с самостоятельными политиками} не
+дали устойчивого плюса.
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1304}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Вариант
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Концентрация
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Распределение
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Стресс
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Сдвиг 1 ч
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Стопы / выходы
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+CatBoost & +12.37 & +2.22 & +7.85 & +3.61 & 235 / 294 \\
+Momentum & +5.86 & -0.80 & +2.85 & +2.49 & 244 / 306 \\
+Mean\allowbreak{}Reversion & +11.12 & +4.58 & +7.55 & -0.62 & 245 / 309 \\
+Ridge & +11.46 & +1.77 & +6.77 & -1.53 & 270 / 346 \\
+ElasticNet & +11.70 & +2.04 & +7.04 & -1.80 & 268 / 344 \\
+Huber & +3.43 & +0.59 & +1.30 & +2.59 & 226 / 284 \\
+Quantile & +1.34 & -0.11 & -1.59 & +2.06 & 242 / 305 \\
+Light\allowbreak{}GBM & +11.39 & +1.85 & +6.43 & -1.88 & 268 / 349 \\
+Random\allowbreak{}Forest & +11.49 & +2.68 & +6.51 & -1.64 & 269 / 347 \\
+ExtraTrees & +11.48 & +2.68 & +6.59 & -1.11 & 272 / 352 \\
+Hist\allowbreak{}Gradient\allowbreak{}Boosting & +10.21 & +1.96 & +5.44 & -2.26 & 261 / 339 \\
+PPO & +5.54 & +1.89 & +2.89 & +1.04 & 249 / 310 \\
+SAC & +6.63 & +3.76 & +5.40 & +1.24 & 248 / 308 \\
+TD3 & +10.29 & +2.17 & +6.47 & -3.76 & 219 / 271 \\
+A2C & +7.09 & +2.02 & +4.79 & +8.67 & 246 / 306 \\
+DQN & -3.43 & -2.56 & -4.14 & +0.13 & 132 / 161 \\
+\end{longtable}\endgroup
+
+У варианта PPO 249 из 310 выходов по стопу. Добавление этой политики
+снижает результат относительно исходного CatBoost. DQN убыточен при
+концентрации. Сравнивать семейства двух таблиц напрямую нельзя из-за
+различий в составе бумаг и исполнении.
+
+\subsubsection*{Воспроизведение}\label{ux432ux43eux441ux43fux440ux43eux438ux437ux432ux435ux434ux435ux43dux438ux435-1}
+\addcontentsline{toc}{subsubsection}{Воспроизведение}
+
+Из корня с установленными зависимостями ML. Каталоги содержат
+соответствующие CSV из архива. \href{trade-audit.json}{Результаты, хеши,
+месяцы и подбор порогов}.
+
+\begin{verbatim}
+export PYTHONPATH=packages/core OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python scripts/optimal_exit_moex.py /data/all30 > decisions.json
+python scripts/compare_policies.py /data/moex4 17 > comparison.json
+\end{verbatim}
+
+Первый скрипт сохраняет все решения в events. Это отдельный эксперимент
+без подключения к брокеру и форме обучения. В приложении откройте
+«Задачи», выберите завершённое обучение и скачайте журнал. Новые задачи
+сохраняют этапы, состав выборки, сигналы или действия на оценочных
+прогонах, исполнения, отказы и метрики. Это не запись каждого градиента
+или всех запросов. Файлы training\_\allowbreak{}logs занимают место до удаления
+задачи.
+
+Для PPO с числовой скоростью обучения каждые две проверки без улучшения
+уменьшают её вдвое до 1/8 начальной. Улучшение возвращает 10\% текущей
+скорости в пределах начальной. Критерий --- доходность валидации минус
+четверть абсолютной просадки. Короткий прогон без нескольких проверок
+может завершиться без коррекции.
+
+\subsubsection*{Интерфейс}\label{ux438ux43dux442ux435ux440ux444ux435ux439ux441}
+\addcontentsline{toc}{subsubsection}{Интерфейс}
+
+\href{screenshots/terminal1440dark.webp}{Терминал} ·
+\href{screenshots/terminal390light.webp}{Мобильный экран} ·
+\href{screenshots/accounts1440dark.webp}{Счёт 1} ·
+\href{screenshots/bcs1440dark.webp}{БКС}. Скриншоты с тестовым API и
+архивными ценами SBER.
+
+При 20 инструментах × 60 дневных файлов × 96 отметок чтение списка через
+индекс заняло 0,63 мс против 825 мс полного обхода. Медиана пяти
+локальных повторов на синтетических Parquet с одной колонкой и SQLite в
+памяти. Это измерение серверной функции без сети, рендеринга и загрузки
+графика. Если индекс не заполнен, остаётся чтение файлов недостающих
+инструментов.
+
+
+\subsection*{Внутридневная торговля на 30 акциях · доходность и доля
+прибыльных
+сделок}\label{ux432ux43dux443ux442ux440ux438ux434ux43dux435ux432ux43dux430ux44f-ux442ux43eux440ux433ux43eux432ux43bux44f-ux43dux430-30-ux430ux43aux446ux438ux44fux445-ux434ux43eux445ux43eux434ux43dux43eux441ux442ux44c-ux438-ux434ux43eux43bux44f-ux43fux440ux438ux431ux44bux43bux44cux43dux44bux445-ux441ux434ux435ux43bux43eux43a}
+\addcontentsline{toc}{subsection}{Внутридневная торговля на 30 акциях ·
+доходность и доля прибыльных сделок}
+
+Цель десятикратного улучшения не достигнута. В прежнем полуденном PPO с
+GRU суммарно было 63 прибыльные сделки из 176 по трём запускам. Доля
+35,8\% ограничена сверху 100\%. Медиана доходности отрицательна, поэтому
+множитель роста прибыли не определён. Для сравнения ниже используются
+доля прибыльных сделок после расходов и чистая доходность в процентах.
+Доля прибыльных сделок не измеряет точность прогноза по всем свечам.
+
+\subsubsection*{Проверка на одинаковых условиях для
+CatBoost}\label{ux43fux440ux43eux432ux435ux440ux43aux430-ux43dux430-ux43eux434ux438ux43dux430ux43aux43eux432ux44bux445-ux443ux441ux43bux43eux432ux438ux44fux445-ux434ux43bux44f-catboost}
+\addcontentsline{toc}{subsubsection}{Проверка на одинаковых условиях для
+CatBoost}
+
+30 бумаг, 131 сессия с 2 марта по 31 августа 2026 года. На этом окне
+ранее уже сравнивались подходы, поэтому оценки исследовательские.
+Одиночные модели и ансамбль обучались на августе 2025 --- феврале 2026.
+Сигнал после закрытия свечи, вход на следующем открытии. Модель
+оценивает результат первого выхода за три часа с целью 5\% и стопом
+0,4\%. До четырёх позиций по 25\%, единственный сильный лидер может
+занять весь свободный портфель, если других позиций нет. Новые входы
+блокируются при просадке 2\% за день. Тест с задержкой в один час и
+удвоение проскальзывания проводятся раздельно.
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.0857}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Модель
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Чистыми, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Прибыльных, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Сделок
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Расходы, руб.
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Просадка, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Двой\allowbreak{}ное проскаль\allowbreak{}зывание, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Задержка, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+1--7 сентября, \%
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+17 & 4.80 & 21.75 & 285 & 69314.35 & -9.02 & 1.04 & -4.83 & -0.37 \\
+23 & 6.38 & 24.92 & 301 & 68857.42 & -7.32 & 2.47 & 0.76 & -1.30 \\
+41 & 7.46 & 22.78 & 316 & 77672.99 & -7.93 & 3.09 & -5.62 & -0.03 \\
+53 & 2.91 & 22.71 & 317 & 72019.67 & -9.39 & -1.10 & -4.26 & -0.52 \\
+71 & 2.70 & 23.08 & 286 & 67040.68 & -7.96 & -1.00 & -11.42 & -1.04 \\
+Среднее & 7.71 & 22.33 & 300 & 72308.37 & -10.29 & 3.69 & -4.24 &
+-1.12 \\
+С поправкой на разброс & 4.36 & 24.26 & 235 & 55369.47 & -9.16 & 1.27 &
+-2.01 & -1.16 \\
+\end{longtable}\endgroup
+
+Медианы пяти отдельных запусков составили +4,80\% и 22,78\% прибыльных
+сделок. Среднее пяти прогнозов дало +7,71\% и 22,33\%. Это прирост
+доходности на 2,91 п. п. при снижении доли прибыльных сделок на 0,45 п.
+п. Вариант с вычитанием одного стандартного отклонения прогнозов снизил
+расходы, но уступил по чистому результату. При лимите 25\% на бумагу
+результат среднего оказался −2,93\%. Все версии CatBoost в таблице
+убыточны на пяти дополнительных сессиях сентября. Делать годовой прогноз
+по такому отрезку нельзя.
+
+В терминале открыть внутридневную проверку и выбрать «CatBoost · среднее
+пяти моделей» или «CatBoost · с поправкой на разброс». Параметры API для
+strategy --- CatBoostMean и CatBoostConsensus. В UI расчёт идёт по
+локальным пятиминутным свечам на двух третях истории обучения, до 30
+бумаг с полными общими сессиями. Таблица выше получена в отдельном
+скрипте на часовых свечах с фиксированными датами и исключением бумаг
+при нехватке доступной истории. Результат на пятиминутных данных не
+подтверждён.
+
+\subsubsection*{Самостоятельные политики и
+фильтры}\label{ux441ux430ux43cux43eux441ux442ux43eux44fux442ux435ux43bux44cux43dux44bux435-ux43fux43eux43bux438ux442ux438ux43aux438-ux438-ux444ux438ux43bux44cux442ux440ux44b}
+\addcontentsline{toc}{subsubsection}{Самостоятельные политики и фильтры}
+
+Новый исследовательский PPO видит шесть моментов решения с 12 до 17 МСК.
+Окно из 32 закрытых свечей проходит через свёртку, GRU и внимание.
+Учитываются время до конца сессии, доходность относительно других бумаг
+и накопленное движение. Дополнительная голова учится предсказывать
+прибыльность входа. На обучении перебираются возможные действия. В
+расчёте преимущества учитывается момент освобождения капитала после
+выхода из позиции. При ожидании следующее решение доступно через час.
+Это вариант с полным перебором и ограничением отношения вероятностей
+PPO, без внешнего предиктора.
+
+Net оценивает чистый результат и вероятность прибыли напрямую. Bandit
+использует CatBoost для совместной оценки результатов на 1, 3 и 6 часов.
+Дополнительные правила проверяют отскок после падения, широкий диапазон,
+широкий диапазон с падением и расширение выше средней цены по объёму.
+Пороги определены по верхнему процентилю соответствующего признака до
+февраля. Для этих методов допустима одна открытая позиция на весь
+капитал, без плеча. Это отдельный протокол, результаты напрямую с
+таблицей выше не сопоставимы.
+
+Февраль использован для выбора параметров после обучения до конца
+января. Проверены 4 цели от 0,5\% до 5\%, 3 стопа от 0,4\% до 2\% и два
+режима частоты. Критерий --- доходность минус 0,4 от модуля просадки и
+штраф 0,3 п. п. за каждую недостающую до шести сделку. Сетка применялась
+к уже сформированным сигналам без переобучения. База использует цель
+5\%, стоп 1\% и повторные входы. Последние пять сессий сентября отделены
+от подбора. Они были просмотрены при анализе стратегий и больше не
+подходят для нового независимого теста.
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.0857}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 16\tabcolsep) * \real{0.1143}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Вариант
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+База, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Сделок
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+В плюс, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Цель / стоп, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+После выбора, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Сделок
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+В плюс, \%
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Сентябрь, \%
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+rebound & -12.60 & 226 & 41.15 & 1 / 2 & -2.02 & 101 & 47.52 & -0.07 \\
+range & -25.17 & 188 & 26.06 & 2 / 0.4 & -15.75 & 93 & 12.9 & 4.12 \\
+range\_\allowbreak{}rebound & -15.21 & 167 & 34.73 & 0.5 / 2 & -15.66 & 76 & 57.89 &
+1.73 \\
+expansion & 1.63 & 109 & 27.52 & 2 / 0.4 & -11.13 & 67 & 13.43 & 2.34 \\
+ppo17 & -8.88 & 59 & 33.9 & 1 / 1 & -8.73 & 55 & 38.18 & -0.15 \\
+ppo23 & -9.71 & 36 & 36.11 & 2 / 0.4 & -3.66 & 33 & 30.3 & -0.47 \\
+ppo41 & 0.59 & 169 & 40.24 & 2 / 1 & -14.57 & 176 & 39.77 & 2.90 \\
+net17 & -3.17 & 3 & 0.0 & 0.5 / 0.4 & -1.40 & 3 & 0.0 & 0.00 \\
+net23 & -8.61 & 61 & 26.23 & 2 / 0.4 & -12.13 & 63 & 17.46 & 0.06 \\
+net41 & -14.51 & 134 & 18.66 & 0.5 / 0.4 & -8.68 & 77 & 20.78 & -0.72 \\
+bandit17 & -2.11 & 99 & 25.25 & 0.5 / 1 & -14.75 & 68 & 55.88 & 0.21 \\
+bandit23 & -10.33 & 101 & 28.71 & 0.5 / 2 & -7.77 & 72 & 76.39 &
+-5.67 \\
+bandit41 & 13.23 & 97 & 30.93 & 0.5 / 2 & -6.29 & 63 & 74.6 & -0.80 \\
+\end{longtable}\endgroup
+
+У bandit23 доля прибыльных сделок после изменения выходов достигла
+76,39\%, но чистая доходность оказалась −7,77\%. Самостоятельный PPO до
+изменения выходов дал медиану −8,88\% против −9,43\% у предыдущей
+политики с повторными входами. Доля прибыльных сделок по трём запускам
+выросла с 242 из 647 (37,40\%) до 101 из 264 (38,26\%). Независимость
+сделок между запусками не предполагается. Оба результата по доходности
+отрицательны. Новые экспериментальные политики доступны через скрипты.
+Выбор по лучшему запуску на тестовом окне не применялся к настройкам
+приложения.
+
+\subsubsection*{Ограничения и
+воспроизведение}\label{ux43eux433ux440ux430ux43dux438ux447ux435ux43dux438ux44f-ux438-ux432ux43eux441ux43fux440ux43eux438ux437ux432ux435ux434ux435ux43dux438ux435}
+\addcontentsline{toc}{subsubsection}{Ограничения и воспроизведение}
+
+\href{https://github.com/vitalio1895/moex-candles/tree/fd2589ae2229c0ebab93717cae32382e80d4100d/data/1h_hourly}{Часовые
+свечи стороннего архива}, \href{memory-30.json}{контрольные суммы}.
+Начальный капитал 1 млн руб.. Продажа 0,03\% по параметру пользователя,
+покупка 0\%, проскальзывание 0,02\% на сторону. При одновременном
+касании цели и стопа первым считается стоп. Нет исторического стакана,
+ограничения ликвидности, налогов и задержек публикации в CSV. Крупные
+позиции на спекулятивных акциях могут оказаться неисполнимыми.
+Исторический состав акций фиксирован. Запуск на реальном счёте не
+проводился.
+
+\href{session-30.json}{Данные экспериментов} содержат суммарные
+результаты ансамблей, журналы базовых политик и повторного расчёта
+выходов. Формат строки ledger --- дата, час входа, тикер, выбранный
+горизонт, фактическое удержание в барах и чистый результат в рублях.
+Скрипты ожидают 30 файлов с именами тикеров и instruments.csv.
+
+\begin{verbatim}
+export PYTHONPATH=packages/core OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+mkdir -p results
+for mode in ppo net; do
+  for seed in 17 23 41; do
+    python scripts/session_moex.py /data/moex "$mode" "$seed" "results/$mode$seed.pt" > "results/$mode$seed.json"
+  done
+done
+python scripts/session_bandit.py /data/moex results > results/bandit23.json
+python scripts/event_moex.py /data/moex > results/events.json
+python scripts/check_sessions.py /data/moex results > results/exits.json
+python scripts/consensus_moex.py /data/moex > results/ensemble.json
+\end{verbatim}
+
+
+\subsection*{HRM-PPO Market
+Intelligence}\label{hrm-ppo-market-intelligence-review}
+\addcontentsline{toc}{subsection}{HRM-PPO Market Intelligence}
+
+Экспериментальная реализация для Traider Pro. На каждом решении сеть
+заново читает доступные срезы окна от старшего к текущему. Быстрое
+состояние GRU обновляется по бумаге, медленное состояние GRU обобщает
+активные бумаги после каждой пары срезов и в конце окна. Обратная связь
+влияет на следующий быстрый шаг. За пределами окна состояние не
+переносится. Эксперты, внимание, маски допустимых действий и независимые
+лимиты портфеля сохранены.
+
+В лаборатории автоматический PPO использует hrm. Прежние модели доступны
+через API для воспроизведения. Перебор правил исполнения доступен только
+в диагностическом скрипте. Автоматический режим приложения сохраняет
+базовые правила.
+
+\subsubsection*{Воспроизведение}\label{ux432ux43eux441ux43fux440ux43eux438ux437ux432ux435ux434ux435ux43dux438ux435-2}
+\addcontentsline{toc}{subsubsection}{Воспроизведение}
+
+Из корня с установленными зависимостями и архивом часовых CSV в каталоге
+archive
+
+\begin{verbatim}
+export PYTHONPATH=packages/core OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python scripts/auto_archive_check.py archive --algorithm PPO --steps 4096 --seed 23 --tune-execution
+python scripts/auto_archive_check.py archive --algorithm PPO --steps 4096 --seed 17 --tune-execution
+python scripts/auto_archive_check.py archive --algorithm PPO --steps 4096 --seed 23 --ppo-architecture hierarchical --tune-execution
+\end{verbatim}
+
+30 бумаг, 67 128 часовых строк. Обучение с августа 2025 по январь 2026,
+проверка в феврале, повторно использованный контроль с марта по август
+2026. Комиссии покупки и продажи 0 и 3 б.п., проскальзывание 2 б.п. на
+сторону. Выбор среди пар (период пересмотра в барах, порог изменения
+веса) по чистой доходности за вычетом четверти абсолютной просадки в
+феврале. Сравниваются (1, 0\%), (2, 3\%), (3, 5\%). Если активных
+вариантов нет, сохраняются базовые правила. Результаты не являются
+основанием для реальных сделок.
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1304}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1739}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Архитектура
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Seed
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Пересмотр
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Чистый результат
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Макс. просадка
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Исполнений
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Предыдущая иерархическая & 23 & 1 & −14,2294\% & −14,8313\% & 1136 \\
+HRM & 23 & 2 & −1,5132\% & −1,6188\% & 183 \\
+HRM & 17 & 1 & −1,4054\% & −1,4129\% & 535 \\
+\end{longtable}\endgroup
+
+У seed 17 выбор совпал с базой. У seed 23 одновременно изменились
+архитектура и исполнение. Для него исходный запуск не сохранил контроль
+с пересмотром каждый час. Устойчивое преимущество не установлено. У seed
+17 расходы 3046,60 руб. при чистом убытке около 14 054 руб. на миллион. Даже
+возврат этих расходов без изменения исполнения не устранил бы убыток.
+
+\subsubsection*{Диагностика причин
+убытка}\label{ux434ux438ux430ux433ux43dux43eux441ux442ux438ux43aux430-ux43fux440ux438ux447ux438ux43d-ux443ux431ux44bux442ux43aux430}
+\addcontentsline{toc}{subsubsection}{Диагностика причин убытка}
+
+Новый инструмент \texttt{scripts/\allowbreak{}ppo\_\allowbreak{}diagnostics.\allowbreak{}py} раскладывает
+результат на ценовое движение и издержки по тикерам, оценивает
+фактическую экспозицию, пропуски и доходность следующего бара после
+исполненной покупки. \texttt{scripts/\allowbreak{}ppo\_\allowbreak{}feature\_\allowbreak{}audit.\allowbreak{}py} измеряет
+ранговую связь признаков с доходностью от следующей доступной цены
+исполнения до последующей свечи (1, 3, 6 часовых баров в той же сессии).
+95\%-й интервал рассчитан бутстрэпом с группировкой по сессиям;
+интервалы номинальные, без поправки на множественные проверки.
+
+По 19 признакам одинаковый знак среднего IC во всех трёх окнах имели 5
+(1 бар), 2 (3 бара), 9 (6 баров). Ни один признак не показал ненулевой
+IC с одинаковым знаком и номинальным 95\%-м интервалом, исключающим
+ноль, во всех трёх окнах при одном горизонте. На горизонте 6 баров всего
+20 допустимых февральских срезов. Для подбора решений это слишком узкое
+окно.
+
+При seed 23 старый штраф за каждое увеличение просадки и выбранный в
+феврале пересмотр каждые два бара дали следующую картину на
+март--август:
+
+\begin{itemize}
+\tightlist
+\item
+  Чистый результат −15 132,17 руб., результат до издержек −12 093,85 руб.,
+  расходы 3 038,32 руб., экспозиция 2,24\%.
+\item
+  91 покупка, 92 продажи, 7 частичных исполнений и 1 размер ниже лота.
+\item
+  Средняя доходность следующего бара после покупки −0,0660\% (78
+  наблюдений внутри сессии); средняя относительная доходность к
+  доступным в этот момент бумагам −0,0137\%. Это описательная статистика
+  исполнений, не независимые выборки.
+\item
+  При оставленном исходном расписании пересмотра каждый бар эта же
+  политика дала −0,7233\%. Подбор на короткой февральской валидации не
+  перенёсся на март--август.
+\item
+  Наиболее убыточные бумаги X5 (−5606,14 руб.), TRNFP (−3099,76 руб.), LKOH
+  (−3091,48 руб.). Исключать их по этому тесту нельзя.
+\end{itemize}
+
+Проверен экспериментальный вариант награды
+\texttt{-\allowbreak{}\/\allowbreak{}-\allowbreak{}drawdown-\allowbreak{}objective\ maximum}: штраф только за обновление
+максимальной глубины просадки. В режиме лаборатории по умолчанию прежняя
+награда сохранена. На seed 23 при выбранном в феврале пересмотре каждые
+три бара новый вариант дал +4753,87 руб. до расходов, −962,75 руб. после
+расходов, 3,90\% экспозиции, 286 исполнений, максимальную просадку
+1,583\%. При пересмотре каждый бар чистый результат −1,1849\%. Вывод об
+улучшении архитектуры или награды при одинаковых правилах пока не
+подтверждён.
+
+Сравнения cash/random/momentum/reversal работают через тот же симулятор,
+с теми же комиссиями, лотами, графиком и дедлайном позиции. У
+контрольных стратегий больше экспозиция, поэтому их более высокий убыток
+не доказывает превосходство PPO.
+
+Отдельные нерешённые дефекты: дедлайн удержания измеряется числом
+доступных баров, а не физическим временем, поэтому может пересекать
+ночь. В автоматическом консервативном профиле указан stop\_\allowbreak{}loss\_\allowbreak{}pct, но
+в RLConfig/EnvConfig этот параметр не передаётся; закрытие по стопу не
+проверено. Исполнение в данном архивном PPO использует цену следующего
+бара и объём; high/low входят в признаки, но не используются для
+моделирования внутрисвечного пути цены. Это ограничивает проверку
+скальпинга.
+
+Повтор с seed 17 (тот же архив, 4096 решений) выбрал пересмотр каждые
+два бара. Результат до расходов +2161,74 руб., расходы 1998,05 руб., чистый
+результат +163,69 руб. (+0,0164\%), экспозиция 1,32\%, просадка 1,1915\%,
+114 исполнений. При базовом расписании −0,1293\%. Это улучшение
+относительно прежнего seed 17 (−1,4054\%), но доходность практически
+нулевая. Для обоих seed нужны независимые данные и повторные проверки.
+Награду не переключали в приложении автоматически.
+
+Команды повторной диагностики:
+
+\begin{verbatim}
+python scripts/ppo_feature_audit.py archive
+python scripts/auto_archive_check.py archive --algorithm PPO --steps 4096 --seed 23 --diagnose --tune-execution
+python scripts/auto_archive_check.py archive --algorithm PPO --steps 4096 --seed 23 --drawdown-objective maximum --diagnose --tune-execution
+python scripts/auto_archive_check.py archive --algorithm PPO --steps 4096 --seed 17 --drawdown-objective maximum --diagnose --tune-execution
+\end{verbatim}
+
+Проверки: 520 passed, 2 skipped (сетевой файл MOEX исключён); сборка Vue
+успешна. В UI добавлены валовой результат до издержек и фактическая
+средняя экспозиция. Все изменения остались локальными.
+
+\subsubsection*{Повторное исследование (18 декабря
+2026)}\label{ux43fux43eux432ux442ux43eux440ux43dux43eux435-ux438ux441ux441ux43bux435ux434ux43eux432ux430ux43dux438ux435-18-ux434ux435ux43aux430ux431ux440ux44f-2026}
+\addcontentsline{toc}{subsubsection}{Повторное исследование (18 декабря
+2026)}
+
+Добавлен экспериментальный HRM с контекстом рынка и открытой позиции
+(\texttt{hrm\_\allowbreak{}context}), сохраняющий доступную память внутри обучающих
+эпизодов. Сигнал стоп-лосса теперь передаётся из профиля в RL и
+исполняется по следующей доступной торгуемой цене. Диагностический
+\texttt{-\allowbreak{}\/\allowbreak{}-\allowbreak{}next-\allowbreak{}open} моделирует исполнение по открытию следующей свечи
+и срабатывание стопа по Low; при гэпе применяется более низкая цена
+открытия. Данные будущей свечи не передаются модели. Объём свечи служит
+приближением доступной ликвидности, реальная очередность сделок не
+восстанавливается. Тейк-профит по High и ограничение удержания по
+физическому времени остаются задачами дальнейшей разработки.
+
+\begingroup\small\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.2727}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3636}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3636}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Эксперимент
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Seed
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Чистый результат за март--август
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+HRM с контекстом, максимальная просадка, стандарт & 23 & −3,6368\% \\
+HRM с контекстом, максимальная просадка, стандарт & 17 & −8,4920\% \\
+HRM с контекстом, агрессивный профиль & 41 & −26,1574\% \\
+HRM с контекстом, исполнение по следующему Open & 23 & −12,7247\% \\
+HRM без нового контекста, исполнение по следующему Open & 23 &
+−2,7298\% \\
+\end{longtable}\endgroup
+
+Все прогоны --- 4096 решений; выбор правил пересмотра по февральской
+валидации. У агрессивного профиля средняя экспозиция 38,57\%, рост
+активности привёл к росту убытка. Фильтр уверенности по разнице
+вероятностей действий 0/0,1/0,2 не улучшил валидацию; это вероятность
+выбора действия, не вероятность прибыльной сделки. При входе по Open
+\texttt{ret\_\allowbreak{}1} и \texttt{body\_\allowbreak{}pct} показали более устойчивую
+отрицательную ранговую связь с доходностью следующей свечи. Однако
+средняя доходность нижнего квинтиля \texttt{ret\_\allowbreak{}1} в обучении составила
+лишь +0,0109\% до расходов, в феврале +0,0117\%, в марте--августе
+−0,0308\% при оценке полного круга 0,07\%. Это описательный анализ, не
+торговый результат портфеля.
+
+Добавлены параметры \texttt{-\allowbreak{}\/\allowbreak{}-\allowbreak{}next-\allowbreak{}open},
+\texttt{-\allowbreak{}\/\allowbreak{}-\allowbreak{}confidence-\allowbreak{}search}, \texttt{-\allowbreak{}\/\allowbreak{}-\allowbreak{}stable-\allowbreak{}features} и
+\texttt{-\allowbreak{}\/\allowbreak{}-\allowbreak{}hold-\allowbreak{}bars} в диагностический скрипт. Отбор признаков
+использует две непересекающиеся половины обучающего окна. Два запуска с
+отбором признаков (1 и 6 баров удержания) были начаты, но итоговый
+журнал не сохранился после перезапуска среды. Их результаты не
+заявляются. В данном цикле 523 серверных теста прошли, 2 пропущены;
+последующая проверка затронутых тестов --- 32 passed. Эксперименты не
+назначены стандартными настройками лаборатории. Высокая доходность не
+доказана.
+
+
+\subsection*{Автоматическое обучение, чистый PPO и
+интерфейс}\label{ux430ux432ux442ux43eux43cux430ux442ux438ux447ux435ux441ux43aux43eux435-ux43eux431ux443ux447ux435ux43dux438ux435-ux447ux438ux441ux442ux44bux439-ppo-ux438-ux438ux43dux442ux435ux440ux444ux435ux439ux441}
+\addcontentsline{toc}{subsection}{Автоматическое обучение, чистый PPO и
+интерфейс}
+
+\subsubsection*{Что
+реализовано}\label{ux447ux442ux43e-ux440ux435ux430ux43bux438ux437ux43eux432ux430ux43dux43e}
+\addcontentsline{toc}{subsubsection}{Что реализовано}
+
+\begin{itemize}
+\tightlist
+\item
+  Лаборатория: модель, фактический набор данных, бюджет, устройство,
+  риск и редактируемые издержки. Ручной выбор исследовательских
+  пресетов, набора признаков и графа убран из основного сценария. Старые
+  API сохранены для совместимости.
+\item
+  Одна серверная функция формирует конфигурацию preflight и задания.
+  Запрос автоматического обучения повторно проверяется до постановки в
+  существующую очередь. Интервал берётся из манифеста, а не из браузера.
+  Граф признаков и горизонт меток согласованы.
+\item
+  PPO: собственный PyTorch Actor-Critic, без внешнего CatBoost. Сжатие
+  причинного окна GRU, общие для всех инструментов веса,
+  межинструментное внимание, смесь четырёх экспертов. Иерархическое
+  распределение: покупка/уменьшение/закрытие/удержание, затем тикер и
+  25/50/100\% доступного размера. Невозможные действия маскируются до
+  нормализации вероятностей. Риск проецируется независимо от модели. Это
+  оконная GRU, а не SB3 RecurrentPPO с переносом скрытого состояния
+  между всеми шагами.
+\item
+  Цикл PPO: исследование, повтор трудных тренировочных сессий,
+  дообучение портфеля; выбор чекпойнта на валидации, восстановление
+  исследования при бездействии. Отчёт отдельно различает отсутствие
+  сделок, ошибку исполнения и отрицательный результат, не считает
+  успешно завершённую задачу прибыльной стратегией.
+\item
+  Для ранжирующих моделей осторожный и сбалансированный профили
+  сохраняют фильтр чистого преимущества, рассчитанный по отложенным
+  данным \textbf{внутри} тренировки. Агрессивный и концентрированный
+  профили разрешают относительное ранжирование без этого фильтра.
+  Пересмотр на половине горизонта, полоса 3\% веса; цель --- уменьшить
+  бессмысленные пересборки. Это режим исследования, не подтверждение
+  преимущества.
+\item
+  Признаки OHLCV: диапазон, тени, положение закрытия, относительный
+  объём, ATR, RSI, EMA, Bollinger и относительные рыночные ранги. Для
+  базовых баров подходящей длины --- доходности по 12/24/36/72 барам.
+  Это причинные лаги, а не синтетические свечи старших интервалов. PPO
+  удаляет постоянные/дублирующиеся признаки при fit на train и сохраняет
+  маску в артефакте.
+\item
+  Скринер: балл активности включает оценку ликвидности (медиана close ×
+  volume); общий опубликованный 21-барный интервал, исключение
+  отсутствующих/некорректных свечей. Балл не равен ожидаемой прибыли.
+\item
+  UI: уплотнены все 12 страниц, удалены повторяющиеся заголовки и
+  подсказки, таблицы и вкладки адаптированы к узким экранам. Сохранены
+  «Счёт 1» и БКС только для чтения. Терминал не дублирует выбор
+  счёта/бумаги в заявке и показывает полноценный график вместо узкой
+  полосы.
+\item
+  GPU: явный выбор CUDA, автоматическое определение и CPU fallback;
+  отдельный opt-in Compose/Docker профиль, без изменения CPU-образа. См.
+  \url{gpu-training.md}.
+\end{itemize}
+
+\subsubsection*{Бюджеты автоматического
+режима}\label{ux431ux44eux434ux436ux435ux442ux44b-ux430ux432ux442ux43eux43cux430ux442ux438ux447ux435ux441ux43aux43eux433ux43e-ux440ux435ux436ux438ux43cux430}
+\addcontentsline{toc}{subsubsection}{Бюджеты автоматического режима}
+
+\begingroup\small\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1579}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Режим
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Решений на окно и seed для RL
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Окон
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Seed RL
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Проб ранжирующих моделей (максимум)
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Быстрый & 4096 & 2 & 1 & 1 \\
+Стандартный & 32768 & 3 & 3 & 3 \\
+Глубокий & 131072 & 4 & 3 & 6 \\
+\end{longtable}\endgroup
+
+Обучение может завершиться ранее при остановке/невалидности. GPU
+ускоряет нейросеть, не Python-симулятор; несколько GPU, распределённый
+PBT и оптимизация симулятора под GPU не реализованы.
+
+\subsubsection*{Воспроизводимость}\label{ux432ux43eux441ux43fux440ux43eux438ux437ux432ux43eux434ux438ux43cux43eux441ux442ux44c}
+\addcontentsline{toc}{subsubsection}{Воспроизводимость}
+
+Архив 30 акций MOEX, часовые OHLCV, регулярная сессия 10--18 МСК.
+Обучение: август 2025 -- январь 2026; валидация PPO: февраль 2026;
+контроль: март -- август 2026. Комиссия покупки 0\% (допущение), продажи
+0,03\% (введённая ставка), проскальзывание 2 б.п. на сторону, задержка
+исполнения один бар. CSV содержатся локально, в Git не добавляются.
+Контрольное окно многократно использовалось в прежних исследованиях: это
+ретроспективная диагностика, \textbf{не} новый слепой тест.
+
+\begin{verbatim}
+PYTHONPATH=packages/core python scripts/auto_archive_check.py /path/to/csv --steps 4096
+PYTHONPATH=packages/core python scripts/auto_archive_check.py /path/to/csv --algorithm Ridge --risk aggressive
+PYTHONPATH=packages/core python scripts/lab_ppo_moex.py /path/to/csv --architecture hierarchical --preset adaptive --steps 4096 --seed 41
+\end{verbatim}
+
+Диагностика промежуточного PPO (профиль автономной спекуляции, 4096
+решений): - начальная плоская совместная категория: seed 17 −11,73\%,
+1095 исполнений; - итоговая факторизация групп действий: seed 23 ---
+0\%, 0 исполнений; seed 41 −10,85\%, 242 исполнения. - автоматический
+сбалансированный рецепт, seed 17, фиксированное окно: −1,33\%, 926
+исполнений, оборот 16,05×, просадка −1,36\%.
+
+Агрессивный Ridge: без полосы и интервала −37,84\%, оборот 435,07× и
+11393 исполнения; с полосой 3\% и пересмотром через 3 часовых бара
+−32,77\%, оборот 222,05×, 4249 исполнения. Оба результата отрицательны.
+Не следует повышать частоту только ради числа сделок.
+
+\subsubsection*{Все 14 доступных алгоритмов:
+диагностика}\label{ux432ux441ux435-14-ux434ux43eux441ux442ux443ux43fux43dux44bux445-ux430ux43bux433ux43eux440ux438ux442ux43cux43eux432-ux434ux438ux430ux433ux43dux43eux441ux442ux438ux43aux430}
+\addcontentsline{toc}{subsubsection}{Все 14 доступных алгоритмов:
+диагностика}
+
+\begingroup\small\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}@{}}
+\toprule\noalign{}
+Алгоритм & Чистая доходность & Просадка & Испол\allowbreak{}нения & Оборот \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Ridge & 0.00\% & 0.00\% & 0 & 0.00× \\
+Momentum & 0.00\% & 0.00\% & 0 & 0.00× \\
+Mean\allowbreak{}Reversion & 0.00\% & 0.00\% & 0 & 0.00× \\
+Light\allowbreak{}GBM & 0.00\% & 0.00\% & 0 & 0.00× \\
+CatBoost & 0.00\% & 0.00\% & 0 & 0.00× \\
+ElasticNet & 0.00\% & 0.00\% & 0 & 0.00× \\
+Huber & 0.00\% & 0.00\% & 0 & 0.00× \\
+Quantile & 0.00\% & 0.00\% & 0 & 0.00× \\
+Random\allowbreak{}Forest & 0.00\% & 0.00\% & 0 & 0.00× \\
+ExtraTrees & 0.00\% & 0.00\% & 0 & 0.00× \\
+Hist\allowbreak{}Gradient\allowbreak{}Boosting & 0.00\% & 0.00\% & 0 & 0.00× \\
+PPO & -1.33\% & -1.36\% & 926 & 16.05× \\
+SAC & -40.90\% & -45.37\% & 8448 & 355.26× \\
+TD3 & -0.63\% & -0.66\% & 1040 & 8.38× \\
+\end{longtable}\endgroup
+
+Сбалансированный профиль, 4096 шагов для RL, фиксированный seed 17.
+Ранжирующие алгоритмы отказались от сделок по фильтру преимущества, а не
+заработали 0\% торговлей. Диагностика ранжирующих моделей выполнена до
+последнего изменения частоты пересмотра (отсутствие сделок от неё не
+зависит). Настройка частоты и агрессивного профиля проверена отдельно на
+Ridge.
+
+\href{automatic-training-archive-results.json}{Машиночитаемые результаты
+и SHA-256 исходных CSV}.
+
+\subsubsection*{Проверки}\label{ux43fux440ux43eux432ux435ux440ux43aux438}
+\addcontentsline{toc}{subsubsection}{Проверки}
+
+\begin{itemize}
+\tightlist
+\item
+  Python offline: 515 passed, 2 skipped. Отдельный предыдущий полный
+  прогон с сетью: 512 passed, 2 skipped, четыре теста
+  \texttt{test\_\allowbreak{}moex\_\allowbreak{}live.\allowbreak{}py} не прошли из-за недоступного MOEX ISS.
+\item
+  Vue/TypeScript/Vite build: успешно; Vitest: 3 passed.
+\item
+  API registry: 96/96 контрактов спецификации наличествуют;
+  дополнительные старые endpoints сохранены.
+\item
+  i18n: 5 файлов / 5 токенов, прежние технические обозначения.
+\item
+  Playwright на локальном FastAPI с реальными архивными барами, 12
+  страниц × 2 темы × 2 ширины = 48 скриншотов, без pageerror и
+  горизонтального переполнения рабочих областей. Проверено переключение
+  бюджета и запуск preflight из лаборатории, высота свечного полотна
+  терминала. Скриншоты локальные в \texttt{.\allowbreak{}ui-\allowbreak{}review/\allowbreak{}auto40/\allowbreak{}}.
+\item
+  Нет Docker и GPU в проверочном окружении. Не проверены сборка
+  контейнера, CUDA-вычисления, свежая загрузка ISS и реестр БКС.
+\end{itemize}
+
+\subsubsection*{Следующая итерация (не
+выполнена)}\label{ux441ux43bux435ux434ux443ux44eux449ux430ux44f-ux438ux442ux435ux440ux430ux446ux438ux44f-ux43dux435-ux432ux44bux43fux43eux43bux43dux435ux43dux430}
+\addcontentsline{toc}{subsubsection}{Следующая итерация (не выполнена)}
+
+Цель \textgreater20\% в месяц / \textgreater200\% за год /
+\textgreater100\% за полгода \textbf{не достигнута}. Не считать нулевой
+оборот успехом и не допускать убыточную/неустойчивую модель к
+paper-champion. Не выбирать гиперпараметры на многократно просмотренном
+тесте. Для дальнейшего поиска преимущества требуются новые невиденные
+данные, ликвидность и спред/стакан, модель цены исполнения и отдельные
+консервативные сценарии неоднозначной последовательности high/low внутри
+свечи. Для внутридневной стратегии оценивать прибыль после всех издержек
+по временному интервалу и ликвидности, не пытаться искусственно
+гарантировать минимальное число сделок. Весь рынок на 5м--6ч здесь не
+прогнан: новые лаги проверены на причинность, фактический рыночный тест
+--- часовой архив.
+
+
+\subsection*{Цикл исследований доходности ---
+19.12.2026}\label{ux446ux438ux43aux43b-ux438ux441ux441ux43bux435ux434ux43eux432ux430ux43dux438ux439-ux434ux43eux445ux43eux434ux43dux43eux441ux442ux438-19.12.2026}
+\addcontentsline{toc}{subsection}{Цикл исследований доходности ---
+19.12.2026}
+
+Цель исследования: ≥10\% \textbf{чистыми за календарный месяц}. Не
+является обещанием доходности. Ни один из проверенных вариантов не
+подтвердил цель. Реальная торговля не включалась.
+
+\subsubsection*{Данные и
+протокол}\label{ux434ux430ux43dux43dux44bux435-ux438-ux43fux440ux43eux442ux43eux43aux43eux43b}
+\addcontentsline{toc}{subsubsection}{Данные и протокол}
+
+\begin{itemize}
+\tightlist
+\item
+  Локальный реальный архив MOEX, 30 инструментов, июль 2025 --- сентябрь
+  2026. Это уже исследованный архив, не новый независимый holdout.
+\item
+  Скользящий эксперимент: часовые свечи основной сессии 10:00--18:00
+  МСК; тестовые месяцы январь--август 2026; обучение на истории до
+  одного или двух предыдущих месяцев, выбор параметров только на этих
+  месяцах; на тестовом месяце выбранный рецепт заморожен. Следующее окно
+  переобучает модель.
+\item
+  81 комбинация на окно: Ridge, HistGradientBoosting, MLP (24 нейрона),
+  горизонты 1/3/6 часов, максимум 1/3/6 бумаг, три порога входа. Нет
+  принудительной сделки: при отсутствии положительного validation score
+  выбираются деньги, лучший активный вариант отдельно фиксируется.
+\item
+  Вход по следующему Open, выход по Close заранее выбранного часа;
+  полные часы в пределах наблюдаемого дня, без использования будущей
+  доступности отдельной бумаги для выбора. Лоты, ограничение 10\%
+  суммарного объёма свечи, перенос неисполненного остатка. High/Low
+  только известной завершённой свечи входят в признаки. Внутрисвечный
+  маршрут и очередь заявок не моделируются; объём свечи --- приближение
+  исполнимости, не известная заранее ликвидность.
+\item
+  Старт каждого месяца 1 млн руб.; покупка 2 б.п. (проскальзывание),
+  продажа 5 б.п. (3 комиссия + 2 проскальзывание); стресс --- двойные
+  издержки. Налоги, дополнительные сборы, отбор тикеров на прошлую дату
+  не проверены. Состав из 30 бумаг фиксированный, возможен survivorship
+  bias.
+\item
+  Результаты JSONL содержат хеши CSV и метрики каждого выбранного
+  рецепта. Результат за восемь месяцев --- произведение месячных
+  коэффициентов, а не единый непрерывный счёт: каждый месяц начинается с
+  1 млн руб., остатки в конце оцениваются по последней доступной цене с
+  резервом расходов продажи.
+\end{itemize}
+
+\subsubsection*{Результаты скользящего
+исследования}\label{ux440ux435ux437ux443ux43bux44cux442ux430ux442ux44b-ux441ux43aux43eux43bux44cux437ux44fux449ux435ux433ux43e-ux438ux441ux441ux43bux435ux434ux43eux432ux430ux43dux438ux44f}
+\addcontentsline{toc}{subsubsection}{Результаты скользящего
+исследования}
+
+\begingroup\small\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\toprule\noalign{}
+Месяц & Валидация 1 месяц & Валидация 2 месяца \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Январь & +0,75\% & −3,00\% \\
+Февраль & +2,32\% & +1,61\% \\
+Март & −5,52\% & −7,67\% \\
+Апрель & −6,09\% & 0,00\% \\
+Май & +3,18\% & 0,00\% \\
+Июнь & −6,98\% & −1,66\% \\
+Июль & −2,24\% & −1,84\% \\
+Август & −0,29\% & −13,25\% \\
+Составной результат & −14,43\% & −23,79\% \\
+С двойными расходами & −22,29\% & −28,73\% \\
+Прибыльных месяцев & 3/8 & 1/8 \\
+Месяцев ≥10\% & 0/8 & 0/8 \\
+\end{longtable}\endgroup
+
+В первом варианте средняя валидационная доходность +11,12\%, средняя
+тестовая −1,86\%; во втором +5,65\% и −3,23\%. Расходы первого варианта
+93 850,35 руб. (505 исполнений), второго 64 434,75 руб. (275 исполнений),
+суммы по отдельным месячным симуляциям. Убытки есть до издержек:
+например, июнь в первом варианте −6,07\% валовыми. Увеличение числа
+сделок не решает отсутствие устойчивого преимущества. Два месяца
+валидации не улучшили результат на данном архиве. Сравнение
+описательное, дальнейший отбор на тех же тестовых месяцах был бы
+подгонкой.
+
+\subsubsection*{PPO без вспомогательных
+моделей}\label{ppo-ux431ux435ux437-ux432ux441ux43fux43eux43cux43eux433ux430ux442ux435ux43bux44cux43dux44bux445-ux43cux43eux434ux435ux43bux435ux439}
+\addcontentsline{toc}{subsubsection}{PPO без вспомогательных моделей}
+
+Контроль март--август 2026, валидация февраль, 30 бумаг, признаки
+отобраны по двум частям исключительно обучающего окна. Исполнение по
+следующему Open, удержание до 6 баров, максимальная просадка в награде.
+Seed 17, Attention PPO, 8192 шага обучения:
+
+\begin{itemize}
+\tightlist
+\item
+  базовое расписание: −5,2553\%, 10 345 исполнений;
+\item
+  валидационное расписание (каждые 2 бара, полоса 3\%): −0,0524\%, 56
+  исполнений, 710,97 руб. расходов, валовой результат +186,90 руб., средняя
+  экспозиция 0,57\%, максимальная просадка −0,4058\%;
+\item
+  контрольные простые правила: деньги 0\%, случайный выбор −13,1427\%,
+  моментум −17,3235\%, возврат −20,6660\%. Это сравнение при правилах
+  симулятора, не рекомендации к покупке.
+\item
+  выбранное расписание имело всего два исполнения на валидации. Это
+  недостаточная выборка: не назначено стандартной торговой моделью.
+\end{itemize}
+
+\subsubsection*{Исправления в
+коде}\label{ux438ux441ux43fux440ux430ux432ux43bux435ux43dux438ux44f-ux432-ux43aux43eux434ux435}
+\addcontentsline{toc}{subsubsection}{Исправления в коде}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Чекпоинт и seed PPO: приоритет финансового score (с учётом просадки),
+  активность --- только при равенстве. Раньше любое исполнение могло
+  вытеснить нулевой или лучший результат. Отдельно фиксируется
+  обнаружение активных чекпоинтов и активность выбранного, исследование
+  не прекращается только потому, что политика временно без сделок.
+\item
+  Корректор learning rate использует callable schedule, совместимый с
+  указанным в pyproject диапазоном SB3, а не API только новых версий.
+\item
+  Оборванная выгрузка: наблюдаемые дни при truncated считаются partial,
+  агрегированные свечи наследуют этот статус, непрочитанные дни не
+  помечаются пустыми. Это не восстанавливает ранее ошибочные архивы:
+  старые данные необходимо перепроверить.
+\item
+  Диагностический компаратор поддерживает разные размеры/семантику
+  действий PPO, включая Attention и Categorical.
+\item
+  Новый воспроизводимый скользящий цикл отдельным скриптом, с тестами
+  причинности признаков, лотов/издержек/лимита объёма и пропуска выхода.
+\end{enumerate}
+
+\subsubsection*{Воспроизведение}\label{ux432ux43eux441ux43fux440ux43eux438ux437ux432ux435ux434ux435ux43dux438ux435-3}
+\addcontentsline{toc}{subsubsection}{Воспроизведение}
+
+\begin{verbatim}
+python scripts/research_cycle.py archive --validation-months 1 --output val1.jsonl
+python scripts/research_cycle.py archive --validation-months 2 --output val2.jsonl
+python scripts/auto_archive_check.py archive --algorithm PPO --ppo-architecture attention \
+  --steps 8192 --next-open --stable-features --hold-bars 6 \
+  --drawdown-objective maximum --tune-execution --diagnose
+\end{verbatim}
+
+Следующий необходимый эксперимент --- новый датасет с минутными свечами,
+исторически доступным составом инструментов и ликвидностью. Сравнить
+торговлю 5--360 минут, использовать отдельные обучающие/валидационные
+режимы рынка, затем единожды проверить замороженный вариант на новых
+данных. Не повышать лимиты и не менять контрольную выборку ради цифры.
+
+Дополнительный PPO Categorical, seed 17, 4096 шагов, аналогичный
+протокол: −6,1774\% чистыми, 701 исполнение, 20 939,13 руб. расходов,
+максимальная просадка −10,0924\%. Это не доказательство превосходства
+одной архитектуры: бюджеты обучения различаются, всего один seed на
+вариант. Оба протокола и исходные диагностические JSONL сохранены.
+
+Проверка кода: 523 теста прошли, 7 пропущены, 4 сетевых теста MOEX
+исключены из офлайн-прогона (живой сетевой источник недоступен).
+Обучение выполнялось на CPU. UI и публичные контракты не менялись.
+
+
+\subsection*{Направление рынка, барьеры и длинная история --- повторное
+исследование}\label{ux43dux430ux43fux440ux430ux432ux43bux435ux43dux438ux435-ux440ux44bux43dux43aux430-ux431ux430ux440ux44cux435ux440ux44b-ux438-ux434ux43bux438ux43dux43dux430ux44f-ux438ux441ux442ux43eux440ux438ux44f-ux43fux43eux432ux442ux43eux440ux43dux43eux435-ux438ux441ux441ux43bux435ux434ux43eux432ux430ux43dux438ux435}
+\addcontentsline{toc}{subsection}{Направление рынка, барьеры и длинная
+история --- повторное исследование}
+
+Цель ≥10\% чистыми за каждый месяц не подтверждена. Ни одна стратегия не
+назначена стандартной моделью приложения. Реальные заявки не отправлены.
+
+\subsubsection*{Данные и
+сравнение}\label{ux434ux430ux43dux43dux44bux435-ux438-ux441ux440ux430ux432ux43dux435ux43dux438ux435}
+\addcontentsline{toc}{subsubsection}{Данные и сравнение}
+
+30 инструментов из ранее использованного архива MOEX. Часовые свечи июль
+2025 --- сентябрь 2026, дневные июль 2022 --- сентябрь 2026. Хеши всех
+исходных CSV сохранены в заголовках JSONL. Проверки январь--август 2026,
+каждый месяц отдельно, стартовый капитал 1 млн руб.. Состав акций
+фиксированный, исторические ограничения доступа, корпоративные действия,
+очередь заявок, фактическое наличие бумаг для займа, налоги и прочие
+сборы не проверены. Это не новый независимый holdout.
+
+Обучение до валидационных месяцев; выбор только по валидации (минимум
+net − 0.25 × drawdown по месяцам); тестовый месяц не используется для
+выбора. Следующее окно переобучает модель. Без положительной оценки
+выбираются деньги; лучший активный вариант всё равно записывается. 1/2/3
+месяца валидации в зависимости от заранее заданного протокола. Составной
+результат --- произведение месячных коэффициентов, не непрерывный
+брокерский баланс; остатки маркируются с резервом выхода. Покупка 2
+б.п., продажа 5 б.п. (3 комиссия + 2 проскальзывание). Лоты, лимит
+объёма 10\%, перенос неисполненных остатков.
+
+\begingroup\small\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.1579}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2105}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Кандидат
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Комбинаций на окно
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Составной результат
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Стресс
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Месяцев ≥10\%
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Утро + дневной контекст, 1 месяц валидации & 72 & −28,76\% & −34,28\% &
+0/8 \\
+Утро + дневной контекст, 2 месяца & 72 & −5,86\% & −7,15\% & 0/8 \\
+Удержание 1--10 торговых дней, long-only & 108 & −17,70\% & −19,21\% &
+0/8 \\
+Стоп 0,5/1\%, цель 1/2\%, 2--6 часов & 36 & −5,68\% & −8,16\% & 0/8 \\
+Стоп 0,4\%, цель 5\%, 3/6 часов, Ridge/CatBoost & 12 & −3,14\% & −3,87\%
+& 0/8 \\
+\textbf{Гипотетический long/short, 1--10 дней} & 108 & \textbf{+11,02\%}
+& \textbf{+2,78\%} & \textbf{2/8} \\
+\end{longtable}\endgroup
+
+Стресс: двойные расходы исполнения; для long/short дополнительно удвоены
+предположенные расходы займа. Всего 3 264 формальных комбинации на
+восьми месячных окнах (408 рецептов на окно; некоторые рецепты
+исключались за малое число исполнений). Переборы не означают
+статистически независимые эксперименты.
+
+\subsubsection*{Что удалось
+выяснить}\label{ux447ux442ux43e-ux443ux434ux430ux43bux43eux441ux44c-ux432ux44bux44fux441ux43dux438ux442ux44c}
+\addcontentsline{toc}{subsubsection}{Что удалось выяснить}
+
+\begin{itemize}
+\tightlist
+\item
+  Равновзвешенный ориентир long-only, вход по следующему дневному Open
+  от первого дня месяца, выход в конце месяца с тем же лимитом объёма и
+  комиссиями: +1,84\%, +0,15\%, −5,59\%, −5,67\%, −4,96\%, −10,53\%,
+  −5,93\%, −4,88\% (январь--август). Это объясняет часть трудностей
+  long-only, но не оправдывает отрицательное альфа.
+\item
+  Известные до входа утренние свечи 06--10 МСК и дневной контекст
+  предыдущих дат (дневные доходности, диапазон, волатильность, объём)
+  полезны как исследовательская альтернатива. Уменьшение потерь при
+  двухмесячном отборе сопровождалось падением числа исполнений до 102, а
+  не повышением доходности.
+\item
+  При стопах и целях используется консервативная последовательность: гэп
+  через стоп --- цена открытия, касание обеих границ внутри свечи ---
+  стоп первым, пропуск цены не считается исполнением. Нет возможности
+  восстановить реальный внутрисвечный маршрут из часовых OHLC. За один
+  бар учитывается общий лимит объёма входа/выхода.
+\item
+  Дневная проверка не заменяет внутридневную: допускается перенос
+  позиции на ночь, а дневной архив может включать расширенные сессии.
+\end{itemize}
+
+\subsubsection*{Двусторонний эксперимент --- только исследовательская
+гипотеза}\label{ux434ux432ux443ux441ux442ux43eux440ux43eux43dux43dux438ux439-ux44dux43aux441ux43fux435ux440ux438ux43cux435ux43dux442-ux442ux43eux43bux44cux43aux43e-ux438ux441ux441ux43bux435ux434ux43eux432ux430ux442ux435ux43bux44cux441ux43aux430ux44f-ux433ux438ux43fux43eux442ux435ux437ux430}
+\addcontentsline{toc}{subsubsection}{Двусторонний эксперимент --- только
+исследовательская гипотеза}
+
+Займы бумаг у БКС, исторический список разрешённых шортов и реальный
+тариф не известны. В модели условная возможность короткой позиции во
+всех бумагах, без плеча, с полной исходной денежной обеспеченностью,
+выручка короткой продажи не реинвестируется. Стоимость займа
+\textbf{допущение} 20\% годовых и 40\% в стресс-тесте, минимум день,
+учитываются календарные разрывы у переносимой позиции. Просадка по
+дневным отметкам, не внутридневный margin stress; реальный отзыв
+займа/маржин-колл не моделируются.
+
+\begingroup\small\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-2\tabcolsep)/2\relax}@{}}
+\toprule\noalign{}
+Месяц & Long/short, чистыми \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Январь & +0,78\% \\
+Февраль & −7,95\% \\
+Март & −10,58\% \\
+Апрель & +28,33\% \\
+Май & +1,63\% \\
+Июнь & −11,04\% \\
+Июль & +10,36\% \\
+Август & +4,52\% \\
+\end{longtable}\endgroup
+
+128 исполнений, 5 прибыльных месяцев, 2 месяца выше цели, худшая
+месячная просадка 16,03\%, суммарные расходы раздельных месячных
+симуляций 77 247,23 руб., в том числе условный заём 45 921,23 руб.. Вклад SMLT
+в апреле +220 361,79 руб. из 283 296,07 руб. суммарного результата месяца;
+прибыль сильно концентрирована и зависит от конкретного события. В июле
+все входы были длинными, поэтому нельзя приписать всю прибыль шортам. Ни
+одна из этих цифр не подтверждает стабильные 10\% в месяц.
+
+\subsubsection*{Воспроизведение}\label{ux432ux43eux441ux43fux440ux43eux438ux437ux432ux435ux434ux435ux43dux438ux435-4}
+\addcontentsline{toc}{subsubsection}{Воспроизведение}
+
+\begin{verbatim}
+python scripts/regime_research.py hourly daily --validation-months 1 --output regime-v1.jsonl
+python scripts/regime_research.py hourly daily --validation-months 2 --output regime-v2.jsonl
+python scripts/daily_horizon_research.py daily --output daily.jsonl
+python scripts/barrier_research.py hourly daily --output barrier.jsonl
+python scripts/barrier_research.py hourly daily --asymmetric --output asymmetric.jsonl
+python scripts/two_sided_research.py daily --output two-sided.jsonl
+\end{verbatim}
+
+Все результаты исходных выбранных рецептов лежат в JSONL рядом.
+Изменения только в исследовательских скриптах и тестах; UI, API и
+рабочие алгоритмы исполнения не изменялись. Для продолжения необходим
+новый независимый архив с минутными свечами, историей доступного
+универсума, корпоративными действиями и, для шортов, исторической
+доступностью займа и стоимостью.
+
+
+\subsection*{Исследование альтернатив: относительная сила и нейтральные
+портфели}\label{ux438ux441ux441ux43bux435ux434ux43eux432ux430ux43dux438ux435-ux430ux43bux44cux442ux435ux440ux43dux430ux442ux438ux432-ux43eux442ux43dux43eux441ux438ux442ux435ux43bux44cux43dux430ux44f-ux441ux438ux43bux430-ux438-ux43dux435ux439ux442ux440ux430ux43bux44cux43dux44bux435-ux43fux43eux440ux442ux444ux435ux43bux438}
+\addcontentsline{toc}{subsection}{Исследование альтернатив:
+относительная сила и нейтральные портфели}
+
+135 комбинаций дневных горизонтов 3/5/10 торговых дней, количества бумаг
+и порогов. Архив OHLCV MOEX; хеши входов в JSON. Входы после
+наблюдаемого закрытия, исходные данные не новые: архив уже использовался
+при исследованиях. Это не независимая финальная проверка. Шорты
+гипотетические, доступность займа БКС не проверена; стоимость займа 20\%
+годовых, стресс 40\% и удвоенные торговые затраты. Плечо не применяется.
+Баланс количества длинных и коротких сигналов не равен фактической
+бета-нейтральности: возможны недоступные исполнения и округления.
+
+\begingroup\small\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-8\tabcolsep)/5\relax}@{}}
+\toprule\noalign{}
+Стратегия & 2023, выбор & 2024-01--2026-08 & Просадка & Стресс \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Тренд & +62,63\% & -22,95\% & 58,81\% & -38,07\% \\
+Возврат & -9,07\% & не выбрана & --- & --- \\
+Относительная сила & +20,33\% & -28,04\% & 52,56\% & -46,32\% \\
+Адаптивный режим & +61,61\% & -56,54\% & 72,87\% & -68,77\% \\
+Парные сигналы & +12,47\% & -15,20\% & 36,04\% & -32,53\% \\
+\end{longtable}\endgroup
+
+Переоценка каждый месяц только по предыдущим шести полным месяцам,
+минимум 12 сделок, минимум четыре прибыльных месяца, положительный
+риск-скор: +7,90\% за 32 месяца, +3,03\% при стрессе, четыре
+положительных месяца, ни одного \textgreater=10\%; худшая отдельная
+месячная просадка 5,81\% (не общая просадка). Январь--май 2026 вне
+рынка, июнь +7,91\%, июль -2,92\%, август +2,41\%. Не продвигать в
+эксплуатацию. Нельзя оценивать чистую доходность новостного агента по
+этому тесту: для этого нужны исторические новости с моментом публикации
+и доступности.
+
+Воспроизведение:
+\texttt{python\ scripts/\allowbreak{}neutral\_\allowbreak{}research.\allowbreak{}py\ /\allowbreak{}path/\allowbreak{}to/\allowbreak{}daily\_\allowbreak{}csv\_\allowbreak{}archive\ -\allowbreak{}\/\allowbreak{}-\allowbreak{}output\ result.\allowbreak{}json}.
+См. JSON с деталями.
+
+
+\subsection*{Отбор алгоритмов и новый эксперимент: событийные
+импульсы}\label{ux43eux442ux431ux43eux440-ux430ux43bux433ux43eux440ux438ux442ux43cux43eux432-ux438-ux43dux43eux432ux44bux439-ux44dux43aux441ux43fux435ux440ux438ux43cux435ux43dux442-ux441ux43eux431ux44bux442ux438ux439ux43dux44bux435-ux438ux43cux43fux443ux43bux44cux441ux44b}
+\addcontentsline{toc}{subsection}{Отбор алгоритмов и новый эксперимент:
+событийные импульсы}
+
+\textbf{Вывод: цель 10\% чистыми в месяц пока не достигнута.} Новый
+эксперимент не допущен к торговле.
+
+\subsubsection*{Архивирование}\label{ux430ux440ux445ux438ux432ux438ux440ux43eux432ux430ux43dux438ux435}
+\addcontentsline{toc}{subsubsection}{Архивирование}
+
+Согласно \texttt{automatic-\allowbreak{}training-\allowbreak{}archive-\allowbreak{}results.\allowbreak{}json}, SAC:
+−40,8957\%, оборот 355,26×, 8448 исполнений; TD3: −0,6313\%, 1040
+исполнений; ElasticNet, Huber, Quantile, RandomForest, ExtraTrees и
+HistGradientBoosting --- нулевые результаты и ноль сделок в контрольном
+эксперименте. Это основания прекратить их стандартное использование, а
+не доказательство, что класс методов никогда не работает. В каталоге
+статус archived, preflight и очередь запрещают новые прогоны, допуск и
+развёртывание заблокированы; исходные адаптеры, метрики, чекпойнты и
+история сохранены для воспроизведения. PPO остается исследовательской
+моделью, не подтверждённым прибыльным алгоритмом. Ridge, Momentum,
+MeanReversion, CatBoost, LightGBM оставлены как сравнительные ориентиры.
+
+\subsubsection*{Новое
+исследование}\label{ux43dux43eux432ux43eux435-ux438ux441ux441ux43bux435ux434ux43eux432ux430ux43dux438ux435}
+\addcontentsline{toc}{subsubsection}{Новое исследование}
+
+30 реальных инструментов MOEX, тот же ранее исследованный часовой архив,
+2026-01---2026-08. 36 комбинаций: пробой локального максимума с
+относительным объёмом, восстановление после ложного пробоя минимума,
+относительный импульс; 2/4/6 часов, два стоп/тейк-профиля и два порога.
+Сигнал только по закрытым свечам, вход по следующему открытию; объём
+сравнивается с предыдущими десятью наблюдаемыми днями на том же слоте.
+Сценарий консервативного исполнения: стоп первым при двойном касании;
+гэп через стоп по открытию; лоты и 10\% объёма как приближение
+исполнимости. Комиссия продажи 0,03\% (сценарий), проскальзывание 2 б.п.
+на сторону, стресс двойных расходов. Выбор только по худшему результату
+из трёх \textbf{предыдущих} месяцев с поправкой на просадку и минимум
+восемь исполнений на месяц. Нет положительного критерия --- деньги. Не
+независимый holdout, состав архива фиксирован.
+
+\begingroup\small\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-4\tabcolsep)/3\relax}@{}}
+\toprule\noalign{}
+Месяц & Выбранный вариант & Чистый результат \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Январь & Пробой, 2 часа & −0,91\% \\
+Февраль--август & Деньги & 0\% \\
+\end{longtable}\endgroup
+
+С двойными расходами январь −2,83\%. Лучший активный рецепт, выбранный
+только по предыдущим месяцам, в июле +9,39\%, но не прошёл критерий
+допуска на валидации. Не выдавать его за результат принятой стратегии.
+Ни один месяц не достиг цели.
+
+Воспроизведение:
+\texttt{python\ scripts/\allowbreak{}event\_\allowbreak{}impulse\_\allowbreak{}research.\allowbreak{}py\ /\allowbreak{}path/\allowbreak{}to/\allowbreak{}30-\allowbreak{}symbol-\allowbreak{}hourly-\allowbreak{}archive\ -\allowbreak{}\/\allowbreak{}-\allowbreak{}output\ result.\allowbreak{}jsonl}.
+Следующие гипотезы: вероятность достижения тейка до стопа с калибровкой,
+обучение abstention по ожидаемой чистой доходности после затрат,
+событийная модель только на point-in-time архиве публикаций. Нужен
+свежий ранее не использовавшийся архив для окончательной проверки.
+
+\subsubsection*{Модель вероятности исхода
+сделки}\label{ux43cux43eux434ux435ux43bux44c-ux432ux435ux440ux43eux44fux442ux43dux43eux441ux442ux438-ux438ux441ux445ux43eux434ux430-ux441ux434ux435ux43bux43aux438}
+\addcontentsline{toc}{subsubsection}{Модель вероятности исхода сделки}
+
+Второй эксперимент: регуляризованная трёхклассовая логистическая модель,
+классы отрицательного, нейтрального и положительного исхода по
+доходности после барьерного выхода. Ожидаемая величина рассчитывается
+как сумма вероятностей классов, умноженных на средние фактические доходы
+этих классов в обучающем окне, минус сценарные издержки. Масштабировщик
+и модель обучаются только на train; метки с выходом за его границу
+исключены. 18 рецептов: 2/4/6 часов, два стоп/тейк-профиля, три порога
+ожидаемой чистой доходности. Два предшествующих месяца для выбора;
+минимум 12 исполнений в каждом и положительный худший риск-скор.
+Январь--июль: ни один рецепт не допущен; август: −0,972\% чистыми.
+Преимущество не подтверждено, в торговый контур не добавлено. Тест
+отдельно подтверждает, что изменение меток holdout не меняет прогнозы
+модели.
+
+Воспроизведение:
+\texttt{python\ scripts/\allowbreak{}barrier\_\allowbreak{}probability\_\allowbreak{}research.\allowbreak{}py\ /\allowbreak{}path/\allowbreak{}to/\allowbreak{}30-\allowbreak{}symbol-\allowbreak{}hourly-\allowbreak{}archive\ -\allowbreak{}\/\allowbreak{}-\allowbreak{}output\ result.\allowbreak{}jsonl}.
+Некалиброванные вероятности и уже исследованный архив не являются
+доказательством реальной доходности.
+
+
+\subsection*{AI-агенты --- экспериментальное
+дополнение}\label{ai-ux430ux433ux435ux43dux442ux44b-ux44dux43aux441ux43fux435ux440ux438ux43cux435ux43dux442ux430ux43bux44cux43dux43eux435-ux434ux43eux43fux43eux43bux43dux435ux43dux438ux435}
+\addcontentsline{toc}{subsection}{AI-агенты --- экспериментальное
+дополнение}
+
+В меню «AI-агенты» доступны ручной поиск, мониторинг раз в час и явно
+включаемый режим виртуальных заявок на Счёте 1. БКС остаётся только для
+чтения. Автоматический поиск выключен по умолчанию.
+
+Настройка окружения \textbf{сервера} (не браузера):
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{OPENAI\_\allowbreak{}API\_\allowbreak{}KEY}: API-ключ; не коммитить.
+\item
+  \texttt{TRAIDER\_\allowbreak{}AI\_\allowbreak{}MODEL}: имя доступной модели, по умолчанию
+  gpt-6.3-astra.
+\item
+  \texttt{TRAIDER\_\allowbreak{}AI\_\allowbreak{}BASE\_\allowbreak{}URL}: по умолчанию
+  https://api.openai.com/v1; альтернативный провайдер должен
+  поддерживать Responses API, web\_\allowbreak{}search, URL citations и structured
+  outputs. Произвольный Chat Completions endpoint не совместим.
+\end{itemize}
+
+Шесть последовательных вызовов LLM: Атлас ищет новости, Вектор оценивает
+завершённые свечи, Спектр независимо оценивает события, Критик
+оспаривает оба предложения, Капитал выбирает бумаги и целевые веса,
+Страж проверяет и может наложить вето. Используется одна настроенная
+модель с шестью разными ролями, а не шесть отдельных обученных моделей.
+Сообщения и голосования сохраняются в журнале задач; интерфейс
+показывает фактические ответы. В управляющий и риск-агент передаются
+относительные веса и тикеры, но не номера счетов, абсолютные балансы,
+ключ брокера или возможность выполнить произвольную команду. Внешний
+текст недоверенный. Сигнал допускается только при двух цитируемых
+хостах, событии за 48 часов и уверенности \textgreater=0,8 (самооценка,
+не калиброванная вероятность; хосты могут быть зависимыми). До шести
+бумаг за цикл; часть мест выделяется существующим AI-позициям, остальные
+--- новым кандидатам по очереди. Не полный ежечасный охват. Для решения
+нужны два согласующихся аналитических голоса с уверенностью от 0,5 и
+одобрение управляющего и риск-менеджера по строгим правилам источников.
+Целевые веса суммарно не превышают 100\%, заявки рассчитываются на
+разницу с учётной долей и проходят OMS. Баланс и доли показаны по
+учётной стоимости, не рыночной переоценке. Платные вызовы выполняются
+только по ручному запросу или включённому мониторингу.
+
+До трёх виртуальных заявок за цикл (сначала продажи), размер 1--100 тыс.
+рублей, по умолчанию 25 тыс. рублей; повтор одного направления по бумаге
+за сутки запрещён. Стандартные комиссии, лимиты, лотность и риск-стоп
+действуют. Исполнение моделируется по завершённым пяти минутным барам,
+не более 1\% объёма бара; касание лимитной цены не гарантирует реальное
+исполнение. Проверка ожидающих заявок каждые пять минут не зависит от
+LLM API; заявки истекают после торгового дня. Продажа только в пределах
+позиции AI, при наличии ручных сделок по инструменту продажа
+блокируется. Выключение режима отменяет активные AI-заявки, но не
+закрывает позиции. Без свежих котировок новых заявок нет. Новостная
+доходность ещё не измерена; отдельный архив новостей с временем
+публикации и доступности необходим для реплея. Живая торговля не
+реализована.
+
+\subsubsection*{БКС --- режим анализа собственного
+портфеля}\label{ux431ux43aux441-ux440ux435ux436ux438ux43c-ux430ux43dux430ux43bux438ux437ux430-ux441ux43eux431ux441ux442ux432ux435ux43dux43dux43eux433ux43e-ux43fux43eux440ux442ux444ux435ux43bux44f}
+\addcontentsline{toc}{subsubsection}{БКС --- режим анализа собственного
+портфеля}
+
+Выбор «Счёт 1 / БКС» в торговом совете меняет источник портфеля и
+историю обсуждений. При переключении мониторинг и виртуальные заявки
+сбрасываются; выбор другого счёта во время активной дискуссии запрещён.
+Для БКС используется только официальный scope \texttt{trade-\allowbreak{}api-\allowbreak{}read},
+запрос авторизации и GET портфеля. Серверный
+\texttt{BCS\_\allowbreak{}REFRESH\_\allowbreak{}TOKEN} --- refresh-токен только для чтения,
+выпущенный в личном кабинете БКС; секрет нельзя вводить в чат, интерфейс
+приложения или коммит. Compose передаёт переменную только API/release.
+Модель получает тикеры и относительные веса, не номера счетов, суммы,
+заголовки авторизации или сырой ответ брокера. Сведения о портфеле
+обновляются явно или перед запуском совета; кэш не выдаётся как
+актуальный после 5 минут. Если формат не подтверждается, ответ
+отклоняется. Общий капитал, денежный остаток и лимиты не вычисляются
+суммированием неоднозначных расчётных позиций. Реальные сделки не
+отправляются, заявки и исполнения БКС пока не подключены. Проверка
+проведена на тестовом HTTP-клиенте, не на реальном счёте.
+
+Документация: https://trade-api.bcs.ru/http/authorization/ ,
+https://trade-api.bcs.ru/http/portfolio/ ,
+https://cdn.bcs.ru/static/bcs/files/trade-api-docs.pdf ,
+https://trade-api.bcs.ru/mcp/ . Официальный MCP требует явного
+подтверждения операций записи; собственный адаптер приложения пока
+строго read-only.
+
+\subsection*{Обучение RL на NVIDIA GPU (по
+выбору)}\label{ux43eux431ux443ux447ux435ux43dux438ux435-rl-ux43dux430-nvidia-gpu-ux43fux43e-ux432ux44bux431ux43eux440ux443}
+\addcontentsline{toc}{subsection}{Обучение RL на NVIDIA GPU (по выбору)}
+
+Лаборатория → устройство обучения: \textbf{Автоматически}, \textbf{CPU},
+\textbf{NVIDIA GPU}. Режим «Автоматически» выбирает CUDA только при
+подтверждённой доступности PyTorch CUDA, иначе CPU. Явный GPU возвращает
+ошибку, а не скрыто переходит на CPU. Фактическое устройство пишется в
+журнал и метрики обучения. PPO, SAC, TD3 переносят нейросети и
+оптимизацию на выбранное устройство; исполнение сделок, обработка данных
+и одиночная Gymnasium-среда остаются на CPU. GPU не гарантирует
+ускорение малого эксперимента или рост доходности.
+
+\subsubsection*{Docker}\label{docker}
+\addcontentsline{toc}{subsubsection}{Docker}
+
+Нужны драйвер NVIDIA и доступ видеокарты из Docker (NVIDIA Container
+Toolkit на Linux либо поддерживаемый GPU-режим Docker Desktop/WSL2).
+Основной CPU-образ и lockfile не меняются. Отдельный образ использует
+PyTorch 2.7.1 + CUDA 12.8 и согласованные SB3/SB3-contrib 2.7.1.
+\href{https://pytorch.org/get-started/previous-versions/}{Официальные
+варианты PyTorch}.
+
+\begin{verbatim}
+## Если CPU-образ ещё не собран: {.unnumbered}
+docker build -f Dockerfile.python-deps -t traider-python-deps:local .
+docker build -f Dockerfile.python-gpu -t traider-python-gpu:local .
+docker run --rm --gpus all traider-python-gpu:local python -c "import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0))"
+## Не запускайте одновременно release и API на том же хранилище. {.unnumbered}
+docker compose --profile release stop release
+docker compose -f compose.yaml -f compose.gpu.yaml up -d api web
+\end{verbatim}
+
+Для release сначала пересобрать локальный web (\texttt{dist/\allowbreak{}}),
+остановить api/web, затем
+\texttt{docker\ compose\ -\allowbreak{}f\ compose.\allowbreak{}yaml\ -\allowbreak{}f\ compose.\allowbreak{}gpu.\allowbreak{}yaml\ -\allowbreak{}\/\allowbreak{}-\allowbreak{}profile\ release\ up\ -\allowbreak{}d\ release}.
+Существующий том данных сохраняется. GPU не требуется для использования
+CPU-образа.
+
+На среде разработки не было CUDA и Docker; GPU-образ и реальные
+CUDA-вычисления не проверены. Проверены CPU-обучение, автоопределение и
+отказ явного GPU без CUDA (тесты с заменой детектора). Ускорение
+CatBoost/LightGBM в эту правку не входит.
+
+\subsection{Сравнение месячных
+результатов}\label{ux441ux440ux430ux432ux43dux435ux43dux438ux435-ux43cux435ux441ux44fux447ux43dux44bux445-ux440ux435ux437ux443ux43bux44cux442ux430ux442ux43eux432}
+
+Данные извлечены из зафиксированных журналов JSONL. Исполнения означают
+фактические исполнения в модели, а не количество законченных торговых
+циклов. Стресс использует двойной сценарий расходов. Нулевая доходность
+при нулевой активности означает отказ от торговли.
+
+Обозначения: Р1 --- ранжирование с одним месяцем проверки, Р2 --- с
+двумя, И --- импульс, В --- вероятность, К --- калибровка.
+
+\textbf{Чистая доходность, \%}
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}@{}}
+\toprule\noalign{}
+Месяц & Р1 & Р2 & И & В & К \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+2026-01 & 0.75 & -3.00 & -0.91 & 0.00 & 0.00 \\
+2026-02 & 2.32 & 1.61 & 0.00 & 0.00 & 0.00 \\
+2026-03 & -5.52 & -7.67 & 0.00 & 0.00 & 0.00 \\
+2026-04 & -6.09 & 0.00 & 0.00 & 0.00 & 0.00 \\
+2026-05 & 3.18 & 0.00 & 0.00 & 0.00 & 0.00 \\
+2026-06 & -6.98 & -1.66 & 0.00 & 0.00 & 0.00 \\
+2026-07 & -2.24 & -1.84 & 0.00 & 0.00 & 0.00 \\
+2026-08 & -0.29 & -13.25 & 0.00 & -0.97 & 0.00 \\
+\end{longtable}\endgroup
+
+\textbf{Двойные издержки, \%}
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}@{}}
+\toprule\noalign{}
+Месяц & Р1 & Р2 & И & В & К \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+2026-01 & -0.53 & -3.74 & -2.83 & 0.00 & 0.00 \\
+2026-02 & 1.82 & 1.36 & 0.00 & 0.00 & 0.00 \\
+2026-03 & -7.04 & -8.64 & 0.00 & 0.00 & 0.00 \\
+2026-04 & -7.28 & 0.00 & 0.00 & 0.00 & 0.00 \\
+2026-05 & 2.10 & 0.00 & 0.00 & 0.00 & 0.00 \\
+2026-06 & -7.84 & -2.84 & 0.00 & 0.00 & 0.00 \\
+2026-07 & -4.46 & -4.37 & 0.00 & 0.00 & 0.00 \\
+2026-08 & -0.98 & -13.95 & 0.00 & -1.44 & 0.00 \\
+\end{longtable}\endgroup
+
+\textbf{Исполнения, шт.}
+
+\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-10\tabcolsep)/6\relax}@{}}
+\toprule\noalign{}
+Месяц & Р1 & Р2 & И & В & К \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+2026-01 & 133 & 22 & 59 & 0 & 0 \\
+2026-02 & 15 & 43 & 0 & 0 & 0 \\
+2026-03 & 59 & 35 & 0 & 0 & 0 \\
+2026-04 & 38 & 0 & 0 & 0 & 0 \\
+2026-05 & 51 & 0 & 0 & 0 & 0 \\
+2026-06 & 94 & 48 & 0 & 0 & 0 \\
+2026-07 & 92 & 95 & 0 & 0 & 0 \\
+2026-08 & 23 & 32 & 0 & 32 & 0 \\
+\end{longtable}\endgroup
+
+\subsection{Исследование чувствительности к торговому плечу}
+На архиве 30 бумаг за январь--август 2026 года выполнено сравнение шести семейств сигналов и пяти предельных множителей экспозиции. Для каждого месяца параметры определялись только по трём предшествующим месяцам. Отдельные месячные прогоны стартовали с одинаковой суммы; составной результат не является результатом непрерывного счёта. Процент за заём условно принят равным 25\% годовых, минимальная маржа --- 15\%. Это сценарные предположения, не тариф брокера. Комиссии и проскальзывание учтены в издержках исполнения; лотность и объём ограничивают исполнение. Проверялось достижение стоп-уровня до цели на неоднозначной свече. Использование полного объёма свечи для оценки исполнения является приближением.
+Таблица -- составные чистые результаты сценариев.
+\begin{longtable}{r{1.5cm}|r{3.5cm}|r{4cm}|r{3cm}}
+Плечо & После отбора, \% & Активный вариант, \% & Просадка, \% \\ \hline
+1 & -0.89 & -19.08 & 10.46 \\ 
+2 & -7.80 & -39.25 & 19.51 \\ 
+3 & -12.19 & -54.72 & 28.05 \\ 
+4 & -14.12 & -50.69 & 33.08 \\ 
+5 & -17.44 & -58.44 & 38.10 \\ 
+\end{longtable}
+
+Ни один из сценариев не подтвердил устойчивую высокую доходность. Плечо повысило потенциальную величину убытка. Отчёт доступен через отдельный read-only маршрут API и не меняет правила реальной или виртуальной отправки заявок. Данные не являются новым независимым контрольным набором: архив ранее использовался при разработке.

@@ -16,7 +16,7 @@ import json
 from dataclasses import replace
 from typing import Any, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
 from ..db import get_databases
@@ -30,6 +30,44 @@ from ..research.preflight import DatasetFacts, run_preflight
 from ..research.registry import ALGORITHM_CATALOG, available_algorithms, catalog_status, require_active_algorithm
 
 router = APIRouter(prefix="/api/v1/research", tags=["research"])
+
+class MarginScenarioDto(ApiModel):
+    leverage: int
+    net: float
+    stress_net: float
+    max_drawdown: float
+    fills: int
+    interest: float
+    liquidations: int
+    target_months: int
+    diagnostic_net: float
+    diagnostic_drawdown: float
+    diagnostic_fills: int
+    diagnostic_interest: float
+    diagnostic_liquidations: int
+    months: list[dict[str, Any]]
+
+
+class MarginStudyDto(ApiModel):
+    research_only: bool
+    period: str
+    symbols: list[str]
+    annual_rate: float
+    maintenance: float
+    initial_capital: float
+    result: MarginScenarioDto
+
+
+@router.get("/margin-study", response_model=MarginStudyDto)
+def margin_study(leverage: int = Query(default=1, ge=1, le=5)) -> MarginStudyDto:
+    """Archived historical experiment only; cannot modify a trading account."""
+    from pathlib import Path
+    raw = json.loads((Path(__file__).parent.parent / "research" / "margin_results.json").read_text(encoding="utf-8"))
+    return MarginStudyDto(
+        **{k: raw[k] for k in ("research_only", "period", "symbols", "annual_rate", "maintenance", "initial_capital")},
+        result=MarginScenarioDto(**next(r for r in raw["results"] if r["leverage"] == leverage)),
+    )
+
 
 #: Default risk profile limits mirrored by ``preflight`` when none is given.
 RISK_PROFILES: dict[str, dict[str, float]] = {

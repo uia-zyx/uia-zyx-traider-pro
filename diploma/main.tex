@@ -1,56 +1,52 @@
-\documentclass{vkr}
-\usepackage{graphicx}
-\usepackage{longtable,booktabs,array,calc}
-\usepackage{amsmath}
-\usepackage{url}
-\usepackage{float}
-\IfFileExists{russian.ldf}{\usepackage[english,russian]{babel}}{}
-\setmonofont{DejaVu Sans Mono}\renewcommand{\figurename}{Рисунок}
-\setlength{\emergencystretch}{3em}
-\sloppy
-\setcounter{tocdepth}{2}
-\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
-\providecommand{\pandocbounded}[1]{#1}
-\usepackage{fvextra}\DefineVerbatimEnvironment{verbatim}{Verbatim}{breaklines=true,fontsize=\small}
-\providecommand{\href}[2]{\url{#1}}
-\providecommand{\hypertarget}[2]{#2}
-\providecommand{\phantomsection}{}
-\providecommand{\passthrough}[1]{#1}
-\providecommand{\texorpdfstring}[2]{#1}
-\providecommand{\textsubscript}[1]{\ensuremath{_{\text{#1}}}}
-\newcommand{\capref}[1]{\vspace{2mm}\par\noindent\small #1\par\normalsize}
+\input{setup.tex}
+
+% Режим шаблона (должен быть включен один из трех)
+\ВКРtrue
+%\Практикаtrue
+%\Курсоваяtrue
+
+\newcommand{\Дисциплина}{<<Проектирование и архитектура программных систем>>} % для курсовой
+\newcommand{\КодСпециальности}{09.03.04} % Курсовая
+\newcommand{\Специальность}{Программная инженерия} % Курсовая
+\newcommand{\Тема}{Программная информационная система торговли} % ВКР Курсовая
+\newcommand{\ТемаВтораяСтрока}{ценными бумагами с использованием искусственного интеллекта}
+\newcommand{\ГдеПроводитсяПрактика}{Юго-Западном государственном университете} % для практики
+\newcommand{\РуководительПрактПредпр}{} % для практики
+\newcommand{\ДолжнРуководительПрактПредпр}{} % для практики
+\newcommand{\РуководительПрактУнивер}{} % для практики
+\newcommand{\ДолжнРуководительПрактУнивер}{} % для практики
+\newcommand{\Автор}{}
+\newcommand{\АвторРод}{\underline{\hspace{35mm}}}
+\newcommand{\АвторПолностьюРод}{} % для практики
+\newcommand{\Шифр}{\underline{\hspace{15mm}}}
+\newcommand{\Курс}{4} % для практики
+\newcommand{\Группа}{}
+\newcommand{\Руководитель}{} % для ВКР и курсовой
+\newcommand{\Нормоконтроль}{} % для ВКР
+\newcommand{\ЗавКаф}{} % для ВКР
+\newcommand{\ДатаПриказа}{\underline{\hspace{22mm}}} % для ВКР
+\newcommand{\НомерПриказа}{\underline{\hspace{12mm}}} % для ВКР
+\newcommand{\СрокПредоставления}{\underline{\hspace{30mm}}} % для ВКР, курсового
+
 \begin{document}
-\begin{titlepage}
-\begin{center}
-МИНОБРНАУКИ РОССИИ\par
-\vspace{3mm}
-Федеральное государственное бюджетное образовательное учреждение высшего образования\par
-«Юго-Западный государственный университет»\par
-\vspace{8mm}
-Кафедра \rule{90mm}{.4pt}\par
-\vfill
-\textbf{ВЫПУСКНАЯ КВАЛИФИКАЦИОННАЯ РАБОТА}\par
-\vspace{6mm}
-\textbf{Программная информационная система торговли ценными бумагами с использованием искусственного интеллекта}\par
-\vspace{7mm}
-Пояснительная записка\par
-\end{center}
-\vfill
-\noindent Направление подготовки: \hrulefill\par
-\noindent Обучающийся: \hrulefill\par
-\noindent Группа: \hrulefill\par
-\noindent Руководитель: \hrulefill\par
-\noindent Нормоконтролёр: \hrulefill\par
-\vfill
-\begin{center}Курск --- 2026\end{center}
-\end{titlepage}
-\section*{РЕФЕРАТ}
-Работа посвящена разработке информационной системы исследования и имитации торговли ценными бумагами на Московской бирже. Рассмотрены методы машинного обучения, ранжирования, обучения с подкреплением и многоагентного анализа. Разработаны программные компоненты загрузки и подготовки данных, скринера, лаборатории, симулятора ордеров, портфеля, терминала и отчётности.
-Исследована причинность признаков и моделирование исполнения с учётом времени, комиссий, лотов и ограничений ликвидности. На историческом архиве 30 акций выполнены ретроспективные сравнительные эксперименты. Целевая чистая доходность 10\% за месяц не подтверждена; это зафиксировано как результат исследования, а не скрыто при отборе моделей.
-\par
-\textbf{Ключевые слова:} ценные бумаги, искусственный интеллект, машинное обучение, PPO, имитационное моделирование, портфель, MOEX, финансовые ряды, Vue, FastAPI.
-\par
-Рабочая редакция ВКР: реквизиты титульного листа и локальные требования вуза подлежат согласованию. Числа описывают архивные симуляции, не реальную торговлю.
+\maketitle
+\ifПрактика{}\else{
+   \input{ЛистЗадания}
+   \input{Реферат}}\fi
 \tableofcontents
-\input{.build/body.tex}
+\input{Обозначения}
+% Резюме только для стартапов
+% \ifВКР{\input{Резюме}}\fi
+\ifПрактика{}\else{\input{Введение}}\fi
+\input{Анализ}
+\input{ТехЗадание}
+\input{ТехПроект}
+\ifПрактика{}\else{
+   \input{РабочийПроект}
+   \input{Заключение}
+}\fi
+\input{СписокИсточников}
+\ifВКР{\input{Плакаты}}\fi
+\ifПрактика{}\else{\input{Код}}\fi
 \end{document}
+
