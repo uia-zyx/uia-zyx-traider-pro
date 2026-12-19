@@ -1034,27 +1034,23 @@ def run_rl_training(ctx: JobContext) -> dict[str, Any]:
             aggregate_for_seed = aggregate(items)
             seed_aggregates[seed_value] = aggregate_for_seed
             seed_scores[seed_value] = selection_score(aggregate_for_seed)
-        # Prefer a seed that actually produced fills consistently in active
-        # research. Preserve economic ranking within the activity tier.
+        # Economic robustness is primary; activity only breaks ties.
         winning_seed = max(seed_scores, key=lambda value: (
-            seed_aggregates[value]["active_run_fraction"] if config.active_research and config.algorithm == "PPO" else 0,
             seed_scores[value],
+            seed_aggregates[value]["active_run_fraction"] if config.active_research and config.algorithm == "PPO" else 0,
         ))
         seed_runs = by_seed[winning_seed]
         # Within the winning seed the representative run is its *median* fold, so
         # the artifact is not the best-looking fold of an already chosen seed.
         active_runs = [item for item in seed_runs if item["metrics"].get("trade_count", 0) > 0]
-        if config.active_research and config.algorithm == "PPO":
-            if active_runs:
-                seed_runs = active_runs
-            else:
-                warnings.append("На валидации выбранного запуска нет исполнений: торговая политика не найдена.")
+        if config.active_research and config.algorithm == "PPO" and not active_runs:
+            warnings.append("На валидации выбранного запуска нет исполнений: торговая политика не найдена.")
         ordered = sorted(
             seed_runs, key=lambda item: float(item["metrics"].get("net_pnl_pct", 0.0))
         )
         best = ordered[len(ordered) // 2]
         cv["selection"] = {
-            "rule": "activity_then_mean_across_folds" if config.active_research and config.algorithm == "PPO" else "mean_across_folds_then_seed",
+            "rule": "economic_score_then_activity" if config.active_research and config.algorithm == "PPO" else "mean_across_folds_then_seed",
             "seeds": {str(key): round(value, 6) for key, value in seed_scores.items()},
             "winning_seed": int(winning_seed),
             "representative_fold": int(best["fold"]),

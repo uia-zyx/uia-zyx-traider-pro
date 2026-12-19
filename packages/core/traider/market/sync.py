@@ -793,6 +793,8 @@ def _persist_instrument(
     left *unrecorded* instead of being written as ``empty``. A recorded empty day
     is skipped by every later sync, so marking an unread day empty would hide the
     hole permanently; an unrecorded day simply gets fetched next time.
+    A truncated response may also end inside a day. Since the caller only
+    supplies a range-wide flag, conservatively keep observed days partial.
     """
     by_day = _group_by_session_day(rows)
     requested_days = _day_range(start_day, end_day)
@@ -834,7 +836,7 @@ def _persist_instrument(
             checksum=result.checksum,
             available_at=_iso(max(row["available_at"] for row in day_rows)),
             revision=revision,
-            status=_coverage_status(day, now=now),
+            status="partial" if truncated else _coverage_status(day, now=now),
         )
 
     # A 1-minute download is the single source of truth: aggregate **every**
@@ -897,6 +899,11 @@ def _aggregate_stored_intervals(
             if bucket.height == 0:
                 continue
             day_value = bucket.get_column("_day")[0]
+            source_coverage = market_db.query_one(
+                "SELECT status FROM bar_coverage WHERE instrument_id=? AND interval_min=1 AND day=?",
+                (instrument_id, day_value.isoformat()),
+            )
+            source_partial = source_coverage is not None and source_coverage["status"] == "partial"
             day_rows = [
                 {column: row[column] for column in BAR_FIELDS} for row in bucket.to_dicts()
             ]
@@ -916,7 +923,7 @@ def _aggregate_stored_intervals(
                 checksum=result.checksum,
                 available_at=_iso(max(row["available_at"] for row in day_rows)),
                 revision=revision,
-                status=_coverage_status(day_value, now=now),
+                status="partial" if source_partial else _coverage_status(day_value, now=now),
             )
         written_per_interval.append(total)
     return written_per_interval

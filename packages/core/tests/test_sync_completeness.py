@@ -72,14 +72,14 @@ def _store(tmp_path) -> BarStore:
     return BarStore(tmp_path / "parquet")
 
 
-def test_truncated_download_does_not_mark_unread_days_as_empty(tmp_path) -> None:
+def test_truncated_download_does_not_mark_unread_days_as_empty(tmp_path, data_dir) -> None:
     """The regression: a page-limited read must leave the rest fetchable."""
     database = get_databases()
     market_db = database.market
     store = _store(tmp_path)
     start, end = date(2024, 6, 3), date(2024, 6, 7)
     # Only the first day actually arrived; the rest were never read.
-    outcome = FetchOutcome(target=TARGET, rows=_bars(start), truncated=True)
+    outcome = FetchOutcome(target=TARGET, rows=_bars(start, count=30), truncated=True)
     written, gaps = _persist_instrument(
         market_db,
         store=store,
@@ -93,6 +93,14 @@ def test_truncated_download_does_not_mark_unread_days_as_empty(tmp_path) -> None
     )
     assert written > 0
     assert gaps == 4
+    # The last observed day may also be incomplete, including derived bars.
+    for interval in (1, 15):
+        assert not _coverage_settled(market_db, TARGET.instrument_id, interval, start)
+        row = market_db.query_one(
+            "SELECT status FROM bar_coverage WHERE instrument_id=? AND interval_min=? AND day=?",
+            (TARGET.instrument_id, interval, start.isoformat()),
+        )
+        assert row and row["status"] == "partial"
     for day in (date(2024, 6, 4), date(2024, 6, 5), date(2024, 6, 7)):
         assert not _coverage_settled(market_db, TARGET.instrument_id, 1, day), (
             "an unread day must stay fetchable, not be recorded as empty"
@@ -100,7 +108,7 @@ def test_truncated_download_does_not_mark_unread_days_as_empty(tmp_path) -> None
         assert not _coverage_settled(market_db, TARGET.instrument_id, 15, day)
 
 
-def test_a_genuinely_empty_day_is_recorded_and_skippable(tmp_path) -> None:
+def test_a_genuinely_empty_day_is_recorded_and_skippable(tmp_path, data_dir) -> None:
     """An untruncated read may still conclude that a day really is empty."""
     market_db = get_databases().market
     store = _store(tmp_path)

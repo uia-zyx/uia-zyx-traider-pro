@@ -57,7 +57,7 @@ def main():
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--risk", default="default", choices=research.RISK_PROFILES)
     parser.add_argument("--tune-execution", action="store_true")
-    parser.add_argument("--ppo-architecture", choices=("hrm", "hrm_context", "hierarchical"), default="hrm")
+    parser.add_argument("--ppo-architecture", choices=("hrm", "hrm_context", "hierarchical", "attention", "temporal", "categorical"), default="hrm")
     parser.add_argument("--diagnose", action="store_true")
     parser.add_argument("--drawdown-objective", choices=("incremental", "maximum"), default="incremental")
     parser.add_argument("--hold-bars", type=int, default=None)

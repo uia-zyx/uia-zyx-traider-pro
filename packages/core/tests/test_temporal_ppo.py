@@ -134,9 +134,11 @@ def test_autonomous_horizon_resolves_in_actual_bars():
     assert resolve_run_limits("scalp_policy", {"interval_min": 5})["horizon_bars"] == 6
 
 
-def test_active_research_checkpoint_prefers_executed_policy_not_cash():
-    assert rl.checkpoint_improves(-0.02, True, 0.0, False, prefer_active=True)
-    assert not rl.checkpoint_improves(0.0, False, -0.02, True, prefer_active=True)
+def test_active_research_checkpoint_prefers_economic_result():
+    assert not rl.checkpoint_improves(-0.02, True, 0.0, False, prefer_active=True)
+    assert rl.checkpoint_improves(0.0, False, -0.02, True, prefer_active=True)
+    assert rl.checkpoint_improves(0.01, True, 0.0, False, prefer_active=True)
+    assert rl.checkpoint_improves(0.0, True, 0.0, False, prefer_active=True)
     assert rl.checkpoint_improves(0.0, False, -0.02, True, prefer_active=False)
     assert not rl.checkpoint_improves(-0.03, True, -0.02, True, prefer_active=True)
 

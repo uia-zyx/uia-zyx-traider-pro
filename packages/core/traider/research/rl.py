@@ -1084,7 +1084,8 @@ class PolicyAdapter:
                 # Reported only when it really happened: a claim the code does
                 # not implement is worse than no claim at all.
                 "early_stopping": bool(eval_env is not None),
-                "active_checkpoint_found": getattr(callback, "_best_active", None),
+                "active_checkpoint_found": getattr(callback, "_seen_active", None),
+                "selected_checkpoint_active": getattr(callback, "_best_active", None),
                 "eval_freq": int(eval_freq) if eval_env is not None else None,
                 "patience": int(patience) if eval_env is not None else None,
                 "best_checkpoint_restored": best_restored,
@@ -1254,13 +1255,14 @@ def resolve_training_device(requested: str) -> str:
 def checkpoint_improves(score, active, best_score, best_active, *, prefer_active=False):
     """Research selection distinguishes inactive policies from actual traders.
 
-    Cash remains a benchmark; activity alone never qualifies for paper approval.
+    Economic performance dominates activity. An active policy is preferred
+    only on a tied score; losing trades must not displace cash.
     """
     if best_score is None:
         return True
-    if prefer_active and active != best_active:
-        return bool(active)
-    return score > best_score
+    if score != best_score:
+        return score > best_score
+    return bool(prefer_active and active and not best_active)
 
 
 def _make_eval_callback(
@@ -1297,6 +1299,7 @@ def _make_eval_callback(
             self._last_rate_step = -1
             self._inactive_checks = 0
             self._best_active = False
+            self._seen_active = False
             self._archive_dir = tempfile.mkdtemp(prefix="traider-rl-best-")
             # Full training log: one record per validation pass. A run that ends
             # in the red used to leave no trace of *how* it got there, so
@@ -1343,6 +1346,7 @@ def _make_eval_callback(
             result = self._evaluate()
             score = float(result["score"])
             active = result["trade_count"] > 0
+            self._seen_active = self._seen_active or active
             inactive = active_search and not active
             self._inactive_checks = self._inactive_checks + 1 if inactive else 0
             improved = checkpoint_improves(score, active, self._traider_best_score, self._best_active,
@@ -1368,8 +1372,8 @@ def _make_eval_callback(
                         with torch.no_grad():
                             self.model.policy.log_std.clamp_(min=-1.8, max=-0.7)
                 if rate != updated:
-                    from stable_baselines3.common.utils import ConstantSchedule
-                    self.model.lr_schedule = ConstantSchedule(updated)
+                    # A callable schedule is supported by SB3 2.3+.
+                    self.model.lr_schedule = lambda _progress, value=updated: value
                 correction = {"learning_rate": rate, "next_learning_rate":updated,
                               "adjustment":"inactive_recovery" if inactive else "plateau" if updated<rate else "recovery" if updated>rate else "unchanged"}
             self.traider_log.append(

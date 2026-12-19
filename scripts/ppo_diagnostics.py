@@ -60,28 +60,37 @@ class Comparator:
         self.rng = np.random.default_rng(seed)
 
     def predict(self, obs, deterministic=True):
-        from traider.research.rl import hierarchical_action
+        from traider.research.rl import categorical_action, hierarchical_action
         b = self.env
         n = b.n_instruments
         t = b._step
         candidates = np.flatnonzero(b.available[t] & b.tradable[t])
         if self.mode == "cash" or t < 3 or not candidates.size:
-            return np.zeros(n + 2)
+            return np.zeros(b.config.n_actions)
         candidates = candidates[b.available[t-3,candidates] & (b.prices[t-3,candidates] > 0)]
         if not candidates.size:
-            return np.zeros(n + 2)
+            return np.zeros(b.config.n_actions)
         weights = b._current_weights()
         candidates = candidates[weights[candidates] < b.config.max_position_weight - 0.001]
         if not candidates.size:
-            return np.zeros(n + 2)
+            return np.zeros(b.config.n_actions)
         if self.mode == "random":
             j = self.rng.choice(candidates)
         else:
             r = b.prices[t,candidates] / b.prices[t-3,candidates] - 1
             j = candidates[np.argmax(r if self.mode == "momentum" else -r)]
-        # 25% of remaining capacity; policy actions share the same semantics.
-        return hierarchical_action(6*int(j), obs, n, (b.config.max_position_weight,
-                    b.config.max_gross_exposure,b.config.max_positions))
+        # Match the architecture's target shape. The continuous baseline
+        # concentrates on one selected stock; categorical uses its own action.
+        if b.config.hierarchical:
+            return hierarchical_action(6*int(j), obs, n, (b.config.max_position_weight,
+                        b.config.max_gross_exposure,b.config.max_positions))
+        if b.config.categorical:
+            return categorical_action(j, n)
+        target = np.zeros(b.config.n_actions)
+        target[j] = b.config.max_position_weight
+        if b.config.memory_lags:
+            target[-1] = 1
+        return target
 
 
 class EntryConfidence:
