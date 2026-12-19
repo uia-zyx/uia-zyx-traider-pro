@@ -80,6 +80,7 @@ class RLConfig:
     max_position_weight: float = 0.20
     max_gross_exposure: float = 0.85
     max_positions: int = 10
+    stop_loss_pct: float = 0.0
     graph: dict[str, Any] | None = None
     params: dict[str, Any] = field(default_factory=dict)
     fee_profile: FEES.FeeProfile | None = None
@@ -120,6 +121,7 @@ class RLConfig:
                 "max_position_weight": self.max_position_weight,
                 "max_gross_exposure": self.max_gross_exposure,
                 "max_positions": self.max_positions,
+                "stop_loss_pct": self.stop_loss_pct,
             },
             "rl": {
                 "total_timesteps": self.total_timesteps,
@@ -247,6 +249,7 @@ def config_from_request(payload: dict[str, Any]) -> RLConfig:
         max_participation=_number(payload, "max_participation", 0.10),
         initial_cash=str(payload.get("initial_cash") or "1000000"),
         max_position_weight=position_cap,
+        stop_loss_pct=max(0.0, min(1.0, _number(payload, "stop_loss_pct", float(preset_limits.get("stop_loss_pct", 0.0))))),
         max_gross_exposure=gross_cap,
         max_positions=max(
             1,
@@ -499,12 +502,15 @@ def env_config(config: RLConfig, panel: T.Panel) -> rl.EnvConfig:
     )
     return rl.EnvConfig(
         active_research=config.active_research,
-        memory_lags=((1, 2, 3, 6, 12, 24) if config.params.get("architecture") == "hierarchical" else (1, 3, 6))
+        memory_lags=((1, 2, 3, 6, 12, 24) if config.params.get("architecture") in ("hierarchical", "hrm", "hrm_context") else (1, 3, 6))
             if config.algorithm == "PPO" and config.active_research
-            and config.params.get("architecture", "temporal") in ("temporal", "categorical", "hierarchical") else (),
-        categorical=config.algorithm == "PPO" and config.active_research and config.params.get("architecture") in ("categorical", "hierarchical"),
-        hierarchical=config.algorithm == "PPO" and config.active_research and config.params.get("architecture") == "hierarchical",
-        max_hold_bars=max(1,min(config.horizon_bars,360//config.interval_min)) if config.params.get("architecture") == "hierarchical" or config.research_preset in {"autonomous","scalp_policy","intraday_policy","focus_policy"} else 0,
+            and config.params.get("architecture", "temporal") in ("temporal", "categorical", "hierarchical", "hrm", "hrm_context") else (),
+        categorical=config.algorithm == "PPO" and config.active_research and config.params.get("architecture") in ("categorical", "hierarchical", "hrm", "hrm_context"),
+        hierarchical=config.algorithm == "PPO" and config.active_research and config.params.get("architecture") in ("hierarchical", "hrm", "hrm_context"),
+        max_hold_bars=max(1,min(config.horizon_bars,360//config.interval_min)) if config.params.get("architecture") in ("hierarchical", "hrm", "hrm_context") or config.research_preset in {"autonomous","scalp_policy","intraday_policy","focus_policy"} else 0,
+        portfolio_context=config.params.get("architecture") == "hrm_context",
+        return_feature_index=panel.feature_ids.index("ret_1") if "ret_1" in panel.feature_ids else -1,
+        stop_loss_pct=config.stop_loss_pct,
         n_instruments=len(panel.instrument_ids),
         n_features=max(1, panel.matrix.shape[1]),
         commission_bps=float(profile.buy_bps),

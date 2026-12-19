@@ -1241,6 +1241,15 @@ watch(
               />
             </div>
 
+            <div v-if="testAvailable && testMetrics" class="monitor-kpis execution-summary">
+              <div><small>Результат до расходов</small><strong>{{ testMetrics.gross_pnl_before_costs == null ? '—' : formatMoney(String(testMetrics.gross_pnl_before_costs), 'RUB', 2) }}</strong></div>
+              <div><small>Средняя доля в рынке</small><strong>{{ testMetrics.mean_exposure == null ? '—' : formatPercent(Number(testMetrics.mean_exposure), { decimals: 2 }) }}</strong></div>
+              <div><small>Комиссия</small><strong>{{ testMetrics.commission_paid == null ? '—' : formatMoney(String(testMetrics.commission_paid), 'RUB', 2) }}</strong></div>
+              <div><small>Проскальзывание</small><strong>{{ testMetrics.slippage_paid == null ? '—' : formatMoney(String(testMetrics.slippage_paid), 'RUB', 2) }}</strong></div>
+              <div><small>Оборот</small><strong>{{ testMetrics.turnover == null ? '—' : formatMultiple(Number(testMetrics.turnover)) }}</strong></div>
+              <div><small>Пропуски исполнения</small><strong>{{ formatInteger(testMetrics.skipped_count as number ?? null) }}</strong></div>
+            </div>
+
             <Message v-if="!testAvailable" severity="warn" :closable="false">
               <strong>Контрольный период недоступен.</strong>
               {{ testUnavailableReason || 'Сервер не вернул оценку на отложенном периоде — честной оценки у этого прогона нет.' }}
@@ -1688,8 +1697,8 @@ watch(
                 <div><small>Исполнений</small><strong>{{ formatInteger(monitor.fills) }}</strong></div>
                 <div><small>Расходы</small><strong>{{ monitor.fees===undefined?'—':formatMoney(monitor.fees,'RUB',2) }}</strong></div>
               </div>
-              <p v-if="monitor.fills===0" class="monitor-warning">На последней проверке нет сделок. {{ monitor.entry==='0'?'Модель не запрашивала увеличение позиций.':monitor.entry?'Запросы были, но исполнения не состоялись.':'' }} Нулевой результат не считается успешной торговлей.</p>
-              <p v-else-if="monitor.net!==null && monitor.net<0" class="monitor-warning">Стратегия пока убыточна после расходов. Не используйте этот результат как подтверждение прибыльности.</p>
+              <p v-if="monitor.fills===0" class="monitor-warning">На последней проверке нет сделок. {{ monitor.entry==='0'?'Модель не запрашивала увеличение позиций.':monitor.entry?'Запросы были, но исполнения не состоялись.':'' }} </p>
+              <p v-else-if="monitor.net!==null && monitor.net<0" class="monitor-warning">Последняя проверка завершилась убытком после расходов.</p>
               <a v-if="jobIsTerminal && liveLogs.data.value?.has_training_trace" :href="'/api/v1/jobs/'+encodeURIComponent(jobId ?? '')+'/training-trace'" download>Скачать журнал решений и сделок</a>
               <p v-if="liveLogs.isError.value" class="u-muted">Журнал недоступен. <Button label="Обновить" text @click="liveLogs.refetch()"/></p>
               <details v-else class="monitor-detail"><summary>Подробный журнал ({{ liveLogs.data.value?.items.length ?? 0 }})</summary>
@@ -2119,5 +2128,11 @@ watch(
 .monitor-heading{display:flex;justify-content:space-between;align-items:start;gap:12px;flex-wrap:wrap}.monitor-heading p{margin:4px 0}
 .monitor-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}.monitor-kpis>div{background:var(--surface);border:1px solid var(--border);padding:12px;border-radius:8px;display:grid;gap:7px}.monitor-kpis small{color:var(--muted)}.monitor-kpis strong{font-size:20px;font-variant-numeric:tabular-nums}
 .monitor-warning{border:1px solid var(--warning);color:var(--text);padding:12px;border-radius:8px;margin:0}.monitor-detail summary{cursor:pointer;padding:8px;color:var(--muted)}
-.monitor__logs{max-height:58vh;overflow:auto}.monitor__logs p{margin:0;padding:7px;border-bottom:1px solid var(--border);overflow-wrap:anywhere;font-size:12px}
+.monitor-kpis>div{min-width:0;overflow-wrap:anywhere}
+.execution-summary{margin-block:8px 16px}
+.execution-summary strong{font-size:16px}
+.monitor progress{height:6px;border:none;border-radius:8px;overflow:hidden}
+.monitor progress::-webkit-progress-bar{background:var(--border)}
+.monitor progress::-webkit-progress-value{background:var(--focus)}
+.monitor__logs{max-height:36vh;overflow:auto}.monitor__logs p{margin:0;padding:7px;border-bottom:1px solid var(--border);overflow-wrap:anywhere;font-size:12px}
 </style>

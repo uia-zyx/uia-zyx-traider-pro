@@ -125,7 +125,7 @@ def resolve_automatic(payload: PreflightRequest) -> tuple[PreflightRequest, dict
     ids += [f"ret_{n}" for n in (12, 24, 36, 72) if interval * n <= 360]
     params = {"total_timesteps": steps, "device": payload.device} if portfolio else {}
     if algorithm == "PPO":
-        params["architecture"] = "hierarchical"
+        params["architecture"] = "hrm"
     profile = dict(RISK_PROFILES[payload.risk_profile])
     horizon = max(1, 360 // interval)
     base_graph = G.preset_graph("adaptive")

@@ -192,6 +192,10 @@ class EnvConfig:
     categorical: bool = False
     hierarchical: bool = False
     max_hold_bars: int = 0
+    drawdown_objective: str = "incremental"
+    portfolio_context: bool = False
+    return_feature_index: int = -1
+    stop_loss_pct: float = 0.0
     commission_sell_bps: float | None = None
     slippage_sell_bps: float | None = None
     fee_profile: dict[str, Any] | None = None
@@ -214,7 +218,7 @@ class EnvConfig:
     def memory_width(self) -> int:
         if not self.memory_lags:
             return max(1, self.n_features)
-        return (self.n_features + 1) * (1 + len(self.memory_lags))
+        return (self.n_features + 1 + (6 if self.portfolio_context else 0)) * (1 + len(self.memory_lags))
 
     @property
     def cost_model(self) -> CostModel:
@@ -251,6 +255,10 @@ class EnvConfig:
             "categorical": self.categorical,
             "hierarchical": self.hierarchical,
             "max_hold_bars": self.max_hold_bars,
+            "drawdown_objective": self.drawdown_objective,
+            "portfolio_context": self.portfolio_context,
+            "return_feature_index": self.return_feature_index,
+            "stop_loss_pct": self.stop_loss_pct,
             "active_research": self.active_research,
             "observation_size": int(self.observation_size),
             "action_space": ({"type": "Discrete", "n": (6 if self.hierarchical else 1) * self.n_instruments + 2,
@@ -280,6 +288,8 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         costs: CostModel | None = None,
         config: EnvConfig | None = None,
         volumes: np.ndarray | None = None,
+        opens: np.ndarray | None = None,
+        lows: np.ndarray | None = None,
         start_step: int = 0,
         end_step: int | None = None,
         decision_mask: np.ndarray | None = None,
@@ -302,6 +312,12 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         self.features = np.asarray(features, dtype=np.float64)
         self.n_features = int(n_features)
         self.prices = np.asarray(prices, dtype=np.float64)
+        if (opens is None) != (lows is None):
+            raise ValueError("open and low arrays must be supplied together")
+        self.opens = None if opens is None else np.asarray(opens, dtype=np.float64)
+        self.lows = None if lows is None else np.asarray(lows, dtype=np.float64)
+        if self.opens is not None and (self.opens.shape != self.prices.shape or self.lows.shape != self.prices.shape):
+            raise ValueError("OHLC arrays must match prices")
         self.available = np.asarray(available, dtype=bool)
         self.tradable = np.asarray(tradable, dtype=bool)
         self.volumes = None if volumes is None else np.asarray(volumes, dtype=np.float64)
@@ -314,6 +330,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
             # policy would be loaded against a differently shaped observation.
             self.config = replace(self.config, n_features=self.n_features)
         self.start_step = max(0, int(start_step))
+        self.history_start_step = self.start_step
         self.end_step = min(n_steps - 1, int(end_step) if end_step is not None else n_steps - 1)
         if self.end_step <= self.start_step:
             raise ValueError("environment window is too short")
@@ -350,10 +367,12 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         self._exposure_history: list[float | None] = []
         self._pending: list[tuple[int, np.ndarray]] = []
         self._opened: dict[str, int] = {}
+        self._stop_due: set[str] = set()
         self._turnover = Decimal("0")
         self._step_turnover = Decimal("0")
         self._peak_nav = float(self._state.equity())
         self._drawdown_penalty = 0.0
+        self._worst_drawdown = 0.0
         self._turnover_penalty = 0.0
         self._decisions_made = 0
         self._hold_decisions = 0
@@ -394,10 +413,10 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
                 weights[index] = float(price) * quantity / equity
         return weights
 
-    def _mark(self, step: int) -> dict[str, Decimal]:
+    def _mark(self, step: int, prices=None) -> dict[str, Decimal]:
         marks: dict[str, Decimal] = {}
         for index, instrument in enumerate(self._instrument_ids()):
-            value = self.prices[step, index]
+            value = (self.prices if prices is None else prices)[step, index]
             if self.available[step, index] and np.isfinite(value) and value > 0:
                 marks[instrument] = _price(float(value))
         self._state.mark(marks)
@@ -414,6 +433,36 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         elapsed = float(self._elapsed[step])
         return elapsed / (elapsed + 16.0)
 
+    def decision_due(self) -> bool:
+        """Read the schedule without advancing the trading gate."""
+        b = self
+        t = b._step
+        return bool(b.decision_mask[t] and (
+            b.sessions[t] != b.gate.session_id or
+            t - b.gate.last_decision_step >= max(1, b.rules.rebalance_bars)))
+
+    def _context_token(self, data, valid, *, current=False):
+        if not self.config.portfolio_context:
+            return np.column_stack((data, valid))
+        mask = np.asarray(valid, dtype=bool)
+        context = np.zeros((self.n_instruments, 6), dtype=np.float64)
+        index = self.config.return_feature_index
+        if 0 <= index < data.shape[1] and mask.any():
+            r = data[:, index]
+            context[mask, 0] = r[mask].mean()
+            context[mask, 1] = r[mask].std()
+            context[mask, 2] = r[mask] - r[mask].mean()
+        if current:
+            for i, name in enumerate(self._instrument_ids()):
+                basis = self._state.average_cost.get(name)
+                mark = self._state.last_price(name)
+                if mask[i] and basis and mark and self._state.positions.get(name, 0) > 0:
+                    context[i, 3] = np.clip(100 * (float(mark / basis) - 1), -8, 8)
+            context[mask, 4] = 100 * float(self._state.costs.round_trip_cost)
+            nav = float(self._state.equity())
+            context[mask, 5] = np.clip(100 * (nav / max(self._peak_nav, 1e-12) - 1), -8, 0)
+        return np.column_stack((data, context, valid))
+
     def _observation(self) -> np.ndarray:
         step = min(self._step, self.n_steps - 1)
         tradable = (self.tradable[step] & self.available[step]).astype(np.float64)
@@ -423,12 +472,12 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         block = self.features[step] * available[:, None]
         block = np.where(tradable[:, None] > 0, block, 0.0)
         if self.config.memory_lags:
-            tokens = [np.column_stack((block, tradable))]
+            tokens = [self._context_token(block, tradable, current=True)]
             for lag in self.config.memory_lags:
                 past = step - lag
-                valid = (self.available[past] & self.tradable[past]) if past >= self.start_step else np.zeros_like(tradable, dtype=bool)
+                valid = (self.available[past] & self.tradable[past]) if past >= (self.history_start_step if self.config.portfolio_context else self.start_step) else np.zeros_like(tradable, dtype=bool)
                 values = np.where(valid[:, None], self.features[max(0, past)], 0.0)
-                tokens.append(np.column_stack((values, valid.astype(float))))
+                tokens.append(self._context_token(values, valid.astype(float)))
             block = np.concatenate(tokens, axis=1)
         observation = np.concatenate(
             [
@@ -489,9 +538,11 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         self._exposure_history = []
         self._pending = []
         self._opened = {}
+        self._stop_due = set()
         self._turnover = Decimal("0")
         self._step_turnover = Decimal("0")
         self._drawdown_penalty = 0.0
+        self._worst_drawdown = 0.0
         self._turnover_penalty = 0.0
         self._decisions_made = 0
         self._hold_decisions = 0
@@ -549,10 +600,19 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         # clock. It cannot depend on the next bar's price. An unfilled exit
         # remains due; queued increases are cancelled for the overdue asset.
         expired = []
-        if self.config.max_hold_bars > 0:
+        if self.config.max_hold_bars > 0 or self.config.stop_loss_pct > 0:
             due = decision_step + max(1,self.config.latency_steps)
             for i, name in enumerate(self._instrument_ids()):
-                if name in self._opened and due-self._opened[name]>=self.config.max_hold_bars:
+                if name not in self._opened:
+                    continue
+                basis = self._state.average_cost.get(name)
+                mark = self._state.last_price(name)
+                if (self.config.stop_loss_pct > 0 and basis and mark and
+                        self.available[decision_step, i] and self.tradable[decision_step, i] and
+                        float(mark / basis) - 1 <= -self.config.stop_loss_pct):
+                    self._stop_due.add(name)
+                if (name in self._stop_due or (self.config.max_hold_bars > 0 and
+                        due-self._opened[name]>=self.config.max_hold_bars)):
                     expired.append(i)
             if expired:
                 for _, queued in self._pending:
@@ -566,8 +626,11 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
                         targets[index]=0.0
                 if np.isfinite(targets).any():
                     self._pending.append((due,targets))
-        quotes = self._mark(next_step)
+        quotes = self._mark(next_step, self.opens)
         self._execute_due(next_step, quotes)
+        if self.opens is not None:
+            self._intrabar_stops(next_step)
+            self._mark(next_step)
 
         nav_after = float(self._state.equity())
         log_return = math.log(nav_after / nav_before) if nav_before > 0 and nav_after > 0 else 0.0
@@ -580,6 +643,11 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         # Drawdown is a non-negative fraction; only an *increase* is penalised,
         # so recovering from a trough is never punished (spec §3).
         penalty = DRAWDOWN_PENALTY * max(0.0, (-drawdown) - (-previous_drawdown))
+        if self.config.drawdown_objective == "maximum":
+            # Penalize a new worst drawdown once; repeated oscillations
+            # inside the same trough do not accumulate extra punishment.
+            penalty = DRAWDOWN_PENALTY * max(0.0, -drawdown - self._worst_drawdown)
+            self._worst_drawdown = max(self._worst_drawdown, -drawdown)
         self._drawdown_penalty += penalty
         # Turnover is charged at the reward scale, not only in the ledger. A 14 bps
         # round trip is 0.0014 of log return while one bar's signal is ~0.0002, so
@@ -623,6 +691,45 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         }
         return self._observation(), float(reward), terminated, False, info
 
+    def _intrabar_stops(self, step):
+        # Ex-post execution simulation only. The policy never receives the
+        # next candle's low. A gap through the stop fills at the worse open.
+        if self.config.stop_loss_pct <= 0:
+            return
+        for i, name in enumerate(self._instrument_ids()):
+            qty = self._state.positions.get(name, 0)
+            basis = self._state.average_cost.get(name)
+            opening, low = self.opens[step, i], self.lows[step, i]
+            if (not qty or not basis or not self.available[step, i] or not self.tradable[step, i]
+                    or not np.isfinite([opening, low]).all() or low <= 0 or opening <= 0):
+                continue
+            stop = float(basis) * (1 - self.config.stop_loss_pct)
+            if low > stop:
+                continue
+            volume = None
+            if self.volumes is not None:
+                # Reserve the participation consumed by fills at the open.
+                # Volume is an ex-post candle capacity proxy, not a quote.
+                used = 0
+                for f in reversed(self._state.fill_log):
+                    if f.executed_at != step:
+                        break
+                    if f.instrument_id == name:
+                        used += f.quantity
+                cap = max(0.0, float(self.config.max_participation))
+                volume = max(0.0, float(self.volumes[step, i]) - used / max(cap, 1e-12))
+            price = _price(min(opening, stop))
+            fill = self._state.execute(OrderIntent(name, -qty, reason="stop_loss"),
+                                       step=step, price=price, volume=volume)
+            if fill:
+                self._turnover += fill.notional
+                self._step_turnover += fill.notional
+            if self._state.positions.get(name, 0) <= 0:
+                self._opened.pop(name, None)
+                self._stop_due.discard(name)
+            else:
+                self._stop_due.add(name)
+
     def _execute_due(
         self, step: int, quotes: dict[str, Decimal]
     ) -> None:
@@ -638,7 +745,8 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
         instrument_ids = self._instrument_ids()
         for _scheduled, targets in due:
             price_map: dict[str, Decimal | None] = {
-                instrument: quotes.get(instrument) for instrument in instrument_ids
+                instrument: quotes.get(instrument) if self.tradable[step, index] else None
+                for index, instrument in enumerate(instrument_ids)
             }
             target_map = {
                 instrument: float(targets[index]) if np.isfinite(targets[index]) else 0.0
@@ -665,6 +773,7 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
                         self._opened[intent.instrument_id] = step
                     elif after <= 0:
                         self._opened.pop(intent.instrument_id,None)
+                        self._stop_due.discard(intent.instrument_id)
                     self._turnover += fill.notional
                     self._step_turnover += fill.notional
 
@@ -688,6 +797,9 @@ class PortfolioEnv(_BaseEnv):  # type: ignore[misc, valid-type]
             "final_equity": format(_money(Decimal(str(round(final, 2)))), "f"),
             "net_pnl": format(_money(Decimal(str(round(pnl, 2)))), "f"),
             "net_pnl_pct": round(pnl / initial if initial else 0.0, 6),
+            "gross_pnl_before_costs": format(_money(Decimal(str(pnl)) + commission + slippage), "f"),
+            "mean_exposure": (round(float(np.mean([v for v in self._exposure_history if v is not None])), 6)
+                              if any(v is not None for v in self._exposure_history) else None),
             "max_drawdown": round(BT.max_drawdown(equity), 6),
             "turnover": round(turnover, 6),
             "trade_count": len(self._state.fill_log),
@@ -829,11 +941,7 @@ class DecisionEnv(_BaseEnv):
             self.action_space = spaces.Discrete((6 if base.config.hierarchical else 1) * base.n_instruments + 2)
 
     def _due(self) -> bool:
-        b = self.base
-        t = b._step
-        return bool(b.decision_mask[t] and (
-            b.sessions[t] != b.gate.session_id or
-            t - b.gate.last_decision_step >= max(1, b.rules.rebalance_bars)))
+        return self.base.decision_due()
 
     def reset(self, *, seed=None, options=None):
         observation, info = self.base.reset(seed=seed, options=options)
@@ -936,6 +1044,9 @@ class PolicyAdapter:
                 if env.config.categorical:
                     merged["policy_kwargs"].pop("log_std_init",None)
                 if env.config.hierarchical:
+                    if self.params.get("architecture") in ("hrm", "hrm_context"):
+                        from .attention import HRMPortfolioPolicy
+                        policy = HRMPortfolioPolicy
                     merged["policy_kwargs"]["risk"] = (env.config.max_position_weight, env.config.max_gross_exposure, env.config.max_positions)
             else:
                 policy = PortfolioAttentionPolicy
@@ -1198,7 +1309,8 @@ def _make_eval_callback(
             observation, _info = eval_env.reset(seed=int(seed))
             terminated = truncated = False
             while not (terminated or truncated):
-                action = policy_action(self.model, observation, eval_env.n_instruments)
+                action = (policy_action(self.model, observation, eval_env.n_instruments)
+                          if eval_env.decision_due() else np.zeros(eval_env.action_space.shape))
                 observation, _reward, terminated, truncated, _info = eval_env.step(action)
             metrics = eval_env.metrics()
             # Net return after costs, penalised by the realised drawdown: a
@@ -1327,6 +1439,8 @@ def build_env(
     costs: BT.CostModel | None = None,
     config: EnvConfig | None = None,
     volumes: np.ndarray | None = None,
+    opens: np.ndarray | None = None,
+    lows: np.ndarray | None = None,
     start_step: int = 0,
     end_step: int | None = None,
     decision_mask: np.ndarray | None = None,
@@ -1342,6 +1456,8 @@ def build_env(
         costs=costs,
         config=config,
         volumes=volumes,
+        opens=opens,
+        lows=lows,
         start_step=start_step,
         end_step=end_step,
         decision_mask=decision_mask,
@@ -1365,7 +1481,8 @@ def evaluate_policy(
         audit.record("rollout_start",algorithm=adapter.algorithm_id,seed=seed,instruments=env._instrument_ids())
     terminated = truncated = False
     while not (terminated or truncated):
-        action = adapter.predict(observation, deterministic=deterministic)
+        action = (adapter.predict(observation, deterministic=deterministic)
+                  if not deterministic or tracing or env.decision_due() else np.zeros(env.action_space.shape))
         if tracing:
             step=env._step
             before=env._decisions_made

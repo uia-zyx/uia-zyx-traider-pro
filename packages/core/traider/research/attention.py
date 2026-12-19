@@ -119,7 +119,8 @@ class TemporalMarketEncoder(nn.Module):
         padding = ~valid.reshape(-1, self.memory_tokens)
         # A fully absent asset still has a finite self token; cross attention
         # subsequently excludes it from both the ranking and the market state.
-        padding = torch.cat((torch.zeros_like(padding[:, :1]), padding[:, 1:]), dim=1)
+        if not isinstance(self.temporal, HierarchicalMarketMemory):
+            padding = torch.cat((torch.zeros_like(padding[:, :1]), padding[:, 1:]), dim=1)
         encoded = self.temporal(memory, src_key_padding_mask=padding)[:, 0]
         assets = encoded.reshape(-1, n, self.latent_dim_vf) + self.position(
             torch.stack((weights, age), dim=-1)
@@ -276,7 +277,9 @@ class HierarchicalPortfolioPolicy(TemporalPortfolioPolicy):
         # Greedy hierarchical decision, not argmax over a flat action list:
         # otherwise hold/cash would beat each individual buy by universe size.
         dist = self.get_distribution(observation).distribution
-        probabilities = dist.probs
+        return self.choice_from_probabilities(dist.probs)[0]
+
+    def choice_from_probabilities(self, probabilities):
         n = (self.action_space.n - 2) // ACTIONS_PER_ASSET
         pairs = probabilities[:, :-2].reshape(-1, n, 2, len(ACTION_SIZES))
         groups = torch.cat((pairs.sum((1, 3)), probabilities[:, -2:]), 1)
@@ -284,7 +287,8 @@ class HierarchicalPortfolioPolicy(TemporalPortfolioPolicy):
         indices = pairs.transpose(1, 2).flatten(2).argmax(2)
         buy = (indices[:, 0] // len(ACTION_SIZES)) * ACTIONS_PER_ASSET + indices[:, 0] % len(ACTION_SIZES)
         sell = (indices[:, 1] // len(ACTION_SIZES)) * ACTIONS_PER_ASSET + indices[:, 1] % len(ACTION_SIZES) + len(ACTION_SIZES)
-        return torch.where(chosen == 0, buy, torch.where(chosen == 1, sell, n * ACTIONS_PER_ASSET + chosen - 2))
+        actions = torch.where(chosen == 0, buy, torch.where(chosen == 1, sell, n * ACTIONS_PER_ASSET + chosen - 2))
+        return actions, groups
 
     def _build_mlp_extractor(self):
         n, invalid = divmod(self.action_space.n - 2, ACTIONS_PER_ASSET)
@@ -295,3 +299,41 @@ class HierarchicalPortfolioPolicy(TemporalPortfolioPolicy):
         if rem or invalid or features < 2:
             raise ValueError("invalid hierarchical observation")
         self.mlp_extractor = HierarchicalEncoder(n, features - 1, self.memory_tokens, risk=self.risk)
+
+
+class HierarchicalMarketMemory(nn.Module):
+    """Fast per-symbol state and slow shared state, reset for each causal window."""
+
+    def __init__(self, n, width):
+        super().__init__()
+        self.n = n
+        self.fast = nn.GRUCell(width, width)
+        self.slow = nn.GRUCell(width, width)
+        self.feedback = nn.Linear(width, width, bias=False)
+        self.norm = nn.LayerNorm(width)
+
+    def forward(self, memory, src_key_padding_mask):
+        fast = torch.zeros_like(memory[:, 0])
+        slow = torch.zeros_like(fast[::self.n])
+        seen = torch.zeros_like(src_key_padding_mask[:, 0])
+        for i in reversed(range(memory.size(1))):
+            valid = ~src_key_padding_mask[:, i]
+            signal = self.feedback(slow).repeat_interleave(self.n, dim=0)
+            fast = torch.where(valid[:, None], self.fast(memory[:, i] + signal, fast), fast)
+            seen = seen | valid
+            if i % 2 == 0:
+                mask = seen.reshape(-1, self.n, 1)
+                count = mask.sum(1)
+                market = (fast.reshape(-1, self.n, fast.size(-1)) * mask).sum(1) / count.clamp_min(1)
+                slow = torch.where(count > 0, self.slow(market, slow), slow)
+                seen = torch.zeros_like(seen)
+        return self.norm(fast + slow.repeat_interleave(self.n, dim=0)).unsqueeze(1)
+
+
+class HRMPortfolioPolicy(HierarchicalPortfolioPolicy):
+    """HRM-PPO Market Intelligence, with the original masked execution head."""
+
+    def _build_mlp_extractor(self):
+        super()._build_mlp_extractor()
+        encoder = self.mlp_extractor
+        encoder.temporal = HierarchicalMarketMemory(encoder.n, encoder.latent_dim_vf)

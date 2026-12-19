@@ -52,12 +52,19 @@ def test_causal_memory_and_exact_hold():
     )
 
 
-@pytest.mark.parametrize("categorical,hierarchical", [(False, False), (True, False), (True, True)])
-def test_temporal_ppo_train_save_reload(tmp_path, categorical, hierarchical):
+@pytest.mark.parametrize("categorical,hierarchical,hrm", [(False, False, False), (True, False, False), (True, True, False), (True, True, True), (True, True, "context")])
+def test_temporal_ppo_train_save_reload(tmp_path, categorical, hierarchical, hrm):
     pytest.importorskip("stable_baselines3")
     env = temporal_env(categorical, hierarchical)
     adapter = rl.PolicyAdapter("PPO", params={"n_steps": 16, "batch_size": 16, "n_epochs": 1})
-    adapter.fit(env, total_timesteps=64, seed=17, eval_env=temporal_env(categorical, hierarchical))
+    if hrm:
+        adapter.params["architecture"] = "hrm"
+    if hrm == "context":
+        env = rl.PortfolioEnv(features=env.features, prices=env.prices, available=env.available,
+                            tradable=env.tradable, config=replace(env.config, portfolio_context=True,
+                                                                return_feature_index=0))
+        adapter.params["architecture"] = "hrm_context"
+    adapter.fit(env, total_timesteps=64, seed=17, eval_env=rl.PortfolioEnv(features=env.features, prices=env.prices, available=env.available, tradable=env.tradable, config=env.config) if hrm == "context" else temporal_env(categorical, hierarchical))
     obs, _ = env.reset()
     action = adapter.predict(obs)
     assert action.shape == env.action_space.shape
@@ -74,6 +81,8 @@ def test_temporal_ppo_train_save_reload(tmp_path, categorical, hierarchical):
         env=env,
     )
     assert loaded["loaded"]
+    if hrm:
+        assert adapter.diagnostics["architecture"] == "HRMPortfolioPolicy"
     assert adapter.diagnostics["curriculum"]["stages"][-1]["phase"] == "portfolio"
 
 
@@ -211,3 +220,117 @@ def test_multiscale_candidates_prefix_invariant():
     full = F.compute_features(frame, ids)
     cutoff = frame["ts"].unique().sort()[90]
     assert F.compute_features(frame.filter(frame["ts"] <= cutoff), ids).equals(full.filter(full["ts"] <= cutoff))
+
+
+def test_skip_idle_inference_preserves_all_bars_and_trades():
+    from unittest.mock import Mock
+    from traider.research.trading_rules import TradingRules
+    base = temporal_env(hierarchical=True)
+    env = rl.PortfolioEnv(features=base.features, prices=base.prices, available=base.available,
+                          tradable=base.tradable, config=base.config, rules=TradingRules(rebalance_bars=3))
+    adapter = Mock()
+    adapter.predict.return_value = np.array([0.1, 0, 0, 1])
+    reference = rl.evaluate_policy(adapter, env, deterministic=False)
+    calls = adapter.predict.call_count
+    adapter.reset_mock()
+    result = rl.evaluate_policy(adapter, env)
+    assert result == reference
+    assert 0 < adapter.predict.call_count == result["decisions"] < calls
+
+
+def test_maximum_drawdown_penalty_is_not_repeated():
+    base = temporal_env(hierarchical=True)
+    prices = base.prices.copy()
+    prices[2::2] *= 0.9
+    env = rl.PortfolioEnv(features=base.features, prices=prices, available=base.available,
+                          tradable=base.tradable, config=replace(base.config, drawdown_objective="maximum"))
+    obs, _ = env.reset()
+    while True:
+        action = np.array([0.1, 0, 0, 1]) if env._step == 0 else np.zeros(4)
+        obs, _, done, _, _ = env.step(action)
+        if done:
+            break
+    metrics = env.metrics()
+    assert metrics["max_drawdown"] < 0
+    assert metrics["drawdown_penalty"] == pytest.approx(
+        -metrics["max_drawdown"] * rl.DRAWDOWN_PENALTY, abs=1e-6)
+
+
+def test_rl_report_explains_cost_and_exposure():
+    env = temporal_env(hierarchical=True)
+    env.reset()
+    while True:
+        action = np.array([0.1, 0, 0, 1]) if env._step == 0 else np.zeros(4)
+        _, _, done, _, _ = env.step(action)
+        if done:
+            break
+    metrics = env.metrics()
+    assert metrics["trade_count"] > 0
+    assert float(metrics["gross_pnl_before_costs"]) == pytest.approx(
+        float(metrics["net_pnl"]) + float(metrics["fees_paid"]), abs=0.01)
+    assert 0 < metrics["mean_exposure"] < 1
+
+
+def test_hrm_context_is_causal_and_reports_position_pnl():
+    base = temporal_env(hierarchical=True)
+    env = rl.PortfolioEnv(features=base.features, prices=base.prices, available=base.available,
+                         tradable=base.tradable, config=replace(base.config, portfolio_context=True,
+                                                               return_feature_index=0))
+    x, _ = env.reset()
+    assert x.shape == env.observation_space.shape
+    future = env.features[1:].copy()
+    env.features[1:] = 9999
+    assert np.array_equal(x, env._observation())
+    env.features[1:] = future
+    x, _, _, _, _ = env.step(np.array([0.1, 0, 0, 1]))
+    assert np.isfinite(x).all()
+    assert env._state.positions[env._instrument_ids()[0]] > 0
+    tokens = x[:env.n_instruments * env.config.memory_width].reshape(
+        env.n_instruments, 1+len(env.config.memory_lags), env.config.n_features+7)
+    assert tokens[0, 0, env.config.n_features+3] < 0  # entry costs
+    assert tokens[1, 0, env.config.n_features+3] == 0
+
+
+def test_stop_loss_uses_known_mark_and_waits_for_tradable_quote():
+    base = flat_env(n_steps=8, n_instruments=1)
+    prices = base.prices.copy()
+    prices[2:] = 90
+    tradable = base.tradable.copy()
+    tradable[3] = False
+    env = rl.PortfolioEnv(features=base.features, prices=prices, available=base.available,
+                         tradable=tradable, config=replace(base.config, memory_lags=(1,),
+                         stop_loss_pct=0.05, max_position_weight=1, max_gross_exposure=1))
+    env.reset()
+    env.step(np.array([1.,0.,1.]))
+    env.step(np.zeros(3))
+    assert len(env.history()) == 1
+    env.step(np.zeros(3))  # next quote is not tradable
+    assert len(env.history()) == 1
+    env.step(np.zeros(3))
+    assert len(env.history()) == 2
+    assert env.history()[-1]["side"] == "sell"
+    assert int(env.history()[-1]["executed_at"]) == 4
+
+
+def test_next_open_and_intrabar_stop_without_future_observation():
+    base = flat_env(n_steps=8, n_instruments=1)
+    opens = base.prices.copy()
+    lows = base.prices.copy()
+    opens[1, 0] = 105
+    lows[1, 0] = 104
+    lows[2, 0] = 90
+    env = rl.PortfolioEnv(features=base.features, prices=base.prices, available=base.available,
+                         tradable=base.tradable, opens=opens, lows=lows,
+                         config=replace(base.config, memory_lags=(1,), stop_loss_pct=0.1,
+                                        max_position_weight=1, max_gross_exposure=1))
+    first, _ = env.reset()
+    lows[1, 0] = 1
+    assert np.array_equal(first, env._observation())
+    lows[1, 0] = 104
+    env.step(np.array([1.,0.,1.]))
+    assert len(env.history()) == 1
+    assert float(env.history()[0]["price"]) == 105
+    env.step(np.zeros(3))
+    assert len(env.history()) == 2
+    assert env.history()[1]["reason"] == "stop_loss"
+    assert 94 < float(env.history()[1]["price"]) < 95

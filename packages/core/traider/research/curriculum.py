@@ -74,12 +74,16 @@ def schedule(env, returns, seed):
 class ReviewEpisodes(DecisionEnv):
     def __init__(self, env, windows):
         base = PortfolioEnv(
+            start_step=env.start_step,
+            end_step=env.end_step,
             features=env.features,
             prices=env.prices,
             available=env.available,
             tradable=env.tradable,
             config=env.config,
             volumes=env.volumes,
+            opens=env.opens,
+            lows=env.lows,
             decision_mask=env.decision_mask,
             sessions=env.sessions,
             rules=env.rules,
