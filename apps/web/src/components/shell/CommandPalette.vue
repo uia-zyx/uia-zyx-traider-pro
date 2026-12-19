@@ -8,7 +8,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import Dialog from 'primevue/dialog'
+import { Dialog } from '@/components/design'
 import { Search, CornerDownRight, ArrowUp, ArrowDown } from 'lucide-vue-next'
 import { useAccounts, useModels, useDatasets } from '@/api/queries'
 import { useContextStore } from '@/stores/context'

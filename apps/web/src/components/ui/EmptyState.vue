@@ -5,7 +5,7 @@
  */
 import { computed } from 'vue'
 import { Inbox, LoaderCircle } from 'lucide-vue-next'
-import Button from 'primevue/button'
+import { Button } from '@/components/design'
 
 const props = withDefaults(
   defineProps<{
@@ -57,14 +57,14 @@ const accent = computed(() => {
   gap: var(--space-2);
   text-align: center;
   padding: var(--space-4) var(--space-3);
-  min-height: 138px;
-  border: 1px dashed var(--border);
+  min-height: 88px;
+  border: 0;
   border-radius: var(--radius-lg);
   background: transparent;
 }
 
 .empty--compact {
-  min-height: 84px;
+  min-height: 64px;
   padding: var(--space-4) var(--space-3);
 }
 

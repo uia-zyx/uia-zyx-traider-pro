@@ -16,12 +16,12 @@ import { VueFlow, useVueFlow, type Connection, type Edge, type Node } from '@vue
 import { Handle, Position } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
-import Button from 'primevue/button'
-import Select from 'primevue/select'
-import InputText from 'primevue/inputtext'
-import InputNumber from 'primevue/inputnumber'
-import Message from 'primevue/message'
-import Tag from 'primevue/tag'
+import { Button } from '@/components/design'
+import { Select } from '@/components/design'
+import { InputText } from '@/components/design'
+import { InputNumber } from '@/components/design'
+import { Message } from '@/components/design'
+import { Tag } from '@/components/design'
 import {
   Plus,
   Trash2,

@@ -21,11 +21,11 @@
  *    orders, because the order may already exist.
  */
 import { computed, onUnmounted, ref, watch } from 'vue'
-import InputNumber from 'primevue/inputnumber'
-import InputText from 'primevue/inputtext'
-import SelectButton from 'primevue/selectbutton'
-import Button from 'primevue/button'
-import Tag from 'primevue/tag'
+import { InputNumber } from '@/components/design'
+import { InputText } from '@/components/design'
+import { SelectButton } from '@/components/design'
+import { Button } from '@/components/design'
+import { Tag } from '@/components/design'
 import {
   ShieldAlert,
   CircleCheck,
@@ -731,12 +731,12 @@ const TYPE_OPTIONS: Array<{ label: string; value: OrderType }> = [
   width: 100%;
 }
 
-.ticket__segmented :deep(.p-selectbutton) {
+.ticket__segmented :deep(.el-radio-group) {
   display: flex;
   width: 100%;
 }
 
-.ticket__segmented :deep(.p-togglebutton) {
+.ticket__segmented :deep(.el-radio-button__inner) {
   flex: 1 1 0;
 }
 
@@ -918,8 +918,8 @@ const TYPE_OPTIONS: Array<{ label: string; value: OrderType }> = [
 }
 @media (min-width: 1100px) {
   .ticket {gap: 5px}
-  .ticket__field :deep(.p-inputtext), .ticket__field :deep(.p-togglebutton), .ticket__field :deep(.p-select-label) {padding-block: 7px;min-height:34px}
-  .ticket__field :deep(.p-select), .ticket__field :deep(.p-inputnumber) {min-height:34px}
+  .ticket__field :deep(.el-input), .ticket__field :deep(.el-radio-button__inner), .ticket__field :deep(.el-select__selected-item) {padding-block: 7px;min-height:34px}
+  .ticket__field :deep(.el-select), .ticket__field :deep(.el-input-number) {min-height:34px}
   .ticket__hint {margin:0}
 }
 </style>

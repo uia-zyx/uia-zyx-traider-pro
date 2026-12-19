@@ -21,17 +21,17 @@
  *   backend actually does.
  */
 import { computed, ref, watch } from 'vue'
-import { useConfirm } from 'primevue/useconfirm'
-import Button from 'primevue/button'
-import SelectButton from 'primevue/selectbutton'
-import Tabs from 'primevue/tabs'
-import TabList from 'primevue/tablist'
-import Tab from 'primevue/tab'
-import TabPanels from 'primevue/tabpanels'
-import TabPanel from 'primevue/tabpanel'
-import DataTable from 'primevue/datatable'
-import Column from 'primevue/column'
-import Drawer from 'primevue/drawer'
+import { useConfirm } from '@/components/design'
+import { Button } from '@/components/design'
+import { SelectButton } from '@/components/design'
+import { Tabs } from '@/components/design'
+import { TabList } from '@/components/design'
+import { Tab } from '@/components/design'
+import { TabPanels } from '@/components/design'
+import { TabPanel } from '@/components/design'
+import { DataTable } from '@/components/design'
+import { Column } from '@/components/design'
+import { Drawer } from '@/components/design'
 import {
   ShieldAlert,
   RefreshCw,
@@ -44,7 +44,7 @@ import AccountSelect from '@/components/domain/AccountSelect.vue'
 import InstrumentSelect from '@/components/domain/InstrumentSelect.vue'
 import CandleChart from '@/components/charts/CandleChart.vue'
 import IndicatorPanels from '@/components/charts/IndicatorPanels.vue'
-import Dialog from 'primevue/dialog'
+import { Dialog } from '@/components/design'
 import IndicatorPicker from '@/components/domain/IndicatorPicker.vue'
 import StatusIndicator from '@/components/ui/StatusIndicator.vue'
 import FreshnessIndicator from '@/components/ui/FreshnessIndicator.vue'
@@ -345,7 +345,6 @@ function requestCancel(order: Order): void {
       order.symbol ?? order.instrument_id
     }?`,
     header: 'Отмена заявки',
-    icon: 'pi pi-exclamation-triangle',
     rejectLabel: 'Оставить',
     acceptLabel: 'Отменить заявку',
     acceptClass: 'p-button-danger',
@@ -369,7 +368,6 @@ function requestKillSwitch(): void {
     message:
       'Новые заявки по этому счёту будут заблокированы.\n\n' +
       'Открытые позиции НЕ закрываются автоматически — это защита от новых рисков, а не ликвидация портфеля.',
-    icon: 'pi pi-shield',
     rejectLabel: 'Отмена',
     acceptLabel: 'Остановить торговлю',
     acceptClass: 'p-button-danger',
@@ -985,7 +983,7 @@ function onReconcile(): void {
 }
 
 .terminal > * {flex-shrink:0}
-.terminal__interval :deep(.p-selectbutton) {flex-wrap:wrap}
+.terminal__interval :deep(.el-radio-group) {flex-wrap:wrap}
 .terminal__interval {max-width:100%;
   display: flex;
   flex-direction: column;
@@ -1248,7 +1246,7 @@ function onReconcile(): void {
   padding: var(--space-2);
 }
 
-.terminal__bottom :deep(.p-tabpanels) {
+.terminal__bottom :deep(.ds-tabpanels) {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
@@ -1381,7 +1379,7 @@ function onReconcile(): void {
 @media(min-width: 1200px) {
   .terminal__toolbar {gap:6px}
   .terminal__toolbar-left {gap:7px}
-  .terminal__interval :deep(.p-togglebutton){padding-inline:9px;min-width:38px}
+  .terminal__interval :deep(.el-radio-button__inner){padding-inline:9px;min-width:38px}
 }
 .indicator-toolbar{display:flex;align-items:center;padding:4px 0}
 </style>

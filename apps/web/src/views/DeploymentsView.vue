@@ -12,8 +12,8 @@
  * exists — never a fabricated table.
  */
 import { computed } from 'vue'
-import Button from 'primevue/button'
-import Tag from 'primevue/tag'
+import { Button } from '@/components/design'
+import { Tag } from '@/components/design'
 import { BotOff, RefreshCw, Rocket } from 'lucide-vue-next'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
 import StatusIndicator from '@/components/ui/StatusIndicator.vue'

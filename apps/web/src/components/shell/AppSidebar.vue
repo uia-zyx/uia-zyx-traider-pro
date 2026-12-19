@@ -38,7 +38,7 @@ interface NavGroup {
 
 const GROUPS: NavGroup[] = [
   {
-    title: 'Рабочая область',
+    title: '',
     items: [{ name: 'overview', label: 'Обзор', icon: House, hint: 'Состояние рынка и задач' }],
   },
   {
@@ -48,7 +48,7 @@ const GROUPS: NavGroup[] = [
       { name: 'accounts', label: 'Счета', icon: Wallet, hint: 'Виртуальные счета' },
       {
         name: 'deployments',
-        label: 'Развёртывания',
+        label: 'Автоторговля',
         icon: Bot,
         hint: 'Модель и счёт; исполнителя нет',
       },
@@ -112,7 +112,7 @@ function badgeFor(item: NavItem): string {
 
     <div class="rail__groups">
       <div v-for="group in GROUPS" :key="group.title" class="rail__group">
-        <p v-if="!collapsed" class="rail__group-title">{{ group.title }}</p>
+        <p v-if="!collapsed && group.title" class="rail__group-title">{{ group.title }}</p>
         <ul class="rail__list">
           <li v-for="item in group.items" :key="item.name">
             <RouterLink
@@ -137,11 +137,6 @@ function badgeFor(item: NavItem): string {
       </div>
     </div>
 
-    <div class="rail__footer">
-      <p v-if="!collapsed" class="rail__note u-muted">
-        Локальное пространство<br />MOEX · виртуальная торговля
-      </p>
-    </div>
   </nav>
 </template>
 
@@ -152,7 +147,8 @@ function badgeFor(item: NavItem): string {
   gap: 2px;
   height: 100%;
   padding: 16px 10px 12px;
-  border-radius: 16px;
+  border-radius: 0;
+  border-width: 0 1px 0 0;
   overflow-y: auto;
   overflow-x: hidden;
 }
@@ -168,7 +164,7 @@ function badgeFor(item: NavItem): string {
   gap: 10px;
   text-decoration: none;
   color: var(--text);
-  padding: 2px 8px 20px;
+  padding: 3px 8px 16px;
   min-width: 0;
 }
 
@@ -242,9 +238,9 @@ function badgeFor(item: NavItem): string {
   display: flex;
   align-items: center;
   gap: 9px;
-  min-height: 42px;
-  padding: 10px 12px;
-  border-radius: var(--radius-pill);
+  min-height: 36px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
   border: 1px solid transparent;
   color: var(--muted);
   text-decoration: none;

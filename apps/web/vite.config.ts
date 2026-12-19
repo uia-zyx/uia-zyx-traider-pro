@@ -22,7 +22,6 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks: {
             vendor: ['vue', 'vue-router', 'pinia'],
-            prime: ['primevue'],
             charts: ['echarts', 'lightweight-charts'],
           },
         },

@@ -12,11 +12,11 @@
  * содержит те же числа, что на экране, — иначе отчёт нельзя проверить.
  */
 import { computed, ref } from 'vue'
-import Button from 'primevue/button'
-import DataTable from 'primevue/datatable'
-import Column from 'primevue/column'
-import Select from 'primevue/select'
-import Tag from 'primevue/tag'
+import { Button } from '@/components/design'
+import { DataTable } from '@/components/design'
+import { Column } from '@/components/design'
+import { Select } from '@/components/design'
+import { Tag } from '@/components/design'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
 import GlassToolbar from '@/components/ui/GlassToolbar.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'

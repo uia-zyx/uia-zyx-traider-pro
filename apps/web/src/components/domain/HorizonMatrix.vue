@@ -11,8 +11,8 @@
  * знак, поэтому таблица читается без цветового зрения.
  */
 import { computed } from 'vue'
-import DataTable from 'primevue/datatable'
-import Column from 'primevue/column'
+import { DataTable } from '@/components/design'
+import { Column } from '@/components/design'
 import { formatNumber, formatPercent } from '@/lib/format'
 
 const props = withDefaults(

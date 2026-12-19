@@ -6,7 +6,7 @@
  */
 import { computed, ref } from 'vue'
 import { CircleAlert, TriangleAlert, WifiOff } from 'lucide-vue-next'
-import Button from 'primevue/button'
+import { Button } from '@/components/design'
 import { ApiError } from '@/api/client'
 
 const props = withDefaults(
@@ -112,7 +112,6 @@ async function copyDiagnostics(): Promise<void> {
         <Button
           v-if="canRetry"
           label="Повторить"
-          icon="pi pi-refresh"
           severity="secondary"
           size="small"
           @click="emit('retry')"
@@ -120,7 +119,6 @@ async function copyDiagnostics(): Promise<void> {
         <Button
           v-if="code || requestId"
           :label="copied ? 'Скопировано' : 'Скопировать диагностику'"
-          :icon="copied ? 'pi pi-check' : 'pi pi-copy'"
           severity="secondary"
           text
           size="small"

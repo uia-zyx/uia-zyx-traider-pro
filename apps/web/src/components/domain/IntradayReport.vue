@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue'
-import Button from 'primevue/button'
-import MultiSelect from 'primevue/multiselect'
+import { Button } from '@/components/design'
+import { MultiSelect } from '@/components/design'
 import {apiGet,ApiError} from '@/api/client'
 import {formatNumber} from '@/lib/format'
 const props=defineProps<{manifest:string|null, selected:string|null, items:{instrument_id:string,symbol:string}[]}>()

@@ -9,8 +9,8 @@
  * offering a made-up fallback account.
  */
 import { computed, useId } from 'vue'
-import Select from 'primevue/select'
-import Button from 'primevue/button'
+import { Select } from '@/components/design'
+import { Button } from '@/components/design'
 import { CircleAlert, RefreshCw, Wallet } from 'lucide-vue-next'
 import { useAccounts } from '@/api/queries'
 import { useContextStore } from '@/stores/context'
@@ -44,7 +44,7 @@ interface AccountOption {
 }
 
 function optionLabel(account: Account): string {
-  if (account.kind === 'paper') return 'Счёт 1 · Виртуальный'
+  if (account.kind === 'paper') return 'Счёт 1'
   if (account.kind === 'registry') {
     return account.registry_kind === 'bcs'
       ? `${account.name} (счёт БКС)`
@@ -190,7 +190,7 @@ const placeholder = computed(() => {
       </Button>
     </p>
     <p v-else-if="isEmpty && !compact" class="account-select__hint">
-      Виртуальных счетов нет — создайте счёт на экране «Счета».
+      Виртуальный счёт недоступен. Проверьте раздел «Счета».
     </p>
   </div>
 </template>

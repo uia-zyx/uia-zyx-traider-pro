@@ -8,12 +8,12 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import Button from 'primevue/button'
-import Select from 'primevue/select'
-import DataTable from 'primevue/datatable'
-import Column from 'primevue/column'
-import Message from 'primevue/message'
-import { useConfirm } from 'primevue/useconfirm'
+import { Button } from '@/components/design'
+import { Select } from '@/components/design'
+import { DataTable } from '@/components/design'
+import { Column } from '@/components/design'
+import { Message } from '@/components/design'
+import { useConfirm } from '@/components/design'
 import {
   RefreshCw,
   Ban,
@@ -139,7 +139,6 @@ function requestCancel(): void {
   confirm.require({
     header: 'Отменить задачу',
     message: `Отменить задачу «${jobKindLabel(job.kind)}»? Уже выполненные шаги останутся в журнале.`,
-    icon: 'pi pi-exclamation-triangle',
     rejectLabel: 'Оставить',
     acceptLabel: 'Отменить задачу',
     acceptClass: 'p-button-danger',
@@ -169,7 +168,6 @@ function requestResume(): void {
     message:
       'Повтор — это новый запуск с теми же параметрами, а не продолжение с точки остановки. ' +
       'Уже посчитанные результаты будут взяты из кэша.',
-    icon: 'pi pi-replay',
     rejectLabel: 'Отмена',
     acceptLabel: 'Запустить заново',
     accept: () => {
@@ -198,7 +196,6 @@ function requestDelete(): void {
     header: 'Удалить задачу',
     message:
       'Запись о задаче и её журнал будут удалены. Результаты (модель, обучение) останутся.',
-    icon: 'pi pi-trash',
     rejectLabel: 'Отмена',
     acceptLabel: 'Удалить',
     acceptClass: 'p-button-danger',
@@ -632,12 +629,12 @@ const logLevelClass = (level: string | undefined): string => {
   font-size: var(--font-12);
 }
 
-.jobs__table :deep(.p-datatable-tbody > tr > td),
-.jobs__table :deep(.p-datatable-thead > tr > th) {
+.jobs__table :deep(.el-table__body tbody > tr > td),
+.jobs__table :deep(.el-table__header thead > tr > th) {
   padding-inline: 8px;
 }
 
-.jobs__table :deep(.p-datatable-tbody > tr) {
+.jobs__table :deep(.el-table__body tbody > tr) {
   cursor: pointer;
 }
 

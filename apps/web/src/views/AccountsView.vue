@@ -10,11 +10,11 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import Button from 'primevue/button'
-import DataTable from 'primevue/datatable'
-import Column from 'primevue/column'
-import Message from 'primevue/message'
-import Tag from 'primevue/tag'
+import { Button } from '@/components/design'
+import { DataTable } from '@/components/design'
+import { Column } from '@/components/design'
+import { Message } from '@/components/design'
+import { Tag } from '@/components/design'
 import {
   ArrowUpRight,
   CircleAlert,

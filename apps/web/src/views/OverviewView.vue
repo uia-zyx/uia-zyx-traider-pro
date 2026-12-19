@@ -8,9 +8,9 @@
  */
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import Button from 'primevue/button'
-import Message from 'primevue/message'
-import Tag from 'primevue/tag'
+import { Button } from '@/components/design'
+import { Message } from '@/components/design'
+import { Tag } from '@/components/design'
 import {
   ArrowRight,
   FlaskConical,

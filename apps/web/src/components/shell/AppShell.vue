@@ -13,9 +13,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
-import Toast from 'primevue/toast'
-import ConfirmDialog from 'primevue/confirmdialog'
-import { useToast } from 'primevue/usetoast'
+import { useToast } from '@/components/design'
 import AppHeader from './AppHeader.vue'
 import AppSidebar from './AppSidebar.vue'
 import AppStatusbar from './AppStatusbar.vue'
@@ -95,7 +93,7 @@ watch(
   { immediate: true },
 )
 
-/** Surface store notifications through PrimeVue's toast host. */
+/** Surface store notifications through Element Plus's toast host. */
 watch(
   () => tasks.toasts,
   (list) => {
@@ -113,7 +111,7 @@ watch(
 )
 
 function onKeydown(event: KeyboardEvent): void {
-  // Escape closes the drawer, mirroring the dialog behaviour of PrimeVue.
+  // Escape closes the drawer, mirroring the dialog behaviour of Element Plus.
   if (event.key === 'Escape' && tasks.drawerOpen) tasks.closeDrawer()
 }
 
@@ -145,16 +143,7 @@ const shellClass = computed(() => ({
     </div>
 
     <main id="main-content" class="shell__main" tabindex="-1">
-      <RouterView v-slot="{ Component }">
-        <Suspense>
-          <component :is="Component" />
-          <template #fallback>
-            <div class="shell__suspense" role="status" aria-busy="true">
-              <span class="u-visually-hidden">Загрузка экрана</span>
-            </div>
-          </template>
-        </Suspense>
-      </RouterView>
+      <RouterView />
     </main>
 
     <div class="shell__status">
@@ -165,9 +154,7 @@ const shellClass = computed(() => ({
     <TasksDrawer />
     <CommandPalette />
 
-    <!-- Global hosts. `aria-live` is handled by PrimeVue's toast internals. -->
-    <Toast position="bottom-right" />
-    <ConfirmDialog :draggable="false" :style="{ width: 'min(420px, 92vw)' }" />
+    <!-- Global hosts. `aria-live` is handled by Element Plus's toast internals. -->
   </div>
 </template>
 
@@ -185,8 +172,8 @@ const shellClass = computed(() => ({
   min-height: 0;
   overflow: hidden;
   background: transparent;
-  padding: 12px;
-  gap: 12px;
+  padding: 0;
+  gap: 0;
 }
 
 .shell--collapsed {
@@ -197,8 +184,8 @@ const shellClass = computed(() => ({
   grid-area: rail;
   min-width: 0;
   position: sticky;
-  top: 12px;
-  height: calc(100dvh - 24px);
+  top: 0;
+  height: 100dvh;
 }
 
 .shell__header {
@@ -231,14 +218,14 @@ const shellClass = computed(() => ({
 @media (max-width: 1023px) {
   .shell {
     grid-template-columns: var(--rail-w-collapsed) minmax(0, 1fr);
-    padding: 10px;
-    gap: 10px;
+    padding: 0;
+    gap: 0;
   }
 
   .shell__rail {
     position: sticky;
-    top: 10px;
-    height: calc(100dvh - 20px);
+    top: 0;
+    height: 100dvh;
   }
 }
 
@@ -251,8 +238,8 @@ const shellClass = computed(() => ({
       'header'
       'main';
     height: 100dvh;
-    padding: 8px;
-    gap: 8px;
+    padding: 0;
+    gap: 0;
   }
 
   .shell__rail {

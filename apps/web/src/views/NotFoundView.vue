@@ -3,7 +3,7 @@
  * 404. Offers the two destinations that resolve almost every dead end.
  */
 import { useRouter } from 'vue-router'
-import Button from 'primevue/button'
+import { Button } from '@/components/design'
 import { House, ArrowLeft, Search } from 'lucide-vue-next'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
 

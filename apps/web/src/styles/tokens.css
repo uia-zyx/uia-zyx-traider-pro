@@ -13,20 +13,20 @@
   color-scheme: light;
 
   /* ---- palette: light --------------------------------- */
-  --canvas: #eff4f4;
-  --surface: #fbfdfd;
+  --canvas: #f5f6f8;
+  --surface: #ffffff;
   --raised: #ffffff;
-  --glass: #ffffffa8;
-  --glass-strong: #ffffffd9;
-  --hover: #e7ebf1;
-  --selected: #ccf0e9;
-  --border: #19233319;
-  --border-strong: #1923332e;
-  --text: #20242c;
-  --muted: #606875;
-  --primary: #066b62;
+  --glass: #ffffff;
+  --glass-strong: #ffffff;
+  --hover: #f0f3f7;
+  --selected: #e8efff;
+  --border: #e1e5eb;
+  --border-strong: #cbd2dc;
+  --text: #202631;
+  --muted: #626d7d;
+  --primary: #245ccd;
   --on-primary: #ffffff;
-  --focus: #075d57;
+  --focus: #245ccd;
   --positive: #087c58;
   --negative: #b3261e;
   --warning: #8a5a12;
@@ -36,8 +36,8 @@
   --chart-crosshair: #606875;
 
   /* glass rim + ambient shade (Obsidian Pro) */
-  --glass-rim: #ffffffb0;
-  --shade: #17203315;
+  --glass-rim: transparent;
+  --shade: transparent;
 
   /* soft semantic fills (color is never the only indicator — these pair with
      a sign, a label or an icon) */
@@ -55,10 +55,10 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --radius-xl: 20px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
   --radius-pill: 999px;
 
   --control-sm: 32px;
@@ -82,19 +82,19 @@
   --font-14: 13px;
   --font-16: 15px;
   --font-20: 20px;
-  --font-24: 25px;
+  --font-24: 24px;
   --font-32: 34px;
   --font-base: var(--font-14);
   --line-tight: 1.25;
   --line-base: 1.55;
 
   /* ---- chrome --------------------------------------------------------- */
-  --rail-w: 208px;
+  --rail-w: 196px;
   --rail-w-collapsed: 68px;
-  --header-h: 50px;
+  --header-h: 46px;
   --statusbar-h: 28px;
   --bottomnav-h: 60px;
-  --blur: 24px;
+  --blur: 0px;
   --saturate: 115%;
   --dur: 160ms;
   --dur-fast: 120ms;
@@ -116,20 +116,20 @@
   /* Graphite palette from the audit kit (Traider_Pro_Agent_Kit/design).
      Kept in the single token source instead of appending a second stylesheet,
      so a component can still only read variables. */
-  --canvas: #0b1014;
-  --surface: #121a20;
-  --raised: #1b262d;
-  --glass: #111b21f5;
-  --glass-strong: #162128fa;
-  --hover: #202f37;
-  --selected: #173e3d;
-  --border: #ffffff12;
-  --border-strong: #ffffff24;
-  --text: #e3eaee;
-  --muted: #a6b6bf;
-  --primary: #76dfce;
-  --on-primary: #101318;
-  --focus: #76dfce;
+  --canvas: #101216;
+  --surface: #171a20;
+  --raised: #1e222b;
+  --glass: #171a20;
+  --glass-strong: #1e222b;
+  --hover: #242a34;
+  --selected: #253553;
+  --border: #292e39;
+  --border-strong: #3e4655;
+  --text: #e9edf4;
+  --muted: #a0a9b8;
+  --primary: #84acff;
+  --on-primary: #101827;
+  --focus: #84acff;
   --positive: #86e3ad;
   --negative: #ff9c9b;
   --warning: #cfb88f;
@@ -138,8 +138,8 @@
   --chart-grid: #ffffff12;
   --chart-crosshair: #a6b6bf;
 
-  --glass-rim: #ffffff1a;
-  --shade: #0005;
+  --glass-rim: transparent;
+  --shade: transparent;
 
   --positive-soft: #142b22;
   --negative-soft: #33201f;

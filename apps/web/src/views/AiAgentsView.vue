@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Bot, Newspaper, ShieldCheck, ScanSearch, CirclePlay, RefreshCw, ExternalLink } from 'lucide-vue-next'
+import { Button, InputText, InputNumber } from '@/components/design'
+import { ElCheckbox } from 'element-plus'
 import { apiGet, apiPost } from '@/api/client'
 
 interface Config { monitoring: boolean; paper: boolean; all_market: boolean; tickers: string[]; max_order_rub: number }
@@ -57,7 +59,7 @@ onUnmounted(()=>{if(timer)clearInterval(timer)})
   <div class="ai-page">
     <header class="ai-head">
       <div><h1>AI-агенты</h1><p class="u-muted">Новости MOEX, оценка событий и виртуальная торговля</p></div>
-      <button class="ai-btn" :disabled="busy" @click="refresh()"><RefreshCw :size="16"/> Обновить</button>
+      <Button severity="secondary" :disabled="busy" @click="refresh()"><RefreshCw :size="16"/> Обновить</Button>
     </header>
     <div v-if="error" class="ai-error" role="alert">{{ error }}</div>
     <div v-if="!state" class="ai-panel u-muted">Загрузка состояния…</div>
@@ -74,18 +76,18 @@ onUnmounted(()=>{if(timer)clearInterval(timer)})
       <div class="ai-layout">
         <section class="ai-panel">
           <h2><ScanSearch :size="18"/> Настройки наблюдения</h2>
-          <label class="ai-check"><input v-model="form.all_market" type="checkbox"/> Весь доступный рынок — по очереди</label>
-          <label v-if="!form.all_market" class="ai-field">Тикеры <input v-model="tickerText" placeholder="SBER, GAZP, LKOH"/></label>
-          <label class="ai-check"><input v-model="form.monitoring" type="checkbox"/> Автоматический мониторинг каждый час</label>
-          <label class="ai-check"><input v-model="form.paper" type="checkbox" :disabled="!form.monitoring"/> Разрешить виртуальные заявки</label>
+          <ElCheckbox v-model="form.all_market">Весь рынок (по очереди)</ElCheckbox>
+          <label v-if="!form.all_market" class="ai-field">Тикеры <InputText v-model="tickerText" placeholder="SBER, GAZP, LKOH"/></label>
+          <ElCheckbox v-model="form.monitoring" @change="(on) => {if (!on) {form.paper=false; confirmed=false}}">Мониторинг каждый час</ElCheckbox>
+          <ElCheckbox v-model="form.paper" :disabled="!form.monitoring">Виртуальные заявки</ElCheckbox>
           <template v-if="form.paper">
-            <label class="ai-field">Лимит одной заявки, ₽ <input v-model.number="form.max_order_rub" type="number" min="1000" max="100000" step="1000"/></label>
-            <label class="ai-check"><input v-model="confirmed" type="checkbox"/> Подтверждаю автоматические заявки только на Счёте 1</label>
+            <label class="ai-field">Лимит одной заявки, ₽ <InputNumber v-model="form.max_order_rub" :min="1000" :max="100000" :step="1000" :allow-empty="false"/></label>
+            <ElCheckbox v-model="confirmed">Подтверждаю виртуальные заявки на Счёте 1</ElCheckbox>
           </template>
           <div class="ai-actions">
-            <button class="ai-btn ai-primary" :disabled="busy" @click="save">Сохранить</button>
-            <button class="ai-btn" :disabled="busy||!!active||!state.provider.configured" @click="scan"><CirclePlay :size="16"/> Запустить анализ</button>
-            <button v-if="state.config.monitoring||state.config.paper" class="ai-btn ai-stop" :disabled="busy" @click="stop">Остановить</button>
+            <Button :disabled="busy" @click="save">Сохранить</Button>
+            <Button severity="secondary" :disabled="busy||!!active||!state.provider.configured" @click="scan"><CirclePlay :size="16"/> Анализ</Button>
+            <Button v-if="state.config.monitoring||state.config.paper" severity="danger" outlined :disabled="busy" @click="stop">Остановить</Button>
           </div>
         </section>
         <section class="ai-panel">
@@ -134,7 +136,7 @@ onUnmounted(()=>{if(timer)clearInterval(timer)})
 .ai-field,.ai-check{display:flex;gap:9px;margin:12px 0;align-items:center}
 .ai-field{flex-direction:column;align-items:stretch}
 .ai-field input{border:1px solid var(--border);background:var(--canvas);color:var(--text);border-radius:8px;padding:10px;min-width:0}
-.ai-check input{accent-color:var(--primary);width:18px;height:18px}
+.ai-panel :deep(.el-checkbox){display:flex;height:auto;min-height:32px;max-width:100%;margin-right:0;white-space:normal}.ai-panel :deep(.el-checkbox__label){white-space:normal;overflow-wrap:anywhere}
 .ai-btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 13px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer}
 .ai-btn:disabled{opacity:.45;cursor:not-allowed}.ai-primary{background:var(--selected);color:var(--primary)}.ai-stop{color:var(--negative)}
 .ai-agent{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--border)}.ai-agent:last-child{border:0}.ai-agent p{margin:3px 0 0;font-size:.85rem}

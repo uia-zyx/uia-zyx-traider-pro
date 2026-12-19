@@ -15,14 +15,14 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import Button from 'primevue/button'
-import DataTable from 'primevue/datatable'
-import Column from 'primevue/column'
-import Dialog from 'primevue/dialog'
-import Select from 'primevue/select'
-import Textarea from 'primevue/textarea'
-import Message from 'primevue/message'
-import Tag from 'primevue/tag'
+import { Button } from '@/components/design'
+import { DataTable } from '@/components/design'
+import { Column } from '@/components/design'
+import { Dialog } from '@/components/design'
+import { Select } from '@/components/design'
+import { Textarea } from '@/components/design'
+import { Message } from '@/components/design'
+import { Tag } from '@/components/design'
 import {
   ShieldCheck,
   ShieldAlert,
@@ -1307,7 +1307,7 @@ watch(selectedId, () => {
   font-size: var(--font-12);
 }
 
-.models__table :deep(.p-datatable-tbody > tr) {
+.models__table :deep(.el-table__body tbody > tr) {
   cursor: pointer;
 }
 

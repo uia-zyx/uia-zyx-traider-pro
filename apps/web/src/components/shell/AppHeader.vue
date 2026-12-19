@@ -5,8 +5,8 @@
  * переключатель темы. Заголовок и пояснение экрана живут в самом экране.
  */
 import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import Button from 'primevue/button'
+import { useRouter } from 'vue-router'
+import { Button } from '@/components/design'
 import {
   Search,
   PanelLeftClose,
@@ -19,14 +19,13 @@ import { usePreferencesStore } from '@/stores/preferences'
 import { useTasksStore } from '@/stores/tasks'
 import { useHealth, useMarketStatus } from '@/api/queries'
 
-const route = useRoute()
 const router = useRouter()
 const preferences = usePreferencesStore()
 const tasks = useTasksStore()
 const health = useHealth({ refetchInterval: 60_000 })
 const market = useMarketStatus({ refetchInterval: 60_000 })
 
-const pageTitle = computed(() => route.meta.title ?? 'Traider Pro')
+
 
 const runningCount = computed(() => tasks.runningCount)
 const taskBadge = computed(() => (runningCount.value > 0 ? String(runningCount.value) : ''))
@@ -40,7 +39,7 @@ const marketLabel = computed(() => {
   if (!status) return 'MOEX · неизвестно'
   if (status === 'ok') return 'MOEX · данные актуальны'
   if (status === 'stale') return 'MOEX · данные устарели'
-  return `MOEX · ${status}`
+  return 'MOEX · состояние неизвестно'
 })
 
 const marketOk = computed(
@@ -74,7 +73,7 @@ function goToJobs(): void {
         </template>
       </Button>
 
-      <span class="header__crumb">{{ pageTitle }}</span>
+      <span class="header__crumb">traider.</span>
 
       <span class="header__status" :class="{ 'header__status--ok': marketOk }">
         <i class="header__dot" aria-hidden="true" />
@@ -128,9 +127,10 @@ function goToJobs(): void {
   gap: var(--space-3);
   height: var(--header-h);
   padding-inline: 10px 12px;
-  border-radius: 13px;
+  border-radius: 0;
+  border-width: 0 0 1px;
   position: sticky;
-  top: 12px;
+  top: 0;
   z-index: 20;
   min-width: 0;
 }
@@ -144,6 +144,7 @@ function goToJobs(): void {
 }
 
 .header__crumb {
+  display:none;
   font-size: var(--font-14);
   font-weight: 650;
   letter-spacing: -0.1px;
@@ -251,13 +252,14 @@ function goToJobs(): void {
 
 @media (max-width: 767px) {
   .header {
-    top: 8px;
+    top: 0;
     padding-inline: 8px;
   }
 
   .header__status {
     display: none;
   }
+  .header__crumb {display:block; font-size:15px;}
 
   .header__search-text,
   .header__kbd,

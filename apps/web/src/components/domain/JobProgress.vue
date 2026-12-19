@@ -9,7 +9,7 @@
  *   announcement text is only the stage + integer percent.
  */
 import { computed } from 'vue'
-import ProgressBar from 'primevue/progressbar'
+import { ProgressBar } from '@/components/design'
 import { Clock, CircleCheck, CircleX, CircleAlert } from 'lucide-vue-next'
 import { formatDuration, formatDateTime } from '@/lib/format'
 import { jobStageLabel } from '@/lib/jobKinds'
@@ -165,11 +165,11 @@ const errorText = computed(() => {
   height: 6px;
 }
 
-.job-progress__bar--done :deep(.p-progressbar-value) {
+.job-progress__bar--done :deep(.el-progress-bar__inner) {
   background: var(--positive);
 }
 
-.job-progress__bar--error :deep(.p-progressbar-value) {
+.job-progress__bar--error :deep(.el-progress-bar__inner) {
   background: var(--negative);
 }
 

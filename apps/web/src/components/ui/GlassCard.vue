@@ -45,15 +45,11 @@ withDefaults(
   flex-direction: column;
   gap: 10px;
   padding: 16px 18px;
-  background:
-    linear-gradient(145deg, #ffffff06, transparent 55%), var(--glass);
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  box-shadow:
-    inset 0 1px 0 var(--glass-rim),
-    var(--shadow-2);
-  backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
-  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--saturate));
+  box-shadow: none;
+  backdrop-filter: none;
   position: relative;
   overflow: hidden;
 }

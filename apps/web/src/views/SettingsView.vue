@@ -7,12 +7,11 @@
  * to enter or store anywhere.
  */
 import { computed, ref, watch } from 'vue'
-import SelectButton from 'primevue/selectbutton'
-import ToggleSwitch from 'primevue/toggleswitch'
-import InputNumber from 'primevue/inputnumber'
-import InputText from 'primevue/inputtext'
-import Button from 'primevue/button'
-import Message from 'primevue/message'
+import { SelectButton } from '@/components/design'
+import { InputNumber } from '@/components/design'
+import { InputText } from '@/components/design'
+import { Button } from '@/components/design'
+import { Message } from '@/components/design'
 import GlassPanel from '@/components/ui/GlassPanel.vue'
 import GlassCard from '@/components/ui/GlassCard.vue'
 import StatusIndicator from '@/components/ui/StatusIndicator.vue'
@@ -198,16 +197,6 @@ function readyLabel(name: string): string {
             />
           </div>
 
-          <div class="setting">
-            <div class="setting__text">
-              <label for="glass-toggle" class="setting__label">Стеклянные панели</label>
-            </div>
-            <ToggleSwitch
-              id="glass-toggle"
-              :model-value="preferences.glass"
-              @update:model-value="(value) => preferences.setGlass(Boolean(value))"
-            />
-          </div>
 
           <p v-if="preferences.reducedMotion" class="setting__note u-muted">
             Уменьшение движения включено системой — анимации отключены.

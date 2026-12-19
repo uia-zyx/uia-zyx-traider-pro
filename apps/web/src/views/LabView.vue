@@ -28,16 +28,16 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import Button from 'primevue/button'
-import Tabs from 'primevue/tabs'
-import TabList from 'primevue/tablist'
-import Tab from 'primevue/tab'
-import TabPanels from 'primevue/tabpanels'
-import TabPanel from 'primevue/tabpanel'
-import Message from 'primevue/message'
-import Tag from 'primevue/tag'
-import DataTable from 'primevue/datatable'
-import Column from 'primevue/column'
+import { Button } from '@/components/design'
+import { Tabs } from '@/components/design'
+import { TabList } from '@/components/design'
+import { Tab } from '@/components/design'
+import { TabPanels } from '@/components/design'
+import { TabPanel } from '@/components/design'
+import { Message } from '@/components/design'
+import { Tag } from '@/components/design'
+import { DataTable } from '@/components/design'
+import { Column } from '@/components/design'
 import {
   CircleAlert,
   CircleCheck,

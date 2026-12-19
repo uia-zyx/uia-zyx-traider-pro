@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import Button from 'primevue/button'
-import InputText from 'primevue/inputtext'
+import { Button } from '@/components/design'
+import { InputText } from '@/components/design'
 import type { IndicatorCatalog, IndicatorSpec } from '@/api/types'
 
 const props = defineProps<{
@@ -94,7 +94,7 @@ function applyPreset(ids: string[]) {
 <style scoped>
 .picker{display:grid;gap:12px;min-width:0}
 .picker__search{display:flex;gap:8px;align-items:center}
-.picker__search :deep(.p-inputtext){flex:1;min-width:0}
+.picker__search :deep(.el-input){flex:1;min-width:0}
 .picker__chips{display:flex;gap:6px;flex-wrap:wrap}
 .picker__caption,.picker__footer,h4{font-size:12px;color:var(--muted);margin:0}
 .picker__chip{font:inherit;font-size:12px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px 10px;cursor:pointer}

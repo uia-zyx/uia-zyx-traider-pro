@@ -4,7 +4,7 @@
  * inline layout used inside widgets that must keep the rest of the page usable
  * (independent error states, spec §"Обзор").
  */
-import Button from 'primevue/button'
+import { Button } from '@/components/design'
 import { RefreshCw, WifiOff } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { ApiError } from '@/api/client'

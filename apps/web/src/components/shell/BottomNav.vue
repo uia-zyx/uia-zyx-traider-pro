@@ -42,7 +42,7 @@ const MORE: Tab[] = [
   { name: 'models', label: 'Модели', icon: Layers },
   { name: 'simulations', label: 'Симуляции', icon: CirclePlay },
   { name: 'accounts', label: 'Счета', icon: Wallet },
-  { name: 'deployments', label: 'Развёртывания', icon: Bot },
+  { name: 'deployments', label:'Автоторговля', icon: Bot },
   { name: 'data', label: 'Данные', icon: Database },
   { name: 'jobs', label: 'Задачи', icon: ListChecks },
   { name: 'settings', label: 'Настройки', icon: Settings },
@@ -125,10 +125,12 @@ function close(): void {
   .bottomnav {
     display: block;
     position: fixed;
-    inset-inline: 8px;
-    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    inset-inline: 0;
+    bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     z-index: 30;
-    border-radius: 20px;
+    border-radius: 0;
+    border-width: 1px 0 0;
     padding: 4px;
   }
 
@@ -170,7 +172,7 @@ function close(): void {
 
   .bottomnav__sheet {
     position: fixed;
-    inset-inline: 8px;
+    inset-inline: 0;
     bottom: calc(var(--bottomnav-h) + 16px + env(safe-area-inset-bottom, 0px));
     border-radius: 16px;
     padding: var(--space-3);

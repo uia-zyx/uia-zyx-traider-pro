@@ -53,7 +53,7 @@ withDefaults(
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  box-shadow: inset 0 1px 0 var(--glass-rim);
+  box-shadow: none;
   padding: 16px 18px;
   gap: 12px;
 }
@@ -65,9 +65,7 @@ withDefaults(
 }
 
 .panel--raised {
-  box-shadow:
-    inset 0 1px 0 var(--glass-rim),
-    var(--shadow-3);
+  box-shadow: none;
   background: var(--raised);
   border-radius: var(--radius-lg);
 }

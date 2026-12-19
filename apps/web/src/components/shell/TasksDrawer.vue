@@ -8,10 +8,10 @@
  */
 import { computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import Drawer from 'primevue/drawer'
-import Button from 'primevue/button'
-import Message from 'primevue/message'
-import ProgressBar from 'primevue/progressbar'
+import { Drawer } from '@/components/design'
+import { Button } from '@/components/design'
+import { Message } from '@/components/design'
+import { ProgressBar } from '@/components/design'
 import { CircleAlert, ExternalLink, RefreshCw, X } from 'lucide-vue-next'
 import StatusIndicator from '@/components/ui/StatusIndicator.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -362,7 +362,7 @@ function isBusy(jobId: string): boolean {
   gap: var(--space-2);
 }
 
-.tasks-drawer :deep(.p-drawer) {
+.tasks-drawer :deep(.el-drawer) {
   width: min(420px, 100vw);
 }
 </style>

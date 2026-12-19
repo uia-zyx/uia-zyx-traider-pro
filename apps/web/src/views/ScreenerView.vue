@@ -11,17 +11,17 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import Button from 'primevue/button'
-import Select from 'primevue/select'
-import SelectButton from 'primevue/selectbutton'
-import InputNumber from 'primevue/inputnumber'
-import InputText from 'primevue/inputtext'
-import DataTable from 'primevue/datatable'
-import type { DataTableSortEvent } from 'primevue/datatable'
-import Column from 'primevue/column'
-import Drawer from 'primevue/drawer'
-import Message from 'primevue/message'
-import Tag from 'primevue/tag'
+import { Button } from '@/components/design'
+import { Select } from '@/components/design'
+import { SelectButton } from '@/components/design'
+import { InputNumber } from '@/components/design'
+import { InputText } from '@/components/design'
+import { DataTable } from '@/components/design'
+import type { DataTableSortEvent } from '@/components/design'
+import { Column } from '@/components/design'
+import { Drawer } from '@/components/design'
+import { Message } from '@/components/design'
+import { Tag } from '@/components/design'
 import {
   Funnel,
   RefreshCw,
@@ -1511,7 +1511,7 @@ const launchBlockReason = computed(() => {
   width: 124px;
 }
 
-.screener__number :deep(.p-inputnumber-input) {
+.screener__number :deep(.el-input__inner) {
   width: 68px;
   min-width: 0;
 }
@@ -1573,16 +1573,16 @@ const launchBlockReason = computed(() => {
   font-size: var(--font-12);
 }
 
-.screener__table :deep(.p-datatable-table) {
+.screener__table :deep(.el-table__body) {
   width: 100%;
   min-width: 860px;
 }
 
-.screener__table :deep(.p-datatable-header-cell) {
+.screener__table :deep(.el-table__header th) {
   white-space: nowrap;
 }
 
-.screener__table :deep(.p-datatable-tbody > tr) {
+.screener__table :deep(.el-table__body tbody > tr) {
   cursor: pointer;
 }
 

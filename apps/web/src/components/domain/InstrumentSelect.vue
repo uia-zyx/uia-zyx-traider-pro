@@ -5,7 +5,7 @@
  * endpoint is paginated and the terminal only ever needs the current dataset.
  */
 import { computed, ref } from 'vue'
-import Select from 'primevue/select'
+import { Select } from '@/components/design'
 import { Search } from 'lucide-vue-next'
 import { useInstruments } from '@/api/queries'
 import { useContextStore } from '@/stores/context'

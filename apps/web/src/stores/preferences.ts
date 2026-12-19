@@ -108,6 +108,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
     if (typeof document === 'undefined') return
     const root = document.documentElement
     root.dataset.theme = resolvedTheme.value
+    root.classList.toggle('dark', resolvedTheme.value === 'dark')
     root.style.colorScheme = resolvedTheme.value
     root.dataset.density = density.value
     root.dataset.glass = glass.value ? 'on' : 'off'

@@ -21,19 +21,19 @@
  *   by an explicit preview and confirmation — no token prompt.
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import Button from 'primevue/button'
-import Select from 'primevue/select'
-import MultiSelect from 'primevue/multiselect'
-import InputText from 'primevue/inputtext'
-import DataTable from 'primevue/datatable'
-import Column from 'primevue/column'
-import Dialog from 'primevue/dialog'
-import Message from 'primevue/message'
-import Tabs from 'primevue/tabs'
-import TabList from 'primevue/tablist'
-import Tab from 'primevue/tab'
-import TabPanels from 'primevue/tabpanels'
-import TabPanel from 'primevue/tabpanel'
+import { Button } from '@/components/design'
+import { Select } from '@/components/design'
+import { MultiSelect } from '@/components/design'
+import { InputText } from '@/components/design'
+import { DataTable } from '@/components/design'
+import { Column } from '@/components/design'
+import { Dialog } from '@/components/design'
+import { Message } from '@/components/design'
+import { Tabs } from '@/components/design'
+import { TabList } from '@/components/design'
+import { Tab } from '@/components/design'
+import { TabPanels } from '@/components/design'
+import { TabPanel } from '@/components/design'
 import {
   Database,
   RefreshCw,

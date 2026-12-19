@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import type { TrainingConfig } from '@/lib/training'
-import Select from 'primevue/select'
-import InputNumber from 'primevue/inputnumber'
+import { Select } from '@/components/design'
+import { InputNumber } from '@/components/design'
 import { useDatasets } from '@/api/queries'
 import { useContextStore } from '@/stores/context'
 import { formatInteger, formatNumber } from '@/lib/format'
@@ -16,8 +16,8 @@ const datasets = useDatasets()
 const selectedDataset = computed(() => datasets.data.value?.find(d => d.manifest_id === context.manifestId))
 const budgets = [
   { value: 'quick', label: 'Быстрая проверка', details: '4 096 × 2 окна × 1 запуск' },
-  { value: 'standard', label: 'Стандартное обучение', details: '32 768 × 3 окна × 3 запуска' },
-  { value: 'deep', label: 'Глубокое обучение', details: '131 072 × 4 окна × 3 запуска' },
+  { value: 'standard', label: 'Стандартное', details: '32 768 × 3 окна × 3 запуска' },
+  { value: 'deep', label: 'Глубокое', details: '131 072 × 4 окна × 3 запуска' },
 ] as const
 const devices = [{ value:'auto', label:'Автоматически' }, { value:'cuda',label:'GPU (CUDA)' }, { value:'cpu',label:'CPU' }]
 const risks = [{ value:'conservative',label:'Осторожный' },{ value:'default',label:'Сбалансированный' },
@@ -36,10 +36,10 @@ const risks = [{ value:'conservative',label:'Осторожный' },{ value:'de
     </div>
     <div class="training-section">
       <strong>HRM-PPO Market Intelligence</strong>
-      <small class="u-muted">Два уровня памяти · выбор акций, вход, выход и размер позиции</small>
+
     </div>
     <div class="training-section">
-      <label>Шаги обучения по окнам и запускам</label>
+      <label>Длительность обучения</label>
       <div class="training-budgets" role="group" aria-label="Длительность обучения">
         <button v-for="budget in budgets" :key="budget.value" type="button" class="training-choice"
           :aria-pressed="config.budget===budget.value" @click="config.budget=budget.value">
@@ -82,7 +82,7 @@ const risks = [{ value:'conservative',label:'Осторожный' },{ value:'de
 .training-costs{border-top:1px solid var(--border);padding-top:12px}
 .training-costs summary{cursor:pointer;font-weight:600;margin-bottom:12px;overflow-wrap:anywhere}
 .training-costs summary span{font-weight:400;color:var(--muted);margin-left:8px}
-.training-form :deep(.p-select),.training-form :deep(.p-inputnumber),.training-form :deep(.p-inputnumber-input){width:100%;min-width:0}
+.training-form :deep(.el-select),.training-form :deep(.el-input-number),.training-form :deep(.el-input__inner){width:100%;min-width:0}
 .risk-warning{color:var(--warning);overflow-wrap:anywhere}
-@media(max-width:600px){.training-grid{grid-template-columns:1fr}}
+@media(max-width:600px){.training-grid,.training-budgets{grid-template-columns:1fr}.training-choice{display:flex;align-items:center;justify-content:space-between;gap:8px}.training-choice small{text-align:right;max-width:48%}}
 </style>

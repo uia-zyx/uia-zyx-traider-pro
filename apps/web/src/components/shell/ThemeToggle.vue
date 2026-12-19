@@ -6,7 +6,7 @@
  * alone (sun/moon/monitor) is ambiguous — "system" especially.
  */
 import { computed } from 'vue'
-import Button from 'primevue/button'
+import { Button } from '@/components/design'
 import { Sun, Moon, Monitor } from 'lucide-vue-next'
 import { usePreferencesStore, type ThemeMode } from '@/stores/preferences'
 
